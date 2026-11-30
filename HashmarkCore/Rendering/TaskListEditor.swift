@@ -36,14 +36,23 @@ public enum TaskListEditor {
 
     /// 1-based line number (cmark semantics) containing the UTF-16 offset.
     public static func lineNumber(atUTF16Offset offset: Int, in text: NSString) -> Int {
+        // Reads the text in chunks (one call per 16K characters, not one per character):
+        // this runs on every caret move, and in a 10 MB document that matters.
         var line = 1
         let end = min(max(offset, 0), text.length)
-        for index in 0..<end {
-            let ch = text.character(at: index)
-            if ch == 0x0D {
-                line += 1
-            } else if ch == 0x0A, index == 0 || text.character(at: index - 1) != 0x0D {
-                line += 1
+        var previous: unichar = 0
+        var position = 0
+        var buffer = [unichar](repeating: 0, count: 16_384)
+        buffer.withUnsafeMutableBufferPointer { chunk in
+            while position < end {
+                let count = min(chunk.count, end - position)
+                text.getCharacters(chunk.baseAddress!, range: NSRange(location: position, length: count))
+                for i in 0..<count {
+                    let ch = chunk[i]
+                    if ch == 0x0D || (ch == 0x0A && previous != 0x0D) { line += 1 }
+                    previous = ch
+                }
+                position += count
             }
         }
         return line

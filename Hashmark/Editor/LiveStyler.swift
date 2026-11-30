@@ -41,7 +41,7 @@ struct LiveStyler {
     }
 
     /// Restyles every line touching `range`. `reveal` is the range being edited.
-    func style(_ storage: NSTextStorage, in range: NSRange, reveal: NSRange?, codeBlocks: [NSRange]) {
+    func style(_ storage: NSTextStorage, in range: NSRange, reveal: NSRange?, codeBlocks: CodeBlockIndex, lineIndex: LineIndex? = nil) {
         let ns = storage.string as NSString
         guard ns.length > 0 else { return }
         let full = ns.lineRange(for: NSRange(location: min(range.location, ns.length), length: min(range.length, ns.length - min(range.location, ns.length))))
@@ -56,14 +56,19 @@ struct LiveStyler {
         ns.enumerateSubstrings(in: full, options: [.byLines, .substringNotRequired]) { _, content, enclosing, _ in
             lines.append((content, enclosing))
         }
-        var lineNumber = TaskListEditor.lineNumber(atUTF16Offset: full.location, in: ns)
+        var lineNumber: Int
+        if let lineIndex, lineIndex.textLength == ns.length {
+            lineNumber = lineIndex.lineNumber(at: full.location)
+        } else {
+            lineNumber = TaskListEditor.lineNumber(atUTF16Offset: full.location, in: ns)
+        }
         for (index, line) in lines.enumerated() {
             defer { lineNumber += 1 }
             let revealed = reveal.map { r in
                 NSIntersectionRange(r, line.enclosing).length > 0 || NSLocationInRange(r.location, line.enclosing)
                     || (r.location == NSMaxRange(line.content) && r.location <= NSMaxRange(line.enclosing))
             } ?? false
-            if codeBlocks.contains(where: { NSIntersectionRange($0, line.enclosing).length > 0 || NSLocationInRange(line.content.location, $0) }) {
+            if codeBlocks.intersects(line.enclosing) || codeBlocks.contains(line.content.location) {
                 styleCode(storage, line: line.enclosing, text: ns.substring(with: line.content))
                 continue
             }

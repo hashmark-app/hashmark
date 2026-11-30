@@ -87,8 +87,17 @@ xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -derivedDataPath build/D
 # Open-time budget (release blocker: a warm open must take under 200 ms)
 scripts/measure-open.sh
 
+# Very large documents (release blocker: a 10 MB document opens in under 2 s, no main-thread stall over 250 ms)
+scripts/measure-large.sh
+
 # Live-reload latency in the Release app (another process writes the file; every reload must take under 150 ms)
 scripts/measure-reload.py
+
+# Benchmarks behind docs/benchmarks.md: per-stage timings, parsers, eager vs on-demand script loading
+xcodebuild -project Hashmark.xcodeproj -target HashmarkBench -configuration Release SYMROOT=$PWD/build/bench
+build/bench/Release/HashmarkBench /tmp/hashmark-bench Hashmark/Resources/Vendor/mermaid.min.js
+scripts/measure-open-sizes.sh /tmp/hashmark-bench/bench-*-1.md
+scripts/measure-lazy.sh <prose.md> <code.md>
 
 # Live-reload scenarios without XCTest (Debug build): append, rewrite, atomic rename, delete + recreate,
 # conflicts, cursor/scroll preservation, Reduce Motion; writes a highlight snapshot PNG

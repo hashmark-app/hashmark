@@ -97,6 +97,82 @@ public enum MarkdownRenderer {
         thread.start()
     }
 
+    // MARK: Very large documents
+
+    /// Documents at least this long (UTF-8 bytes) first show a rendering of their opening.
+    public static let openingThreshold = 512 * 1024
+    /// Roughly how much of the document the opening covers.
+    public static let openingLength = 96 * 1024
+
+    /// The first part of a very large document, for showing something within moments while
+    /// the whole document renders: it ends at the first blank line after `length` bytes that
+    /// is outside code fences and `$$` math, followed by the document's link reference
+    /// definitions (so links in the opening still resolve). Nil for smaller documents.
+    public static func openingPart(of markdown: String, length: Int = openingLength,
+                                   threshold: Int = openingThreshold) -> String? {
+        guard markdown.utf8.count >= threshold else { return nil }
+        var text = markdown
+        text.makeContiguousUTF8()
+        return text.utf8.withContiguousStorageIfAvailable { bytes -> String? in
+            let n = bytes.count
+            var fenceChar: UInt8 = 0, fenceCount = 0, inMath = false
+            var cut = -1
+            var definitions: [Range<Int>] = []
+            var definitionBytes = 0
+            var lineStart = 0
+            while lineStart < n {
+                var lineEnd = lineStart
+                while lineEnd < n, bytes[lineEnd] != 0x0A { lineEnd += 1 }
+                var i = lineStart
+                while i < lineEnd, i - lineStart < 3, bytes[i] == 0x20 { i += 1 }
+                let first: UInt8 = i < lineEnd ? bytes[i] : 0
+                var blank = true
+                for k in lineStart..<lineEnd where bytes[k] != 0x20 && bytes[k] != 0x09 && bytes[k] != 0x0D { blank = false; break }
+                if first == 0x60 || first == 0x7E {
+                    var j = i
+                    while j < lineEnd, bytes[j] == first { j += 1 }
+                    let count = j - i
+                    if count >= 3 {
+                        if fenceChar == 0 {
+                            fenceChar = first; fenceCount = count
+                        } else if first == fenceChar, count >= fenceCount,
+                                  (j..<lineEnd).allSatisfy({ bytes[$0] == 0x20 || bytes[$0] == 0x09 || bytes[$0] == 0x0D }) {
+                            fenceChar = 0
+                        }
+                    }
+                } else if fenceChar == 0, first == 0x24, i + 1 < lineEnd, bytes[i + 1] == 0x24 {
+                    // "$$" opens or closes display math, unless the line also closes it ("$$x$$").
+                    var closesOnSameLine = false
+                    var k = i + 2
+                    while k + 1 < lineEnd { if bytes[k] == 0x24 && bytes[k + 1] == 0x24 { closesOnSameLine = true; break }; k += 1 }
+                    if !closesOnSameLine { inMath.toggle() }
+                } else if fenceChar == 0, !inMath {
+                    if cut < 0, blank, lineStart >= length {
+                        cut = lineStart
+                    } else if cut >= 0, first == 0x5B, i + 1 < lineEnd, bytes[i + 1] != 0x5E, definitionBytes < 64 * 1024 {
+                        // "[label]: destination" (footnotes, "[^x]:", are left out).
+                        var k = i + 1
+                        while k < lineEnd, bytes[k] != 0x5D { k += 1 }
+                        if k + 1 < lineEnd, bytes[k + 1] == 0x3A {
+                            definitions.append(lineStart..<lineEnd)
+                            definitionBytes += lineEnd - lineStart
+                        }
+                    }
+                }
+                lineStart = lineEnd + 1
+            }
+            guard cut > 0 else { return nil }
+            var opening = String(decoding: UnsafeBufferPointer(rebasing: bytes[0..<cut]), as: UTF8.self)
+            if !definitions.isEmpty {
+                opening += "\n"
+                for range in definitions {
+                    opening += String(decoding: UnsafeBufferPointer(rebasing: bytes[range]), as: UTF8.self) + "\n"
+                }
+            }
+            return opening
+        } ?? nil
+    }
+
     /// Renders synchronously, but on a large-stack thread.
     public static func renderSafely(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let semaphore = DispatchSemaphore(value: 0)

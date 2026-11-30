@@ -194,7 +194,7 @@ final class EditorPasteTests: XCTestCase, MarkdownTextViewHost {
         let styler = LiveStyler(bodyFont: .systemFont(ofSize: 15), monoFont: .monospacedSystemFont(ofSize: 13, weight: .regular))
         storage.beginEditing()
         styler.style(storage, in: NSRange(location: 0, length: storage.length),
-                     reveal: caret.map { NSRange(location: $0, length: 0) }, codeBlocks: [])
+                     reveal: caret.map { NSRange(location: $0, length: 0) }, codeBlocks: CodeBlockIndex())
         storage.endEditing()
         return storage
     }
@@ -229,7 +229,7 @@ final class EditorPasteTests: XCTestCase, MarkdownTextViewHost {
         let storage = textView.textStorage!
         let styler = LiveStyler(bodyFont: .systemFont(ofSize: 15), monoFont: .monospacedSystemFont(ofSize: 13, weight: .regular))
         styler.style(storage, in: NSRange(location: 0, length: storage.length), reveal: nil,
-                     codeBlocks: [NSRange(location: 0, length: storage.length)])
+                     codeBlocks: CodeBlockIndex(ranges: [NSRange(location: 0, length: storage.length)]))
         XCTAssertEqual(hiddenText(storage), "")
     }
 

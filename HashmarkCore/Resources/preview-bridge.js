@@ -132,6 +132,8 @@
       // Keep an in-progress cell edit across re-renders.
       const carry = editing ? { line: editing.line, row: editing.row, col: editing.col, text: editing.cell.innerText } : null;
       editing = null;
+      // See .mdr-large in preview.css.
+      container.classList.toggle("mdr-large", html.length > 2000000);
       container.innerHTML = html;
       if (anchor && anchor.line > 0) {
         const line = anchor.line > shift.after ? anchor.line + shift.delta : anchor.line;

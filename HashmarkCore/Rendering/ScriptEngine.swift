@@ -21,7 +21,10 @@ public final class ScriptEngine {
     private var languages: Set<String> = []
 
     private init() {
-        highlightCache.totalCostLimit = 8 * 1024 * 1024
+        // Cost ≈ characters (code + highlighted HTML). A 10 MB document needs ~15 M, and when
+        // they don't all fit, every re-render after an edit re-highlights everything (~6 s).
+        // NSCache still gives the memory back under pressure.
+        highlightCache.totalCostLimit = 32 * 1024 * 1024
         mathCache.countLimit = 4_000
     }
 

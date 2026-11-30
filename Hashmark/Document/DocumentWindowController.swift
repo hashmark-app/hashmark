@@ -123,7 +123,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     private var renderGeneration = 0
     private var renderWorkItem: DispatchWorkItem?
+    private var renderInFlight = false
+    private var renderQueued = false
+    /// Whether the whole current document has been rendered at least once.
+    private var hasShownRender = false
     private var statisticsWorkItem: DispatchWorkItem?
+    private var statisticsGeneration = 0
     private var isApplyingDocumentText = false
     private var isSyncingScroll = false
     private var lastRenderHadPendingDiagrams = false
@@ -351,7 +356,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         isApplyingDocumentText = true
         OpenTrace.mark("set text")
+        // Highlight once, below, rather than also on the edit that inserts the text.
+        highlighter.suspended = true
+        highlighter.onFullyHighlighted = { OpenTrace.mark("editor fully highlighted") }
         textView.string = markdownDocument.text
+        highlighter.suspended = false
         OpenTrace.mark("text set")
         highlighter.highlightAll(textView.textStorage!)
         OpenTrace.mark("highlighted")
@@ -385,38 +394,69 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private func scheduleRender(immediately: Bool) {
         renderWorkItem?.cancel()
         renderGeneration += 1
-        let generation = renderGeneration
         if immediately {
             // Opening a document: start rendering right now, while the window is still being built.
-            MarkdownRenderer.renderInBackground(textView.string, options: renderOptions) { [weak self] rendered in
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, generation == self.renderGeneration else { return }
-                    self.show(rendered)
-                }
-            }
+            startRender()
             return
         }
-        let item = DispatchWorkItem { [weak self] in
-            guard let self, generation == self.renderGeneration else { return }
-            let source = self.textView.string
-            MarkdownRenderer.renderInBackground(source, options: renderOptions) { [weak self] rendered in
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, generation == self.renderGeneration else { return }
-                    self.show(rendered)
-                }
-            }
-        }
+        let item = DispatchWorkItem { [weak self] in self?.startRender() }
         renderWorkItem = item
-        // Small documents render on every keystroke; larger ones are debounced while typing.
-        let delay: Double = immediately || textView.string.utf16.count < 20_000 ? 0 : 0.15
+        // Small documents render on every keystroke; larger ones wait for a pause in typing.
+        let length = textView.string.utf16.count
+        let delay: Double = length < 20_000 ? 0 : (length < 1_000_000 ? 0.15 : 0.5)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
-    private func show(_ rendered: RenderedMarkdown) {
-        OpenTrace.mark("render done")
+    /// At most one render runs at a time: edits made while one is running are rendered
+    /// together once it finishes, so typing in a huge document never stacks up renders.
+    private func startRender() {
+        guard !renderInFlight else {
+            renderQueued = true
+            return
+        }
+        renderInFlight = true
+        let generation = renderGeneration
+        let source = textView.string
+        let options = renderOptions
+        // A very large document shows its opening first, then the whole document when it's ready.
+        if !hasShownRender, let opening = MarkdownRenderer.openingPart(of: source) {
+            MarkdownRenderer.renderInBackground(opening, options: options) { [weak self] rendered in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, generation == self.renderGeneration, !self.hasShownRender else { return }
+                    OpenTrace.mark("opening rendered")
+                    self.show(rendered, partial: true)
+                }
+            }
+        }
+        MarkdownRenderer.renderInBackground(source, options: options) { [weak self] rendered in
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.renderInFlight = false
+                if generation == self.renderGeneration { self.show(rendered) }
+                if self.renderQueued {
+                    self.renderQueued = false
+                    self.startRender()
+                }
+            }
+        }
+    }
+
+    private func show(_ rendered: RenderedMarkdown, partial: Bool = false) {
+        OpenTrace.mark(partial ? "opening render done" : "render done")
+        if !partial { hasShownRender = true }
         lastRendered = rendered
+        if partial {
+            // Only a stand-in until the whole document is ready: no diagrams, no reload state.
+            preview.setHTML(rendered.html)
+            sidebar.update(headings: rendered.headings)
+            return
+        }
         let wasReload = reloadRenderPending
         preview.setHTML(rendered.html, flash: pendingFlash, lineShift: pendingLineShift) { [weak self] in
+            if OpenTrace.enabled {
+                OpenTrace.mark("full preview shown")
+                OpenTrace.reportLongestStall()
+            }
             guard let self, wasReload else { return }
             self.reloadRenderPending = false
             if self.viewMode == .split { self.syncPreviewScroll() }
@@ -550,8 +590,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     // MARK: Outline navigation
 
     private var currentLine: Int {
-        TaskListEditor.lineNumber(atUTF16Offset: min(textView.selectedRange().location, (textView.string as NSString).length),
-                                  in: textView.string as NSString)
+        let ns = textView.string as NSString
+        return highlighter.lineNumber(at: min(textView.selectedRange().location, ns.length), in: ns)
     }
 
     /// Moves the caret to the start of `line` and scrolls editor and preview there.
@@ -791,10 +831,26 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     private func updateStatistics(immediately: Bool) {
         statisticsWorkItem?.cancel()
+        statisticsGeneration += 1
+        let generation = statisticsGeneration
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.statistics = DocumentStatistics.compute(self.textView.string)
-            self.updateWordCountLabel()
+            let text = self.textView.string
+            // Small documents count right here; large ones count off the main thread so typing never waits.
+            if text.utf16.count < 200_000 {
+                self.statistics = DocumentStatistics.compute(text)
+                self.updateWordCountLabel()
+                return
+            }
+            let snapshot = NSString(string: text) as String // an immutable copy, never the live text storage
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let statistics = DocumentStatistics.compute(snapshot)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, generation == self.statisticsGeneration else { return }
+                    self.statistics = statistics
+                    self.updateWordCountLabel()
+                }
+            }
         }
         statisticsWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + (immediately ? 0 : 0.25), execute: item)
@@ -830,7 +886,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private func updateStatusBar() {
         let ns = textView.string as NSString
         let location = min(textView.selectedRange().location, ns.length)
-        let line = TaskListEditor.lineNumber(atUTF16Offset: location, in: ns)
+        let line = highlighter.lineNumber(at: location, in: ns)
         let lineStart = ns.lineRange(for: NSRange(location: location, length: 0)).location
         let column = location - lineStart + 1
         if let vim = textView.vimEngine {

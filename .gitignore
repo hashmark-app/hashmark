@@ -51,3 +51,6 @@ credentials.json
 
 # Personal signing settings (team ID, identity)
 Config/Signing.local.xcconfig
+
+# Rust benchmark build output
+Tools/parser-bench/target/

@@ -323,3 +323,11 @@ sup a { scroll-margin-top: 16px; }
   .mdr-diagram-dark { display: none !important; }
   .mdr-diagram, .mdr-math-display, .markdown-alert { break-inside: avoid; }
 }
+
+/* Very large documents (the bridge sets .mdr-large): blocks off screen skip layout and
+   painting until they come near the view. Without this, a 10 MB document's thousands of
+   scrollable code blocks and tables each got layers in the app, freezing it for seconds
+   and using over a gigabyte. Heights of blocks far away are estimates until shown. */
+#mdr-content.mdr-large > * { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+@media print { #mdr-content.mdr-large > * { content-visibility: visible; } }
+

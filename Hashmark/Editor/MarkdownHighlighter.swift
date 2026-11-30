@@ -13,6 +13,15 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
     var live: LiveStyler?
     /// The range being edited; Live mode shows markdown syntax there.
     private(set) var reveal: NSRange?
+    /// Fenced code blocks of the text, kept current as it's edited.
+    private(set) var codeBlocks = CodeBlockIndex()
+    /// Line breaks of the text, kept current as it's edited.
+    private(set) var lines = LineIndex()
+
+    /// 1-based line number at `offset` of `text` (the index when current, else a count).
+    func lineNumber(at offset: Int, in text: NSString) -> Int {
+        lines.textLength == text.length ? lines.lineNumber(at: offset) : TaskListEditor.lineNumber(atUTF16Offset: offset, in: text)
+    }
 
     init(font: NSFont) {
         baseFont = font
@@ -54,15 +63,20 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
         Rule(regex: re(#"^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$"#), group: 0) { _ in [.foregroundColor: markupColor] },
         Rule(regex: re(#"</?[A-Za-z][^>\n]*>"#), group: 0) { _ in [.foregroundColor: markupColor] },
     ]
-    private static let fence = re(#"^[ \t]{0,3}(`{3,}|~{3,})"#)
 
     private var fontKey: NSAttributedString.Key { .font }
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
                      range editedRange: NSRange, changeInLength delta: Int) {
         guard editedMask.contains(.editedCharacters), !isHighlighting else { return }
-        // Full-document pass keeps multi-line constructs (fences) correct; it is
-        // fast for typical documents. Very large files get paragraph-local updates.
+        codeBlocks.update(afterEditing: editedRange, changeInLength: delta, in: textStorage.string as NSString)
+        lines.update(afterEditing: editedRange, changeInLength: delta, in: textStorage.string as NSString)
+        if let cursor = progressiveCursor, editedRange.location < cursor {
+            progressiveCursor = max(editedRange.location, cursor + delta)
+        }
+        if suspended { return }
+        // Full-document pass keeps multi-line constructs correct; it is fast for
+        // typical documents. Very large files get paragraph-local updates.
         if textStorage.length < 300_000 {
             highlight(textStorage, in: NSRange(location: 0, length: textStorage.length))
         } else {
@@ -71,10 +85,67 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
         }
     }
 
+    /// While true, edits only keep the code-block index current (the caller highlights
+    /// everything afterwards, e.g. when a whole new document is put in the editor).
+    var suspended = false
+
+    /// Texts longer than this are highlighted progressively.
+    var progressiveThreshold = 256 * 1024
+    /// About how much is highlighted per run-loop turn (~20 ms).
+    static let sliceLength = 64 * 1024
+    /// Where the progressive pass continues (nil when everything is highlighted).
+    private(set) var progressiveCursor: Int?
+    private var progressiveGeneration = 0
+    /// Called when a progressive pass has highlighted the whole text (tests, tracing).
+    var onFullyHighlighted: (() -> Void)?
+
+    /// Highlights the whole text. A very large text gets its first part right away and the
+    /// rest in short slices on later run-loop turns, so a huge document appears at once
+    /// and the editor never stops responding while it's styled.
     func highlightAll(_ textStorage: NSTextStorage) {
-        textStorage.beginEditing()
-        highlight(textStorage, in: NSRange(location: 0, length: textStorage.length))
-        textStorage.endEditing()
+        codeBlocks = CodeBlockIndex(scanning: textStorage.string as NSString)
+        lines = LineIndex(scanning: textStorage.string as NSString)
+        progressiveGeneration += 1
+        guard textStorage.length > progressiveThreshold else {
+            progressiveCursor = nil
+            textStorage.beginEditing()
+            highlight(textStorage, in: NSRange(location: 0, length: textStorage.length))
+            textStorage.endEditing()
+            onFullyHighlighted?()
+            return
+        }
+        progressiveCursor = 0
+        highlightNextSlice(textStorage, generation: progressiveGeneration)
+    }
+
+    private func highlightNextSlice(_ storage: NSTextStorage, generation: Int) {
+        guard generation == progressiveGeneration, let start = progressiveCursor else { return }
+        guard start < storage.length else {
+            progressiveCursor = nil
+            onFullyHighlighted?()
+            return
+        }
+        let end = Self.sliceEnd(in: storage.string as NSString, from: start)
+        storage.beginEditing()
+        highlight(storage, in: NSRange(location: start, length: end - start))
+        storage.endEditing()
+        progressiveCursor = end
+        // A timer (not a queue block) so events are handled between slices.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) { [weak self, weak storage] in
+            guard let self, let storage else { return }
+            self.highlightNextSlice(storage, generation: generation)
+        }
+    }
+
+    /// The end of a slice starting at `start`: just after a blank line about `sliceLength`
+    /// on (no highlighting rule spans a blank line), or a line end if there's none nearby.
+    static func sliceEnd(in text: NSString, from start: Int, length: Int = sliceLength) -> Int {
+        let target = start + length
+        guard target < text.length else { return text.length }
+        let window = NSRange(location: target, length: min(text.length - target, length * 2))
+        let blank = text.range(of: "\n\n", options: [.literal], range: window)
+        if blank.location != NSNotFound { return NSMaxRange(blank) }
+        return NSMaxRange(text.lineRange(for: NSRange(location: target, length: 0)))
     }
 
     /// Live mode: the caret moved, so show syntax on the new line and hide it on the old one.
@@ -88,11 +159,10 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
             return ns.lineRange(for: NSRange(location: r.location, length: min(r.length, ns.length - r.location)))
         }
         guard lines(old) != lines(newReveal) else { return }
-        let codeRanges = fencedCodeRanges(in: ns)
         isHighlighting = true
         storage.beginEditing()
         for range in [lines(old), lines(newReveal)].compactMap({ $0 }) {
-            live.style(storage, in: range, reveal: newReveal, codeBlocks: codeRanges)
+            live.style(storage, in: range, reveal: newReveal, codeBlocks: codeBlocks, lineIndex: self.lines)
         }
         storage.endEditing()
         isHighlighting = false
@@ -102,53 +172,27 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
         isHighlighting = true
         defer { isHighlighting = false }
         if let live {
-            live.style(storage, in: range, reveal: reveal, codeBlocks: fencedCodeRanges(in: storage.string as NSString))
+            live.style(storage, in: range, reveal: reveal, codeBlocks: codeBlocks, lineIndex: lines)
             return
         }
         let string = storage.string
         storage.setAttributes([.font: baseFont, .foregroundColor: NSColor.textColor], range: range)
 
-        let codeRanges = fencedCodeRanges(in: string as NSString)
+        let codeBlocks = self.codeBlocks
         for rule in Self.rules {
+            let attributes = rule.attributes(self)
             rule.regex.enumerateMatches(in: string, range: range) { match, _, _ in
                 guard let match else { return }
                 let r = match.range(at: rule.group)
-                guard r.location != NSNotFound, !codeRanges.contains(where: { NSIntersectionRange($0, r).length > 0 }) else { return }
-                storage.addAttributes(rule.attributes(self), range: r)
+                guard r.location != NSNotFound, !codeBlocks.intersects(r) else { return }
+                storage.addAttributes(attributes, range: r)
             }
         }
-        for code in codeRanges {
+        for code in codeBlocks.blocks(overlapping: range) {
             let r = NSIntersectionRange(code, range)
             if r.length > 0 {
                 storage.addAttributes([.foregroundColor: Self.codeColor, .font: baseFont], range: r)
             }
         }
-    }
-
-    /// Ranges of fenced code blocks (``` or ~~~), including fences.
-    private func fencedCodeRanges(in text: NSString) -> [NSRange] {
-        var ranges: [NSRange] = []
-        var openStart: Int?
-        var openFence = ""
-        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]) { _, lineRange, enclosingRange, _ in
-            let line = text.substring(with: lineRange)
-            if let match = Self.fence.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) {
-                let marker = (line as NSString).substring(with: match.range(at: 1))
-                if let start = openStart {
-                    if marker.first == openFence.first, marker.count >= openFence.count,
-                       line.trimmingCharacters(in: .whitespaces).allSatisfy({ $0 == marker.first }) {
-                        ranges.append(NSRange(location: start, length: NSMaxRange(enclosingRange) - start))
-                        openStart = nil
-                    }
-                } else {
-                    openStart = lineRange.location
-                    openFence = marker
-                }
-            }
-        }
-        if let start = openStart {
-            ranges.append(NSRange(location: start, length: text.length - start))
-        }
-        return ranges
     }
 }

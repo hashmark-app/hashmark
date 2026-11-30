@@ -1,0 +1,35 @@
+# Parser comparison for docs/benchmarks.md (not part of the app).
+[package]
+name = "parser-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+comrak = { version = "0.39", default-features = false, optional = true }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"], optional = true }
+
+[features]
+comrak = ["dep:comrak"]
+pulldown = ["dep:pulldown-cmark"]
+
+[[bin]]
+name = "bench-comrak"
+path = "src/bin/comrak.rs"
+required-features = ["comrak"]
+
+[[bin]]
+name = "bench-pulldown"
+path = "src/bin/pulldown.rs"
+required-features = ["pulldown"]
+
+[[bin]]
+name = "bench-baseline"
+path = "src/bin/baseline.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

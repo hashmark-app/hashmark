@@ -28,7 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DiagramCache.shared.isRenderingAvailable = true
         // Warm up before the first document opens: the script engine on a background
         // thread, and a preview web view (its web content process starts in parallel).
-        ScriptEngine.shared.prewarmInBackground()
+        // (HASHMARK_BENCH_NO_PREWARM=1 skips it, to measure loading on first use; see docs/benchmarks.md.)
+        if ProcessInfo.processInfo.environment["HASHMARK_BENCH_NO_PREWARM"] != "1" {
+            ScriptEngine.shared.prewarmInBackground()
+        }
         NSApp.mainMenu = MainMenu.build()
         if isUITesting {
             UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
