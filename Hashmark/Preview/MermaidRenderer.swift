@@ -23,6 +23,8 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     static let timeout: TimeInterval = 20
 
     private var webView: WKWebView?
+    /// Whether the hidden web view that draws diagrams exists (it's made for the first diagram).
+    var hasWebView: Bool { webView != nil }
     private var hostWindow: NSWindow?
     private var isReady = false
     private var queue: [String] = []
@@ -114,6 +116,7 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         window.orderOut(nil)
         hostWindow = window
         self.webView = webView
+        OpenTrace.mark("mermaid web view created")
         isReady = false
         webView.loadHTMLString(Self.pageHTML, baseURL: nil)
     }

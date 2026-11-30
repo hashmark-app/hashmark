@@ -557,7 +557,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         sidebar.update(headings: rendered.headings)
         sidebar.highlightHeading(containingLine: currentLine)
         lastRenderHadPendingDiagrams = !rendered.pendingDiagrams.isEmpty
-        if lastRenderHadPendingDiagrams { MermaidRenderer.shared.render(rendered.pendingDiagrams) }
+        if lastRenderHadPendingDiagrams {
+            // Drawing diagrams needs a hidden web view (~50 ms to create): not before the
+            // window's first frame.
+            if windowShown {
+                MermaidRenderer.shared.render(rendered.pendingDiagrams)
+            } else {
+                diagramsAfterFirstFrame = rendered.pendingDiagrams
+            }
+        }
     }
 
     @objc private func renderSettingsChanged(_ note: Notification) { scheduleRender(immediately: true) }
@@ -860,6 +868,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         windowShown = true
         if previewContentInserted { OpenTrace.mark("preview content shown") }
         stagedRender?.startWhole()
+        if let diagrams = diagramsAfterFirstFrame {
+            diagramsAfterFirstFrame = nil
+            DispatchQueue.main.async { MermaidRenderer.shared.render(diagrams) }
+        }
         if !Self.offeredDefaultApp {
             Self.offeredDefaultApp = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in DefaultAppPrompt.askIfNeeded(in: self?.window) }
@@ -879,6 +891,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private var windowShown = false
     private var previewContentInserted = false
     private var setupAfterPreviewContent: (() -> Void)?
+    /// Diagrams of a render shown before the window's first frame, drawn right after it.
+    private var diagramsAfterFirstFrame: [String]?
     static let openingNote = "<p class=\"mdr-opening-note\">Showing the beginning of this document — the rest is still rendering…</p>"
     /// A whole-document render that finished before the preview existed.
     private var pendingFullRender: RenderedMarkdown?

@@ -74,6 +74,16 @@ final class WindowIntegrationTests: XCTestCase {
         return try? result?.get()
     }
 
+    /// Diagrams still draw when a window opens with them (their web view now comes after the
+    /// window's first frame). That a document without diagrams never creates it is checked in
+    /// cold launches (trace mark "mermaid web view created"), since tests share one process.
+    func testDiagramsDrawAfterTheFirstFrame() throws {
+        let (_, controller) = try open()
+        XCTAssertTrue(spin(until: { controller.lastRendered?.html.contains("mdr-diagram-pending") == false
+            || controller.preview.hasShownContent && MermaidRenderer.shared.hasWebView }, timeout: 30))
+        XCTAssertTrue(MermaidRenderer.shared.hasWebView, "the sample's diagram is drawn")
+    }
+
     /// The key-view loop is worked out when keyboard navigation first needs it: moving focus
     /// with Control-Tab still goes from the editor to the next view, as with AppKit's own loop.
     func testKeyViewLoopIsWorkedOutWhenNeeded() throws {
