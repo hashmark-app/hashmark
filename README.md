@@ -52,7 +52,8 @@ hashmark .                            # open a folder: its README, with the File
 git config --global core.editor "hashmark --wait"   # --wait returns when the window closes
 curl -s https://example.com/notes.md | hashmark      # piped input opens as a new document
 hashmark cat CHANGELOG.md             # print it rendered for the terminal (plain when piped
-                                      # or with NO_COLOR; --color, --width N)
+                                      # or with NO_COLOR; --color, --width N,
+                                      # --front-matter to show YAML front matter)
 ```
 
 ## Security model for rendered HTML
