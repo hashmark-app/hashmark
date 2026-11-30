@@ -37,6 +37,7 @@ for FILE in "${FILES[@]}"; do
     n=$((n + 1))
     LOG="$WORK/trace-$n.txt"
     echo "$FILE" > "$WORK/trace-$n.file"
+    sysctl -n vm.loadavg | awk '{print $2}' > "$WORK/trace-$n.load"  # 1-minute load average at launch
     HASHMARK_NO_SPARE_WINDOW=$([ "${SPARE_WINDOW:-1}" = 0 ] && echo 1 || echo 0) HASHMARK_TRACE_OPEN=1 HASHMARK_TRACE_SECOND="$FILE" HASHMARK_TRACE_SECOND_COUNT=2 HASHMARK_TRACE_SECOND_AFTER_FULL=1 MDR_UI_TESTING=1 MDR_OPEN_FILE="$FILE" MDR_VIEW_MODE=1 \
       "$APP" -ApplePersistenceIgnoreState YES 2>/dev/null > "$LOG" &
     pid=$!
@@ -112,6 +113,12 @@ for title, key, bar, limit in rows:
         shown = "—" if v is None else ("none over 100 ms" if key == "longest" and v == 0 else f"{v:.0f} ms")
         cells.append(shown + (" ✅" if ok else " ❌") + ("" if key == "longest" and v == 0 else f" ({each})"))
     print(f"| {title} | " + " | ".join(cells) + f" | {bar} |")
+loads = {}
+for path in traces:
+    f = open(path[:-4] + ".file").read().strip()
+    lp = path[:-4] + ".load"
+    loads.setdefault(f, []).append(open(lp).read().strip() if os.path.exists(lp) else "?")
+print("Load average (1 min) at each launch: " + "; ".join(f"{label(f)} " + "/".join(loads[f]) for f in files))
 for f in files:
     for i, r in enumerate(results[f], 1):
         if r["coldFull"] is None or r["coldFull"] >= 60000 or r["fulls"] < 3:
