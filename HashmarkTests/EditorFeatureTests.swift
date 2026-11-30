@@ -319,6 +319,47 @@ final class PolishTests: XCTestCase {
         XCTAssertFalse(ReviewPrompt.recordUse(today: Date(timeIntervalSince1970: 10 * day), defaults: defaults), "only once")
     }
 
+    /// Reading time reads like a person would say it, at the unit boundaries; past a day the
+    /// status bar shows only the word count and the tooltip has the full time.
+    func testReadingTimeBoundaries() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 59, locale: en), "59 min")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 60, locale: en), "1 hr")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 100, locale: en), "1 hr, 40 min")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 180, locale: en), "3 hr")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 1439, locale: en), "23 hr, 59 min")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 1440, locale: en), "1 day")
+        XCTAssertEqual(DocumentStatistics.readingTimeText(minutes: 6000, locale: en), "4 days, 4 hr")
+        XCTAssertNil(DocumentStatistics.readingTimeText(minutes: 0, locale: en))
+
+        func stats(_ minutes: Int) -> DocumentStatistics {
+            DocumentStatistics(words: minutes * DocumentStatistics.wordsPerMinute, characters: 10, readingMinutes: minutes)
+        }
+        XCTAssertTrue(stats(59).summary.hasSuffix(" · 59 min read"))
+        XCTAssertTrue(stats(60).summary.hasSuffix(" · 1 hr read"))
+        XCTAssertTrue(stats(1439).summary.hasSuffix(" · 23 hr, 59 min read"))
+        XCTAssertEqual(stats(1440).summary, "331,200 words", "a day or more: word count only")
+        XCTAssertTrue(stats(1440).detail(locale: en).hasSuffix("Reading time: 1 day (at 230 words a minute)"))
+        XCTAssertTrue(stats(1439).detail(locale: en).contains("Reading time: 23 hr, 59 min"))
+    }
+
+    /// The 10 MB audit document (1,407,030 words): 6,118 minutes, shown as days and hours.
+    func testReadingTimeOfTheTenMegabyteAuditDocument() throws {
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("scripts/make-audit-doc.py")
+        let out = try makeTempDirectory().appendingPathComponent("audit.md")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [script.path, out.path]
+        try process.run()
+        process.waitUntilExit()
+        let stats = DocumentStatistics.compute(try String(contentsOf: out, encoding: .utf8))
+        XCTAssertEqual(stats.words, 1_407_030)
+        XCTAssertEqual(stats.readingMinutes, 6_118)
+        XCTAssertEqual(stats.summary, "1,407,030 words", "no '6118 min read' in the status bar")
+        XCTAssertTrue(stats.detail(locale: Locale(identifier: "en_US")).hasSuffix("Reading time: 4 days, 6 hr (at 230 words a minute)"))
+    }
+
     func testWordGoalSummary() {
         let stats = DocumentStatistics(words: 250, characters: 1000, readingMinutes: 2)
         XCTAssertEqual(stats.summary(goal: 1000), "250 / 1,000 words (25%) · 2 min read")

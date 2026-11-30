@@ -126,6 +126,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     #if HASHMARK_AUDIT
     var highlighterForAudit: MarkdownHighlighter { highlighter }
     var wordCountTextForAudit: String { wordCountLabel.stringValue }
+    var wordCountToolTipForAudit: String? { wordCountLabel.toolTip }
     #endif
 
     private var renderGeneration = 0
@@ -1047,8 +1048,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private func updateWordCountLabel() {
         guard hasCountedWords else {
             wordCountLabel.stringValue = "Counting words…"
+            wordCountLabel.toolTip = nil
             return
         }
+        wordCountLabel.toolTip = statistics.detail()
         let selection = textView.selectedRange()
         if selection.length > 0, viewMode != .preview {
             let selected = DocumentStatistics.countWords((textView.string as NSString).substring(with: selection))
