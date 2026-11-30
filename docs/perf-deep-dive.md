@@ -158,6 +158,80 @@ for the document) and ~120–180 ms in `NSApplication` launch and the main menu.
 | Mermaid web view created during cold launch | — | — | — | ~47 (10 KB) | Create it only when a document has a diagram |
 | WebKit web view created before the first window | — | — | — | 22 (+85–190 launch) | Inherent to WebKit; a native preview would avoid it |
 
+### Results of the window fixes (2026-11-30, spare window off)
+
+Each measured before and after with `measure-large.sh` (`SPARE_WINDOW=0`, median of 6 warm opens
+or 3 cold launches; load average 3–6, so a few ms is noise):
+
+| Fix | Measured |
+| --- | --- |
+| Key-view loop worked out when keyboard navigation needs it | Its cost 13.8 → 0 ms (10 KB), 14.7 → 0 ms (1 MB); first frame 172.4 → 163.1 ms at 1 MB (at 10 KB unchanged: part of it was the view tree's first layout, which now happens at first display) |
+| Glyph generation left to AppKit outside Live mode | Window build 71.0 → 58.3 ms (1 MB), 77–79 → 49.4 ms (10 MB); first frame 166.4 → 152.8 ms (1 MB), 185.5–190.8 → 158.8 ms (10 MB) |
+| Only the first screen styled before the first frame; no index rescan while the text goes in | Styling at open 8.3 → 1.8 ms; first frame 152.8 → 144.9 ms (1 MB), 158.8 → 149.7 ms (10 MB) |
+| Diagram web view created after the first frame | Cold launch to visible document 435 → 368 ms (10 KB, one diagram); never created for a document without diagrams |
+| Toolbar | **Not changed**: see below |
+
+**The 12 cells after the fixes** (`scripts/measure-large.sh`, Release, median of 3 runs; the
+1-minute load average at each launch in the last row; it was 3.9–11.7, no lower all day):
+
+| Spare window | | 10 KB | 1 MB | 10 MB |
+| --- | --- | ---: | ---: | ---: |
+| **Off** (the real cost) | Warm: window + first editor screen | 148 ms | 163 ms | 168 ms |
+| | Warm: preview first screen | 154 ms | 173 ms | 172 ms |
+| | Cold: launch to a visible document | 366 ms | 390 ms | 376 ms |
+| | Longest freeze once a window is up | none over 100 ms | none | none |
+| | Load average at the 3 launches | 3.9 / 5.9 / 5.3 | 5.0 / 11.7 / 10.4 | 9.2 / 7.2 / 10.4 |
+| **On** | Warm: window + first editor screen | 84 ms | 98 ms | 139 ms |
+| | Warm: preview first screen | 92 ms | 112 ms | 144 ms |
+| | Cold: launch to a visible document | 360 ms | 389 ms | 389 ms |
+| | Longest freeze once a window is up | none over 100 ms | none | none |
+| | Load average at the 3 launches | 6.6 / 6.3 / 5.7 | 5.2 / 4.7 / 4.4 | 4.4 / 4.2 / 3.9 |
+
+All 24 cells meet the bar (no cell missed, so none was rerun). Cold launch is under 400 ms at
+every size in both, as a median; two single launches were over (415 ms off, 404 ms on).
+
+Before and after pictures of a window and of two tabbed windows (drawn by AppKit inside the app;
+this Mac blocks screen recording for the terminal): the tabbed windows are pixel-identical; the
+single window differs only in 68 pixels, the blinking text cursor at line 1.
+`perf-audit/window-before-window-fixes.png`, `perf-audit/window-after-window-fixes.png`,
+`perf-audit/tabs-before-window-fixes.png`, `perf-audit/tabs-after-window-fixes.png`.
+
+### The toolbar: what it costs, and the options (for Steve; not changed)
+
+Measured in the app over 12 warm opens per variant (10 KB document, spare window off), plus the
+cold launch of each run:
+
+| Toolbar | Warm first frame | Cold launch |
+| --- | ---: | ---: |
+| As shipped | 118.5 ms | 351–384 ms |
+| No toolbar at all (the most any change could save) | 77 ms (**−42 ms**) | 258–288 ms (**−95 ms**) |
+| Without the view-mode segmented control | −9 ms | |
+| Without the formatting segmented control | −9 ms | |
+| Without both segmented controls | −22 ms | |
+| Without the remote-media button | −4 ms | |
+| Without the Print button, or the sidebar button and its separator | ≈0 (noise) | |
+
+What remains (~17 ms warm with no items) is the toolbar itself: macOS 26 draws each item on a
+"glass" platter, partly with SwiftUI, and lays items out with Auto Layout.
+
+**Tried, with no visual change, none faster than the noise:** setting the toolbar style before
+installing the toolbar; not autosaving its configuration; giving the item views fixed sizes (so
+AppKit doesn't measure them); native item groups (`NSToolbarItemGroup`) instead of segmented
+controls.
+
+**Options that would change the toolbar** (each saving measured above):
+
+1. **Formatting buttons into one menu** (a single "Format" pull-down toolbar item instead of five
+   segments): about −9 ms per window. Formatting takes two clicks instead of one; the keyboard
+   shortcuts are unchanged.
+2. **View mode as a pull-down or a single toggle** instead of four segments: about −9 ms. The
+   current mode is less visible at a glance; ⌘1–⌘4 unchanged.
+3. **Remote media button out of the default set** (still available via Customize Toolbar and the
+   View menu): about −4 ms.
+4. **All of the above:** about −22 to −26 ms warm and a share of the ~95 ms cold.
+5. **Keep it as is.** The spare window already hides the warm cost for the second and later
+   documents, and the cold launch is under 400 ms without changing the toolbar.
+
 ![](perf-deep-dive/10mb-warm-first-editor-pixel-main.jpg)
 
 ![](perf-deep-dive/1mb-cold-launch-main.jpg)

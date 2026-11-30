@@ -81,6 +81,28 @@ Checked the same way (the audit's checks were rerun on the final build; see belo
 | 33 | PDF parts joined by copying their objects instead of redrawing every page (redrawing took ~3.4 ms a page with math, as long as printing them) | Nothing: pages, links and fonts are exactly what WebKit wrote; the file is a bit larger (73 MB vs 61 MB redrawn) | 10 MB: join finishes 0.1 s after the last part prints (was 2.6 s behind); every cross-reference entry checked; 14,719 links kept. `PDFExportTests` | Kept |
 | 34 | The next document window is built while the app is idle (0.8 s after a window settles), like the spare preview | **Masking, not removing work:** the ~35 ms of building a window still happens, just before you open the next document. Cold launch doesn't benefit. A spare built for other settings (font size, view mode, sidebar) is discarded. | 10 MB warm window 132–148 ms (was 172–197) | Kept, labeled as masking; the real cost is in `docs/perf-deep-dive.md` |
 
+### Audit rerun after the window fixes (2026-11-30, afternoon)
+
+On the whole 10 MB file: word count equal to a fresh count (1,407,030); the editor's
+accessibility value holds all 10,000,220 characters; Export HTML complete (3.2 s, reusing the
+render); Export PDF complete (8,317 pages, 21.1 s); Print complete (42.8 s); no frame with
+unstyled editor text; every math expression rendered, including the last
+(`perf-audit/math-deepest-10mb.png`).
+
+**Find in the editor and in the preview failed in this rerun, and it is not today's code:**
+typing a word in the find bar and pressing Find Next (or Return, or Edit ▸ Find ▸ Find Next)
+didn't select it once the document had finished loading, for every build back to yesterday's
+audited one (`c0eef90`), which found all three words yesterday with the same harness. Run
+before loading finishes, Find works (all three words in ~0.1 s); a minimal AppKit text view
+with the same find bar works (also sandboxed, also with 1 MB of text); the find options on
+the system find pasteboard are the defaults. It started between ~11:00 (when the full audit
+found all three words) and 12:30, around the session crash. **Todd: please check by hand** —
+open a 1 MB document, wait a few seconds, ⌘F, type a word near the end, press Return.
+
+While looking, two find fixes were made anyway: validating the Find menu no longer creates
+the preview's text finder (it now exists only once the preview's find bar is shown), and Find
+actions that come up the responder chain from the editor's find bar go to the editor.
+
 ### Other bugs the audit found (older than today's changes)
 
 | Problem | Effect | Fix |
