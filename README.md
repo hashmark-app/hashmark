@@ -36,6 +36,7 @@ A native macOS app (AppKit + WebKit) for writing, editing, viewing and printing 
 - NSDocument behavior: autosave, **Browse All Versions…** (a timeline of earlier versions), Revert, Duplicate, Rename, Open Recent and tabs.
 - **Print** (⌘P), **Export as PDF** (⇧⌘E) and **Export as HTML**.
 - **Quick Look**: press Space on a `.md` file in Finder to see it rendered. Finder thumbnails show the start of the page.
+- **Feedback, on your terms.** *Help ▸ Send Feedback…* (also linked from the About window) opens a pre-filled email to the support address. *Help ▸ Report a Problem…* offers that email, or a new GitHub issue, and attaches the most recent Hashmark crash report only if you tick the box. *Help ▸ Hashmark on GitHub* opens the repository. A report includes only the app version, macOS version and Mac model, never document content, and nothing is ever sent automatically. The support address and repository URL are single constants in `Hashmark/App/Support.swift`.
 - On first launch, the app asks once whether it should open `.md` files. It asks for an App Store review only after it has been used on 10 different days.
 - Fast: in the running app, a document's window is on screen in about 130 ms and its rendered preview in about 175 ms. `scripts/measure-open.sh` checks this and fails above 200 ms.
 

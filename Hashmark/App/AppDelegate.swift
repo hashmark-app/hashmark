@@ -70,6 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         QuickOpenController.shared.show()
     }
 
+    @objc func showAbout(_ sender: Any?) { Support.showAboutPanel() }
+    @objc func sendFeedback(_ sender: Any?) { Support.sendFeedback() }
+    @objc func reportProblem(_ sender: Any?) { Support.reportProblem() }
+    @objc func openGitHub(_ sender: Any?) { Support.openRepository() }
+
     @objc func openFolder(_ sender: Any?) {
         FolderOpener.chooseAndOpen()
     }

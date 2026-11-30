@@ -1,7 +1,11 @@
 # Markdown Reference
 
-Welcome to **Hashmark**. Switch views with **⌘1** (Editor), **⌘2** (Split) and **⌘3** (Preview).
+Welcome to **Hashmark**. Switch views with **⌘1** (Editor), **⌘2** (Split), **⌘3** (Preview) and **⌘4** (Live: formatting as you type).
 This document is untitled — edit it freely, it's yours.
+
+> [!TIP]
+> **⇧⌘P** opens the command palette, **⇧⌘O** finds any file (and text inside files), and **⌃⌘S** shows the outline and folder sidebar.
+> Files changed by other apps reload automatically — the changed parts glow for a moment.
 
 ## Text
 
@@ -62,5 +66,32 @@ Scripts, styles, forms, frames and event handlers are always removed.
 <script>alert("this never runs")</script>
 
 ---
+
+## Math, diagrams and emoji
+
+Inline math $E = mc^2$, and display math:
+
+$$
+\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}
+$$
+
+```mermaid
+graph LR
+  Write --> Preview --> Share
+```
+
+Emoji shortcodes work too :sparkles: :rocket:
+
+## Alerts
+
+> [!NOTE]
+> Useful information.
+
+> [!WARNING]
+> Something to be careful about.
+
+## Pasting and dropping
+
+Paste a screenshot and it's saved next to your document in `images/`. Paste a link onto selected text to make it a link. Paste a spreadsheet range or drop a CSV file to get a table, and paste from a web page to get clean Markdown (⌥⇧⌘V pastes plain text). In the preview, click a table cell to edit it; Tab moves to the next cell.
 
 [^1]: Footnotes are rendered at the bottom of the document.

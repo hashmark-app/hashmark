@@ -40,7 +40,7 @@ enum MainMenu {
 
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: appName)
-        add(menu, "About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        add(menu, "About \(appName)", #selector(AppDelegate.showAbout(_:)))
         menu.addItem(.separator())
         add(menu, "Make \(appName) the Default Markdown App", #selector(AppDelegate.makeDefaultMarkdownApp(_:)))
         menu.addItem(.separator())
@@ -188,6 +188,10 @@ enum MainMenu {
     private static func helpMenu() -> NSMenu {
         let menu = NSMenu(title: "Help")
         add(menu, "Markdown Reference", #selector(AppDelegate.showMarkdownReference(_:)), "?")
+        menu.addItem(.separator())
+        add(menu, "Send Feedback…", #selector(AppDelegate.sendFeedback(_:)))
+        add(menu, "Report a Problem…", #selector(AppDelegate.reportProblem(_:)))
+        add(menu, "\(appName) on GitHub", #selector(AppDelegate.openGitHub(_:)))
         return menu
     }
 }

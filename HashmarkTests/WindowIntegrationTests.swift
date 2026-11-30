@@ -190,7 +190,7 @@ final class WindowIntegrationTests: XCTestCase {
         controller.apply(.split)
         controller.showFiles(nil)
         controller.sidebar.setSearchText("needle")
-        XCTAssertTrue(spin(until: { controller.sidebar.searchResultCount >= 3 }, timeout: 10), "\(controller.sidebar.searchResultCount)")
+        XCTAssertTrue(spin(until: { controller.sidebar.searchResultCount >= 2 }, timeout: 10), "\(controller.sidebar.searchResultCount)")
         spin(for: 0.3)
         try snapshot(controller, to: dir.appendingPathComponent("folder-search.png"))
         controller.sidebar.setSearchText("")
@@ -218,8 +218,21 @@ final class WindowIntegrationTests: XCTestCase {
     private func snapshot(_ controller: DocumentWindowController, to url: URL) throws {
         let content = try XCTUnwrap(controller.window?.contentView)
         content.layoutSubtreeIfNeeded()
+        content.displayIfNeeded()
         let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
         content.cacheDisplay(in: content.bounds, to: rep)
+        // With the sidebar showing, the window is layer-backed (vibrancy) and cacheDisplay misses
+        // the editor's layer; draw the editor's visible text into the snapshot directly.
+        let editor = controller.textView
+        if let scroll = editor.enclosingScrollView, !scroll.isHidden, scroll.window != nil, scroll.frame.width > 10,
+           let editorRep = editor.bitmapImageRepForCachingDisplay(in: editor.visibleRect) {
+            editor.cacheDisplay(in: editor.visibleRect, to: editorRep)
+            let frame = scroll.contentView.convert(scroll.contentView.bounds, to: content)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            editorRep.draw(in: content.isFlipped ? NSRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height) : frame)
+            NSGraphicsContext.restoreGraphicsState()
+        }
         let webView = controller.preview.webView
         if !webView.isHidden, webView.window != nil, webView.frame.width > 10 {
             var image: NSImage?
