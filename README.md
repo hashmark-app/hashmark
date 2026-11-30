@@ -40,6 +40,21 @@ A native macOS app (AppKit + WebKit) for writing, editing, viewing and printing 
 - On first launch, the app asks once whether it should open `.md` files. It asks for an App Store review only after it has been used on 10 different days.
 - Fast: in the running app, a document's window is on screen in about 130 ms and its rendered preview in about 175 ms. `scripts/measure-open.sh` checks this and fails above 200 ms.
 
+## Command line
+
+Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link to the tool inside
+the app; macOS asks for an administrator password). Hashmark ▸ Uninstall Command Line Tool…
+removes it.
+
+```sh
+hashmark README.md                    # open a file (or several)
+hashmark .                            # open a folder: its README, with the Files sidebar
+git config --global core.editor "hashmark --wait"   # --wait returns when the window closes
+curl -s https://example.com/notes.md | hashmark      # piped input opens as a new document
+hashmark cat CHANGELOG.md             # print it rendered for the terminal (plain when piped
+                                      # or with NO_COLOR; --color, --width N)
+```
+
 ## Security model for rendered HTML
 
 Markdown can contain raw HTML, so the preview treats every document as hostile. The layers below are independent, and each one alone blocks script execution:

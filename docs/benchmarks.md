@@ -239,12 +239,30 @@ Cuts, one commit each, measured before and after (Release, universal):
 | `dd0a93b` SwiftSoup's symbols no longer exported from HashmarkCore (lets dead stripping work) | 16.08 MB | 6.11 MB | Nothing |
 | `9b7f9fd` mermaid.min.js shipped LZFSE-compressed, decompressed in the background as a document with diagrams opens | 11.98 MB | 6.10 MB | Nothing: first diagram 334 ms after its web view (338 before) |
 | `0d04762` highlight.js and KaTeX shipped LZFSE-compressed | 11.71 MB | 6.11 MB | Nothing |
+| CLI (`e2d02b1`…`ec23658`): the `hashmark` tool in Contents/Helpers (0.21 MB), the terminal renderer and the app side | 12.09 MB | 6.26 MB | Adds `hashmark`; launch unchanged (interleaved cold launch, median of 10: 479 → 456 ms at 10 KB, 470 → 463 ms at 10 MB, both under heavy load) |
 
 Checked after the cuts: a window and two tabbed windows are pixel-identical to before
 (`perf-audit/window-*-size-cuts.png`, `perf-audit/tabs-*-size-cuts.png`; the window includes
 highlighted code, math and a Mermaid diagram in the preview); cold launch, interleaved with the
 build before the cuts, median of 10: 429 → 416 ms (10 KB), 441 → 418 ms (10 MB); the 12-cell
 table meets the bar with the spare window on and off.
+
+CLI A/B, 12-cell table (spare window on), the build before the CLI (`ebe27a3`) and after
+(`ec23658`) run alternately, two rounds each, on a heavily loaded machine (Spotlight
+re-indexing and an unrelated `node` process); median of 3 runs, load average per launch:
+
+| Run | Load (1 min) | Warm window (10 KB / 1 MB / 10 MB) | Warm preview | Cold launch | Longest freeze |
+| --- | ---: | --- | --- | --- | --- |
+| Before, round 1 | 7.6–34.7 | 140 / 116 / 153 ms | 147 / 210 / 158 ms | 942 / 518 / 477 ms | 265 / 182 / 127 ms |
+| After, round 1 | 4.8–6.4 | 88 / 111 / 150 ms | 103 / 126 / 155 ms | 435 / 448 / 436 ms | 105 / none / 135 ms |
+| Before, round 2 | 5.5–10.9 | 85 / 121 / 139 ms | 89 / 127 / 149 ms | 450 / 452 / 457 ms | 104 / none / 126 ms |
+| After, round 2 | 10.3–16.4 | 117 / 120 / 237 ms | 168 / 180 / 289 ms | 667 / 551 / 543 ms | 254 / 168 / 553 ms |
+
+Both builds meet the warm and cold bars when the load is under ~10 and miss them above it;
+at similar load (after round 1, before round 2) they match within noise. Freezes over 100 ms
+appear in both builds at this load, including at 10 KB, where earlier runs at load < 3 had
+none. The CLI adds no work at launch (registering one notification observer); the table
+should be rerun on a quiet machine.
 
 Measured but not done: Swift reflection metadata off saves 0.15 MB, but string interpolation of
 enum values relies on it.
