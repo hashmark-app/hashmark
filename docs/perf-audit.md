@@ -61,7 +61,7 @@ The audit also turned up older bugs, which are listed separately.
 | Live-mode decorations hashed only their width, so every checkbox had the same hash | Styling large files in Live mode was quadratic: **freezes of 12 s to 132 s** at 10 MB | Hash includes the decoration's kind and line: styling done in 4.8 s, longest stall 116 ms |
 | Diagram completion re-rendered the whole document | See row 16 | See row 16 |
 | Print and Export rendered on the main thread | 3.7 s freeze at 10 MB | See row 17 |
-| Edit ▸ Find does nothing when the preview has focus | No Find at all in preview-only mode | **Not fixed yet** |
+| Edit ▸ Find does nothing when the preview has focus | No Find at all in preview-only mode | **Fixed:** AppKit's find bar opens above the preview and searches the page (WebKit finds matches in its own process). Test: `WindowIntegrationTests.testFindInPreviewOnlyMode` |
 | Jumping deep into never-viewed text of a 10 MB file | 150–360 ms hitch while AppKit lays out text there (the audit's snapshot is included in that time) | Not fixed (AppKit text layout) |
 | The editor's total height is an estimate that grows as text is laid out (2.19M → 2.36M px over a scroll through 10 MB) | The editor's scroll bar thumb slowly changes size | Not fixed (AppKit non-contiguous layout, on since before today) |
 
@@ -73,7 +73,7 @@ Final build, 10 MB audit document:
 | --- | --- |
 | Find in the editor (typed into the find bar, then Find Next) | `AUDITSTART` found in 0.8 ms, `AUDITMIDDLE` in 83 ms, `AUDITEND` in 172 ms |
 | Find in the preview (WebKit find, split view) | `AUDITEND` found in 0.96–1.2 s |
-| Find in preview-only mode | **Not available:** the menu item reaches nothing (an older bug, above) |
+| Find in preview-only mode | Edit ▸ Find opens the find bar over the preview; typing `AUDITEND` and Find Next selects it in 1.1 s, no main-thread stall (`HASHMARK_AUDIT_MODE=preview-find`, `VIEW_MODE=2`) |
 | Word count | Shows "Counting words…" for ~0.5 s, then 1,407,030, equal to a fresh count of the whole text |
 | Export HTML | Complete: 29 MB, contains start, middle and end. Rendered in the background: no freeze. |
 | Export PDF | Complete: 8,281 pages, 56 MB, contains start and end. **Takes ~24 minutes** at this size. |

@@ -74,6 +74,58 @@ final class WindowIntegrationTests: XCTestCase {
         return try? result?.get()
     }
 
+    /// Edit ▸ Find with only the preview showing: Cmd-F opens the find bar over the preview,
+    /// and Find Next selects (and so highlights) the match, including the document's last word.
+    func testFindInPreviewOnlyMode() throws {
+        var text = Self.sample
+        for i in 1...400 { text += "Paragraph \(i) with some filler text to make the page long.\n\n" }
+        text += "The very last word is ZEBRAFINAL\n"
+        let (_, controller) = try open(text, mode: .preview)
+        let window = try XCTUnwrap(controller.window)
+        XCTAssertTrue(window.makeFirstResponder(controller.preview.webView))
+
+        func menuAction(_ action: NSTextFinder.Action) -> Bool {
+            let item = NSMenuItem(title: "Find", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "")
+            item.tag = action.rawValue
+            // The menu item goes to the first object in the focused window's responder chain
+            // that handles it, which must also enable it. (Walked by hand: under the test
+            // runner the app isn't active, so no window is key.)
+            var responder: NSResponder? = window.firstResponder
+            while let r = responder, !r.responds(to: item.action) { responder = r.nextResponder }
+            guard let target = responder else { return false }
+            if let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) { return false }
+            return target.tryToPerform(item.action!, with: item)
+        }
+        XCTAssertTrue(menuAction(.showFindInterface), "Edit ▸ Find reaches nothing with the preview focused")
+        let bar = try XCTUnwrap(controller.previewFindBarForTesting, "no find bar over the preview")
+        XCTAssertGreaterThan(bar.frame.height, 0)
+        XCTAssertLessThan(controller.preview.webView.frame.maxY, window.contentView!.bounds.height + 1)
+
+        func editableField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            for sub in view.subviews { if let f = editableField(in: sub) { return f } }
+            return nil
+        }
+        let field = try XCTUnwrap(editableField(in: bar))
+        window.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+        field.currentEditor()?.insertText("ZEBRAFINAL")
+        XCTAssertTrue(menuAction(.nextMatch))
+        let selected = spin(until: {
+            (self.bridge(controller, "return String(window.getSelection())") as? String) == "ZEBRAFINAL"
+        }, timeout: 10)
+        XCTAssertTrue(selected, "the last word is not selected in the preview")
+        // The match is scrolled into view.
+        let visible = bridge(controller, """
+            const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= window.innerHeight;
+            """) as? Bool
+        XCTAssertEqual(visible, true)
+        // Leaving preview-only mode hides the preview's find bar with the preview.
+        controller.apply(.editor)
+        XCTAssertNil(controller.previewFindBarForTesting)
+    }
+
     func testEditTableCellThroughPreview() throws {
         let (_, controller) = try open()
         // Click the "Apple" cell: it becomes editable and shows its markdown source.

@@ -99,6 +99,11 @@ enum PerfAudit {
         if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "find-rerender" {
             return findThenRerender(c)
         }
+        if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "preview-find" {
+            return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) {
+                withTimeout(120, "previewFindEnd", { done in previewMenuFind(c, done: done) }, then: { finish() })
+            }
+        }
         if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "editor-find" {
             return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) {
                 editorFind(c, words: ["AUDITSTART", "AUDITMIDDLE", "AUDITEND", "AUDITMIDDLE"], results: [:]) { find in
@@ -281,10 +286,13 @@ enum PerfAudit {
         #else
         let editorDone = true
         #endif
-        guard c.isPreviewLoaded, Date() < deadline else {
+        guard Date() < deadline else {
             results["loadedBeforeDeadline"] = false
             log("timed out waiting for the whole document")
             return next()
+        }
+        guard c.isPreviewLoaded else {
+            return DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { waitUntilLoaded(c, deadline: deadline, then: next) }
         }
         // The whole document is in the page when its last block (the AUDITEND paragraph) is.
         c.preview.evaluateInBridgeWorld("const c = document.getElementById('mdr-content'); return !!(c && c.lastElementChild && c.lastElementChild.textContent.includes('AUDITEND'));") { result in
@@ -422,20 +430,55 @@ enum PerfAudit {
         return out
     }
 
-    private static func previewChecks(_ c: DocumentWindowController) {
-        // Does Edit ▸ Find reach anything when the preview has focus (preview-only mode)?
+    /// Find in the preview as a user does it: focus the preview, Edit ▸ Find (Cmd-F), type the
+    /// word into the find bar, Find Next (Cmd-G); found when the page selects the word.
+    private static func previewMenuFind(_ c: DocumentWindowController, done: @escaping () -> Void) {
         c.window?.makeFirstResponder(c.preview.webView)
-        let target = NSApp.target(forAction: #selector(NSTextView.performFindPanelAction(_:)), to: nil, from: nil)
-        results["findMenuTargetWithPreviewFocused"] = target.map { String(describing: type(of: $0)) } ?? "none"
-        c.window?.makeFirstResponder(c.textView)
-        // Find in the preview (WebKit's find, which also drives preview search).
-        let configuration = WKFindConfiguration()
-        withTimeout(60, "previewFindEnd", { done in
-            let t0 = now()
-            c.preview.webView.find("AUDITEND", configuration: configuration) { result in
-                results["previewFindEnd"] = ["found": result.matchFound, "ms": now() - t0]; done()
+        func menu(_ action: NSTextFinder.Action) -> Bool {
+            let item = NSMenuItem(title: "", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "")
+            item.tag = action.rawValue
+            if NSApp.keyWindow === c.window { return NSApp.sendAction(item.action!, to: nil, from: item) }
+            // Not key (launched from a script): the same responder chain, walked by hand. Like
+            // the menu, validate the item first, then send it.
+            var responder: NSResponder? = c.window?.firstResponder
+            while let r = responder, !r.responds(to: item.action) { responder = r.nextResponder }
+            guard let target = responder else { return false }
+            if let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) { return false }
+            return NSApp.sendAction(item.action!, to: target, from: item)
+        }
+        func editableField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            for sub in view.subviews { if let f = editableField(in: sub) { return f } }
+            return nil
+        }
+        let reached = menu(.showFindInterface)
+        guard reached, let bar = c.previewFindBarForTesting, let field = editableField(in: bar) else {
+            results["previewFindEnd"] = ["found": false, "error": reached ? "no find bar" : "Find reaches nothing"]
+            return done()
+        }
+        c.window?.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+        field.currentEditor()?.insertText("AUDITEND")
+        let t0 = now()
+        _ = menu(.nextMatch)
+        func check() {
+            c.preview.evaluateInBridgeWorld("return String(window.getSelection())") { result in
+                if (try? result.get()) as? String == "AUDITEND" {
+                    results["previewFindEnd"] = ["found": true, "ms": now() - t0, "via": "Edit ▸ Find, find bar, Find Next",
+                                                 "viewMode": String(describing: c.viewMode)]
+                    c.window?.makeFirstResponder(c.textView)
+                    return done()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { check() }
             }
-        }, then: {
+        }
+        check()
+    }
+
+    private static func previewChecks(_ c: DocumentWindowController) {
+        // Find in the preview as a user does it: focus the preview, Edit ▸ Find (Cmd-F), type
+        // the word into the find bar, Find Next (Cmd-G); found when the page selects the word.
+        withTimeout(120, "previewFindEnd", { done in previewMenuFind(c, done: done) }, then: {
             if ProcessInfo.processInfo.environment["HASHMARK_AUDIT_SKIP_PRINT"] == "1" { return accessibilityLast(c) }
             withTimeout(printTimeout, "exportPDF", { done in
                 // Export PDF (the menu's code path, minus the save panel).

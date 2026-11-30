@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0160F03BB9C2243C7792BC97 /* PreviewFindHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E807102DFF3F5EB9B37E20 /* PreviewFindHost.swift */; };
 		01F222B7CEB76E8B56ACBC28 /* MediaImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0712BD8A4C00AE59A1EC4A51 /* MediaImporter.swift */; };
 		046BAF7DB0D1751E19B607B8 /* HashmarkThumbnail.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 90C8628AC5145B5292BBC0A5 /* HashmarkThumbnail.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		048688DAA55976F491D70081 /* QuickOpenController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18E69EA8F51424C8D5A96F32 /* QuickOpenController.swift */; };
@@ -221,6 +222,7 @@
 		4F6F6F16A63EF95473BBFF63 /* TestMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestMedia.swift; sourceTree = "<group>"; };
 		4FBAF77CCF98BDCB0ADC05AB /* preview-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "preview-bridge.js"; sourceTree = "<group>"; };
 		516B919144F9E1B3E411733B /* VimEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VimEngine.swift; sourceTree = "<group>"; };
+		51E807102DFF3F5EB9B37E20 /* PreviewFindHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewFindHost.swift; sourceTree = "<group>"; };
 		51F00A81C90AB0FFA725A656 /* LiveLayoutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveLayoutManager.swift; sourceTree = "<group>"; };
 		53CBE1F9843BEADC41F5A974 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		55D65788900C94DCB256388D /* MarkdownRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
@@ -396,6 +398,7 @@
 				FD2F1D32F17F943E29CD289E /* LinkPolicy.swift */,
 				98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */,
 				DC4656975DD87B9E722AD065 /* PreviewController.swift */,
+				51E807102DFF3F5EB9B37E20 /* PreviewFindHost.swift */,
 				75AA3FD78ACA304D143D0F63 /* PreviewPool.swift */,
 				3F4D2002BB67167370A5E25F /* PreviewSchemeHandler.swift */,
 			);
@@ -943,6 +946,7 @@
 				65090A38AA72EC25BF02D911 /* OpenTrace.swift in Sources */,
 				B6A0C891F74FCE5DD092DDAC /* PerfAudit.swift in Sources */,
 				347CB7FA236C198566845205 /* PreviewController.swift in Sources */,
+				0160F03BB9C2243C7792BC97 /* PreviewFindHost.swift in Sources */,
 				FE3EE39B06F45D35D908D9FB /* PreviewPool.swift in Sources */,
 				1475BA0078749C0FB2E60820 /* PreviewSchemeHandler.swift in Sources */,
 				048688DAA55976F491D70081 /* QuickOpenController.swift in Sources */,

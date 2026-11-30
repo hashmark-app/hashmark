@@ -110,7 +110,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// document's text is on screen without waiting for WebKit.
     private(set) lazy var preview: PreviewController = makePreview()
     private(set) var isPreviewLoaded = false
-    private let previewHost = NSView()
+    private let previewHost = PreviewFindHost()
+    /// Find in the preview: AppKit's find bar above the web view, searching the rendered page.
+    private var previewFinder: NSTextFinder?
     let textView: MarkdownTextView
     let sidebar = SidebarViewController()
     private let editorScrollView: NSScrollView
@@ -283,14 +285,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         preview.documentDirectory = documentDirectoryURL
         if isPreviewLoaded { preview.webView.pageZoom = AppSettings.fontSize / 14 }
         let webView = preview.webView
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        previewHost.addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: previewHost.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: previewHost.bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: previewHost.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: previewHost.trailingAnchor),
-        ])
+        previewHost.content = webView
         OpenTrace.mark("preview attached")
         return preview
     }
@@ -461,6 +456,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             return
         }
         if !partial { pendingFullRender = nil } // superseded
+        previewFinder?.noteClientStringWillChange() // matches found in the old page are stale
         if partial {
             // Only a stand-in until the whole document is ready: no diagrams, no reload state,
             // and a note at its end so a short page doesn't look like the whole document.
@@ -707,6 +703,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         viewMode = mode
         editorItem.isCollapsed = !mode.showsEditor
         previewItem.isCollapsed = !mode.showsPreview
+        if !mode.showsPreview { hidePreviewFindBar() }
         modeControl?.selectedSegment = mode.rawValue
         if (mode == .live) != wasLive || (mode == .live && highlighter.live == nil) { applyLiveStyling() }
         if mode == .split { balanceSplitIfNeeded() }
@@ -1220,6 +1217,39 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         return (name as NSString).deletingPathExtension
     }
 
+    // MARK: Find in the preview
+
+    /// Edit ▸ Find reaches this when the preview has focus (the editor, a text view, handles
+    /// it itself when it has focus). The menu items' tags are the same in both enums.
+    @objc func performFindPanelAction(_ sender: Any?) {
+        guard let tag = (sender as? NSValidatedUserInterfaceItem)?.tag,
+              let action = NSTextFinder.Action(rawValue: tag) else { return }
+        previewTextFinder().performAction(action)
+    }
+
+    private func previewTextFinder() -> NSTextFinder {
+        if let previewFinder { return previewFinder }
+        let finder = NSTextFinder()
+        // WKWebView implements NSTextFinderClient's methods (including asynchronous
+        // matching) without declaring the protocol, so it's set through key-value coding.
+        finder.setValue(preview.webView, forKey: "client")
+        finder.findBarContainer = previewHost
+        finder.isIncrementalSearchingEnabled = true
+        finder.incrementalSearchingShouldDimContentView = false
+        previewFinder = finder
+        return finder
+    }
+
+    /// Hides the preview's find bar (when the preview is hidden, or the document changes).
+    private func hidePreviewFindBar() {
+        guard let previewFinder, previewHost.isFindBarVisible else { return }
+        previewFinder.performAction(.hideFindInterface)
+    }
+
+    #if DEBUG || HASHMARK_AUDIT
+    var previewFindBarForTesting: NSView? { previewHost.isFindBarVisible ? previewHost.findBarView : nil }
+    #endif
+
     // MARK: Validation
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -1245,6 +1275,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         case #selector(selectPreviewTheme(_:)):
             menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off
             return true
+        case #selector(performFindPanelAction(_:)):
+            guard let action = NSTextFinder.Action(rawValue: menuItem.tag), viewMode.showsPreview else { return false }
+            return previewTextFinder().validateAction(action)
         default:
             return responds(to: menuItem.action)
         }
