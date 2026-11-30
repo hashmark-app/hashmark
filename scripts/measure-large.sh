@@ -2,6 +2,8 @@
 # Release check for opening documents of any size (docs/benchmarks.md).
 #   scripts/measure-large.sh [file.md ...]   (default: generated 10 KB, 1 MB and 10 MB documents)
 #   RUNS=3 (default) launches per file; each cell is the median of the runs.
+#   SPARE_WINDOW=0 turns off the spare window built while idle (WindowPool), so warm opens pay
+#   the whole cost of building a window (it masks that cost; see docs/perf-deep-dive.md).
 # Each run launches the Release app on the document (cold), then opens it twice more in the
 # running app (warm; the run's warm value is the slower of the two). Fails (exit 1) unless, for
 # every file, the medians meet:
@@ -35,7 +37,7 @@ for FILE in "${FILES[@]}"; do
     n=$((n + 1))
     LOG="$WORK/trace-$n.txt"
     echo "$FILE" > "$WORK/trace-$n.file"
-    HASHMARK_TRACE_OPEN=1 HASHMARK_TRACE_SECOND="$FILE" HASHMARK_TRACE_SECOND_COUNT=2 HASHMARK_TRACE_SECOND_AFTER_FULL=1 MDR_UI_TESTING=1 MDR_OPEN_FILE="$FILE" MDR_VIEW_MODE=1 \
+    HASHMARK_NO_SPARE_WINDOW=$([ "${SPARE_WINDOW:-1}" = 0 ] && echo 1 || echo 0) HASHMARK_TRACE_OPEN=1 HASHMARK_TRACE_SECOND="$FILE" HASHMARK_TRACE_SECOND_COUNT=2 HASHMARK_TRACE_SECOND_AFTER_FULL=1 MDR_UI_TESTING=1 MDR_OPEN_FILE="$FILE" MDR_VIEW_MODE=1 \
       "$APP" -ApplePersistenceIgnoreState YES 2>/dev/null > "$LOG" &
     pid=$!
     # Wait for the third whole-document render (cold + 2 warm), then keep watching for 5 s.
@@ -96,7 +98,7 @@ rows = [("Warm: window + first editor screen", "warmWindow", "< 200 ms", lambda 
         ("Longest freeze once a window is up", "longest", "≤ 100 ms", lambda b: 100.0001)]
 fail = False
 files = list(results)
-print(f"Release, median of {runs} runs (each run's warm value is the slower of its 2 warm opens); runs in brackets")
+print(("Spare window OFF. " if os.environ.get("SPARE_WINDOW") == "0" else "") + f"Release, median of {runs} runs (each run's warm value is the slower of its 2 warm opens); runs in brackets")
 print("| | " + " | ".join(label(f) for f in files) + " | Bar |")
 print("| --- | " + " | ".join("---:" for _ in files) + " | --- |")
 for title, key, bar, limit in rows:

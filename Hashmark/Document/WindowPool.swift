@@ -29,8 +29,11 @@ enum WindowPool {
     }
 
     /// Builds the spare once the app is idle (after the window that just opened has settled).
+    /// HASHMARK_NO_SPARE_WINDOW=1 turns the pool off (to measure what opening a window really costs).
+    static let isEnabled = ProcessInfo.processInfo.environment["HASHMARK_NO_SPARE_WINDOW"] != "1"
+
     static func prewarmSoon() {
-        guard !refillScheduled, spare == nil else { return }
+        guard isEnabled, !refillScheduled, spare == nil else { return }
         refillScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             refillScheduled = false
