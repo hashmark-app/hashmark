@@ -18,7 +18,7 @@ life but adds noise.
   first frame commit dominate. Five specific costs are fixable: recalculating the key-view loop
   when the window joins its tab group (20–25 ms per open), our layout manager's glyph delegate
   bridging attribute dictionaries (11–34 ms), the toolbar (16–21 ms warm, 86 ms cold), the
-  syntax highlighter's regex on the first selection (up to 18 ms), and a Mermaid web view
+  syntax styling of the first 64 KB before the first frame (up to 18 ms), and a Mermaid web view
   created during cold launch (~47 ms).
 - **The whole-document cost is in our pipeline, then WebKit.** For a cold 10 MB open (20 s of
   CPU across threads), highlight.js running in JavaScriptCore is 32% and the garbage collection
@@ -153,7 +153,7 @@ for the document) and ~120–180 ms in `NSApplication` launch and the main menu.
 | Key-view loop recalculated as the window joins its tab group | 22 | 20 | 25 | — | Give the window an explicit key-view loop and turn off automatic recalculation; measure |
 | `LiveLayoutManager` glyph delegate bridging attribute dictionaries (even outside Live mode) | 11 | 15 | 34 | 12 | Return early outside Live mode; read attributes without bridging to Swift dictionaries |
 | Toolbar (AppKit + SwiftUI) | 16 | 17 | 21 | 86 | Fewer or simpler toolbar items in the default set; measure each item |
-| Highlighter regex on the first selection | 1 | 18 | 9 | 9 | Skip restyling the selection's paragraph when nothing changed |
+| Syntax styling of the first 64 KB before the first frame (regex), plus an index rescan of the whole text as it went in (first listed as "regex on the first selection"; the stacks showed it under the text going in) | 1 | 18 | 9 | 9 | Style only the first screen before the first frame; skip index upkeep while the text goes in |
 | First Core Animation commit | 17 | 16 | 20 | 28 | Inherent (the first frame) |
 | Mermaid web view created during cold launch | — | — | — | ~47 (10 KB) | Create it only when a document has a diagram |
 | WebKit web view created before the first window | — | — | — | 22 (+85–190 launch) | Inherent to WebKit; a native preview would avoid it |

@@ -73,13 +73,15 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
                      range editedRange: NSRange, changeInLength delta: Int) {
         if editedMask.contains(.editedCharacters) { textGeneration &+= 1 }
         guard editedMask.contains(.editedCharacters), !isHighlighting else { return }
+        // While suspended (the document's text going in), highlightAll() follows and rebuilds
+        // the indexes, so updating them here would scan the whole text for nothing.
+        if suspended { return }
         codeBlocks.update(afterEditing: editedRange, changeInLength: delta, in: textStorage.string as NSString)
         lines.update(afterEditing: editedRange, changeInLength: delta, in: textStorage.string as NSString)
         if let cursor = progressiveCursor, editedRange.location < cursor {
             progressiveCursor = max(editedRange.location, cursor + delta)
         }
         styledAhead = IndexSet() // positions moved; the edited paragraph is restyled below
-        if suspended { return }
         // Full-document pass keeps multi-line constructs correct; it is fast for
         // typical documents. Very large files get paragraph-local updates.
         if textStorage.length < 300_000 {
@@ -132,8 +134,20 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
             return
         }
         progressiveCursor = 0
-        highlightNextSlice(textStorage, generation: progressiveGeneration)
+        // Only what the window shows first (the top of the document) is styled now; the rest
+        // follows in slices. (Styling the first 64 KB slice here took ~13 ms of the window's
+        // first frame at 1 MB, for about a screen's worth of text on screen.)
+        ensureStyled(textStorage, visible: NSRange(location: 0, length: min(textStorage.length, Self.firstScreenLength)))
+        let generation = progressiveGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) { [weak self, weak textStorage] in
+            guard let self, let textStorage else { return }
+            self.highlightNextSlice(textStorage, generation: generation)
+        }
     }
+
+    /// Characters styled before the window first shows a large document: more than a tall
+    /// window holds (ensureStyled adds as much again below).
+    static let firstScreenLength = 6_000
 
     private func highlightNextSlice(_ storage: NSTextStorage, generation: Int) {
         guard generation == progressiveGeneration, let start = progressiveCursor else { return }
