@@ -172,14 +172,58 @@ public final class ScriptEngine {
 
     // MARK: Math
 
-    /// Sanitized MathML for `tex`, or an escaped error marker.
+    /// Sanitized MathML for `tex`, or an escaped error marker. Safe on any thread: when the
+    /// shared context is busy (another render, or other parts of an export), the math renders
+    /// in one of a few extra KaTeX-only contexts instead of waiting.
     public func renderMath(_ tex: String, display: Bool) -> String {
         let key = "\(display ? "D" : "I")\u{0}\(tex)" as NSString
-        lock.lock()
-        defer { lock.unlock() }
-        if let cached = mathCache.object(forKey: key) { return cached as String }
-        var html = Self.mathError(tex, display: display, message: "Math could not be rendered")
-        if let context = loadedContext(), let katex = context.objectForKeyedSubscript("katex"),
+        if let cached = mathCache.object(forKey: key) { return cached as String } // NSCache is thread-safe
+        let html: String
+        if lock.try() {
+            html = Self.renderMath(tex, display: display, in: loadedContext())
+            lock.unlock()
+        } else if let extra = takeMathContext() {
+            html = Self.renderMath(tex, display: display, in: extra)
+            returnMathContext(extra)
+        } else {
+            lock.lock()
+            html = Self.renderMath(tex, display: display, in: loadedContext())
+            lock.unlock()
+        }
+        mathCache.setObject(html as NSString, forKey: key)
+        return html
+    }
+
+    // Extra KaTeX-only contexts (each has its own JavaScript VM, so they run in parallel).
+    private let mathPoolLock = NSLock()
+    private var idleMathContexts: [JSContext] = []
+    private var mathContextCount = 0
+    private static let maxExtraMathContexts = max(0, min(3, ProcessInfo.processInfo.activeProcessorCount / 2 - 1))
+
+    private func takeMathContext() -> JSContext? {
+        mathPoolLock.lock()
+        if let context = idleMathContexts.popLast() { mathPoolLock.unlock(); return context }
+        guard mathContextCount < Self.maxExtraMathContexts else { mathPoolLock.unlock(); return nil }
+        mathContextCount += 1
+        mathPoolLock.unlock()
+        guard let context = JSContext(), let url = Self.resourceBundle.url(forResource: "katex.min", withExtension: "js"),
+              let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        context.name = "Hashmark.ScriptEngine.math"
+        context.evaluateScript(source, withSourceURL: url)
+        guard context.objectForKeyedSubscript("katex")?.isUndefined == false else { return nil }
+        context.exceptionHandler = { context, exception in context?.exception = exception }
+        return context
+    }
+
+    private func returnMathContext(_ context: JSContext) {
+        mathPoolLock.lock()
+        idleMathContexts.append(context)
+        mathPoolLock.unlock()
+    }
+
+    private static func renderMath(_ tex: String, display: Bool, in context: JSContext?) -> String {
+        var html = mathError(tex, display: display, message: "Math could not be rendered")
+        if let context, let katex = context.objectForKeyedSubscript("katex"),
            let options = JSValue(object: [
                "displayMode": display,
                "output": "mathml",
@@ -194,13 +238,12 @@ public final class ScriptEngine {
             if let exception = context.exception {
                 context.exception = nil
                 let message = exception.objectForKeyedSubscript("message")?.toString() ?? "Invalid math"
-                html = Self.mathError(tex, display: display, message: message)
+                html = mathError(tex, display: display, message: message)
             } else if let value, value.isString, let raw = value.toString(),
                       let mathML = MathMLSanitizer.sanitize(raw, display: display) {
                 html = mathML
             }
         }
-        mathCache.setObject(html as NSString, forKey: key)
         return html
     }
 

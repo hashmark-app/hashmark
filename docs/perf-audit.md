@@ -71,6 +71,16 @@ Checked the same way (the audit's checks were rerun on the final build; see belo
 | 28 | The hidden sidebar is created after the preview's first content instead of before it (at most 50 ms later) | Nothing (the sidebar is hidden; showing it creates it at once) | — | Kept |
 | 29 | Export HTML reuses the last render when the text hasn't changed (was: render and reload the whole page again) | Export HTML of 10 MB is faster; the preview no longer reloads during it | Audit | Kept |
 
+### Math and margin (2026-11-30, after Steve's decision that raw TeX is a bug)
+
+| # | Change | What a user could notice | Evidence | Outcome |
+| --- | --- | --- | --- | --- |
+| 30 | The 2,000-expression cap is gone: every `$…$` and `$$…$$` is math. The first 1,000 render with the page; the rest are inert placeholders (holding their TeX, never shown as text) that the preview renders as they come within ~4,000 px of the view (found by binary search on scroll, rendered in batches of up to 150 by the app's KaTeX) | Jumping far into a math-heavy 10 MB document: math there appears a moment after the text. Fast scrolling through it costs WebKit more: in the audit's 60-jump scroll, median step 70–74 ms (42 ms with all math rendered up front), 5–13 of 60 steps over 100 ms (2 up front). Big jumps on a 10 MB page take WebKit 2–3 s either way. Math above the view keeps the view in place when it renders. | Audit (`HASHMARK_AUDIT_MODE=math`): all 17,172 expressions are math; the last one rendered; nothing near the screen left pending; app main thread never over 100 ms. `LazyMathTests` | Kept, disclosed |
+| 31 | Export HTML, Export PDF and Print render every placeholder (PDF: part by part, while other parts print). Quick Look and thumbnails render all math up front | Quick Look of a huge math-heavy file takes longer (all math, ~7 s for 17,000 expressions) | `LazyMathTests.testExportRendersAllMath`; `scripts/measure-export.sh` | Kept |
+| 32 | Math renders on up to 3 extra KaTeX contexts when the main one is busy | Up to 3 more JavaScript contexts in memory once math has rendered in parallel (kept for reuse) | — | Kept |
+| 33 | PDF parts joined by copying their objects instead of redrawing every page (redrawing took ~3.4 ms a page with math, as long as printing them) | Nothing: pages, links and fonts are exactly what WebKit wrote; the file is a bit larger (73 MB vs 61 MB redrawn) | 10 MB: join finishes 0.1 s after the last part prints (was 2.6 s behind); every cross-reference entry checked; 14,719 links kept. `PDFExportTests` | Kept |
+| 34 | The next document window is built while the app is idle (0.8 s after a window settles), like the spare preview | **Masking, not removing work:** the ~35 ms of building a window still happens, just before you open the next document. Cold launch doesn't benefit. A spare built for other settings (font size, view mode, sidebar) is discarded. | 10 MB warm window 132–148 ms (was 172–197) | Kept, labeled as masking; the real cost is in `docs/perf-deep-dive.md` |
+
 ### Other bugs the audit found (older than today's changes)
 
 | Problem | Effect | Fix |
@@ -140,6 +150,4 @@ accessibility value (all 10,000,220 characters). No frame of the scroll passes s
 editor text. One after-load frame was flagged as a blank preview by the page probe, but its
 snapshot shows the page fully drawn (the probe's sample point fell between blocks).
 
-Noticed while checking, not changed: math after the 2,000th expression in a document is shown as
-its TeX source (`MarkdownPreprocessor.maxMathSpans`, an older limit), which is visible far into
-the 10 MB document.
+Math after the 2,000th expression used to show as its TeX source (an older cap); fixed in row 30.

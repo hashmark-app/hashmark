@@ -75,7 +75,10 @@ final class PDFExporter: NSObject {
         // Enough web views to use the Mac's cores (each has its own web content process),
         // leaving one for joining.
         let cores = ProcessInfo.processInfo.activeProcessorCount
-        let count = min(parts.count, max(1, min(6, cores / 2)))
+        var count = min(parts.count, max(1, min(6, cores / 2)))
+        #if HASHMARK_AUDIT
+        if let n = Int(ProcessInfo.processInfo.environment["HASHMARK_AUDIT_PDF_WORKERS"] ?? "") { count = min(parts.count, n) }
+        #endif
         OpenTrace.mark("export PDF: \(parts.count) parts, \(count) web views")
         addWorkers(count)
     }
@@ -112,6 +115,7 @@ final class PDFExporter: NSObject {
             self.progress.completedUnitCount += 1
             if self.parts.count == 1 { return self.finish(.success(())) }
             self.printedParts.insert(index)
+            if self.printedParts.count == self.parts.count { OpenTrace.mark("export PDF: parts printed") }
             self.joinPrintedParts()
             self.startNextPart(on: worker)
         }
@@ -199,6 +203,14 @@ final class PDFExporter: NSObject {
         }
 
         func print(_ html: String, printInfo: NSPrintInfo, completion: @escaping (Bool) -> Void) {
+            // Math the preview renders lazily is rendered for print here, a part at a time.
+            guard !html.contains("mdr-math-pending") else {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let resolved = HTMLSanitizer.resolvingMath(in: html)
+                    DispatchQueue.main.async { [weak self] in self?.print(resolved, printInfo: printInfo, completion: completion) }
+                }
+                return
+            }
             preview.setHTML(html) { [weak self] in
                 guard let self else { return }
                 let operation = self.preview.makePrintOperation(printInfo: printInfo)
@@ -226,61 +238,225 @@ final class PDFExporter: NSObject {
     }
 }
 
-/// Appends PDF files' pages, in order, to one PDF file. CoreGraphics redraws each page (text
-/// stays text), and the pages' web links are added again (drawing a page leaves out its
-/// annotations; WebKit's printed pages have no other kind).
+/// Appends PDF files' pages, in order, to one PDF file, by copying their objects: nothing is
+/// redrawn or re-encoded, so it runs at the speed of the disk. (Redrawing each page with
+/// CoreGraphics took ~1.6 ms a page, ~3.4 ms with typeset math: as long as printing the
+/// pages, for a 10 MB document.) Each part's page tree becomes a branch of the new one, so
+/// its pages, their links and what they inherit stay exactly as WebKit wrote them.
+/// (WebKit writes plain PDFs: one revision, a classic cross-reference table. A part that
+/// isn't one fails the export with an error rather than producing a broken file.)
 final class PDFJoiner {
-    private let context: CGContext
+    private let output: FileHandle
+    private let outputURL: URL
+    private let title: String
+    private var offset = 0
+    /// Byte offset of each object in the output, by object number (1-based; [0] unused).
+    private var offsets: [Int] = [0, 0]
+    /// The parts' page trees (object numbers in the output) and their page counts.
+    private var branches: [(object: Int, count: Int)] = []
     private var closed = false
+    /// The root page tree's object number (written last, at `close()`).
+    private let rootPages = 1
 
     init?(output: URL, title: String) {
-        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let info: [CFString: Any] = [kCGPDFContextCreator: "Hashmark", kCGPDFContextTitle: title]
-        guard let context = CGContext(output as CFURL, mediaBox: &box, info as CFDictionary) else { return nil }
-        self.context = context
+        guard FileManager.default.createFile(atPath: output.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: output) else { return nil }
+        self.output = handle
+        outputURL = output
+        self.title = title
+        write(Data("%PDF-1.4\n%\u{E2}\u{E3}\u{CF}\u{D3}\n".utf8))
+    }
+
+    private func write(_ data: Data) {
+        output.write(data)
+        offset += data.count
+    }
+
+    private func reserve() -> Int {
+        offsets.append(0)
+        return offsets.count - 1
     }
 
     func append(_ url: URL) throws {
-        guard let document = CGPDFDocument(url as CFURL) else { throw CocoaError(.fileReadCorruptFile) }
-        guard document.numberOfPages > 0 else { return }
-        for number in 1...document.numberOfPages {
-            guard let page = document.page(at: number) else { continue }
-            var box = page.getBoxRect(.mediaBox)
-            context.beginPage(mediaBox: &box)
-            context.drawPDFPage(page)
-            for link in Self.links(on: page) { context.setURL(link.url as CFURL, for: link.rect) }
-            context.endPage()
+        let data = try Data(contentsOf: url)
+        guard let part = PDFPart(data) else { throw CocoaError(.fileReadCorruptFile) }
+        let base = offsets.count - 1 // part object n becomes base + n
+        offsets.append(contentsOf: [Int](repeating: 0, count: part.size - 1))
+        for (number, range) in part.objects {
+            var object = PDFPart.renumbered(data[range], number: number, base: base)
+            if number == part.pagesObject {
+                // The part's page tree, now a branch of the document's.
+                object = PDFPart.insertingParent(into: object, parent: rootPages)
+            }
+            offsets[base + number] = offset
+            write(object)
         }
+        branches.append((base + part.pagesObject, part.pageCount))
     }
 
     func close() {
         guard !closed else { return }
         closed = true
-        context.closePDF()
+        let catalog = reserve(), info = reserve()
+        func object(_ number: Int, _ body: String) {
+            offsets[number] = offset
+            write(Data("\(number) 0 obj\n\(body)\nendobj\n".utf8))
+        }
+        let kids = branches.map { "\($0.object) 0 R" }.joined(separator: " ")
+        object(rootPages, "<< /Type /Pages /Kids [ \(kids) ] /Count \(branches.reduce(0) { $0 + $1.count }) >>")
+        object(catalog, "<< /Type /Catalog /Pages \(rootPages) 0 R >>")
+        let titleHex = Data([0xFE, 0xFF] + Array(title.utf16).flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }).map { String(format: "%02X", $0) }.joined()
+        object(info, "<< /Title <\(titleHex)> /Creator (Hashmark) /Producer (Hashmark) >>")
+        let xref = offset
+        var table = "xref\n0 \(offsets.count)\n0000000000 65535 f \n"
+        for number in 1..<offsets.count {
+            table += offsets[number] > 0 ? String(format: "%010d 00000 n \n", offsets[number]) : "0000000000 00000 f \n"
+        }
+        table += "trailer\n<< /Size \(offsets.count) /Root \(catalog) 0 R /Info \(info) 0 R >>\nstartxref\n\(xref)\n%%EOF\n"
+        write(Data(table.utf8))
+        try? output.close()
+    }
+}
+
+/// A PDF as WebKit prints it (one file revision, a classic cross-reference table): its
+/// objects' byte ranges, and its page tree.
+struct PDFPart {
+    let size: Int
+    var objects: [(number: Int, range: Range<Int>)] = []
+    var pagesObject = 0
+    var pageCount = 0
+
+    init?(_ data: Data) {
+        let bytes = [UInt8](data)
+        guard let startxref = Self.lastIndex(of: Array("startxref".utf8), in: bytes) else { return nil }
+        var i = startxref + 9
+        guard let xrefOffset = Self.integer(bytes, &i), xrefOffset < bytes.count,
+              Self.matches(bytes, at: xrefOffset, "xref") else { return nil }
+        i = xrefOffset + 4
+        var entries: [(Int, Int)] = [] // (object, offset)
+        var total = 0
+        // Subsections: "first count" then count 20-byte entries, up to "trailer".
+        while true {
+            Self.skipSpace(bytes, &i)
+            if Self.matches(bytes, at: i, "trailer") { break }
+            guard let first = Self.integer(bytes, &i), let count = Self.integer(bytes, &i) else { return nil }
+            Self.skipSpace(bytes, &i)
+            for k in 0..<count {
+                let entry = i + k * 20
+                guard entry + 18 <= bytes.count else { return nil }
+                // In use, and really there: CoreGraphics lists some unwritten objects as in use at offset 0.
+                if bytes[entry + 17] == UInt8(ascii: "n"), let off = Int(String(decoding: bytes[entry..<(entry + 10)], as: UTF8.self)),
+                   off > 0, off < bytes.count, Self.matches(bytes, at: off, "\(first + k) 0 obj") {
+                    entries.append((first + k, off))
+                }
+            }
+            i += count * 20
+            total = max(total, first + count)
+        }
+        size = total
+        let trailer = String(decoding: bytes[i..<min(bytes.count, i + 512)], as: UTF8.self)
+        guard let root = Self.reference(after: "/Root", in: trailer) else { return nil }
+        // Each object runs to the next one (or the cross-reference table).
+        let sorted = entries.sorted { $0.1 < $1.1 }
+        for (k, entry) in sorted.enumerated() {
+            let end = k + 1 < sorted.count ? sorted[k + 1].1 : xrefOffset
+            guard entry.1 < end else { return nil }
+            objects.append((entry.0, entry.1..<end))
+        }
+        func text(_ number: Int) -> String? {
+            guard let range = objects.first(where: { $0.number == number })?.range else { return nil }
+            return String(decoding: bytes[range.lowerBound..<min(range.upperBound, range.lowerBound + 4096)], as: UTF8.self)
+        }
+        guard let catalog = text(root), let pages = Self.reference(after: "/Pages", in: catalog),
+              let tree = text(pages), tree.contains("/Type /Pages"), !tree.contains("/Parent"),
+              let countRange = tree.range(of: #"/Count (\d+)"#, options: .regularExpression),
+              let count = Int(tree[countRange].dropFirst(7)) else { return nil }
+        pagesObject = pages
+        pageCount = count
     }
 
-    /// The page's web links (Link annotations with a URI action) and where they are.
-    static func links(on page: CGPDFPage) -> [(url: URL, rect: CGRect)] {
-        guard let dictionary = page.dictionary else { return [] }
-        var annotations: CGPDFArrayRef?
-        guard CGPDFDictionaryGetArray(dictionary, "Annots", &annotations), let annotations else { return [] }
-        var links: [(URL, CGRect)] = []
-        for i in 0..<CGPDFArrayGetCount(annotations) {
-            var annotation: CGPDFDictionaryRef?
-            guard CGPDFArrayGetDictionary(annotations, i, &annotation), let annotation else { continue }
-            var subtype: UnsafePointer<CChar>?
-            guard CGPDFDictionaryGetName(annotation, "Subtype", &subtype), let subtype, String(cString: subtype) == "Link" else { continue }
-            var rectArray: CGPDFArrayRef?
-            guard CGPDFDictionaryGetArray(annotation, "Rect", &rectArray), let rectArray, CGPDFArrayGetCount(rectArray) == 4 else { continue }
-            var v = [CGPDFReal](repeating: 0, count: 4)
-            for k in 0..<4 { _ = CGPDFArrayGetNumber(rectArray, k, &v[k]) }
-            var action: CGPDFDictionaryRef?
-            guard CGPDFDictionaryGetDictionary(annotation, "A", &action), let action else { continue }
-            var uri: CGPDFStringRef?
-            guard CGPDFDictionaryGetString(action, "URI", &uri), let uri,
-                  let text = CGPDFStringCopyTextString(uri) as String?, let url = URL(string: text) else { continue }
-            links.append((url, CGRect(x: min(v[0], v[2]), y: min(v[1], v[3]), width: abs(v[2] - v[0]), height: abs(v[3] - v[1]))))
+    /// The object with its number and the references in its dictionary (not its stream data)
+    /// shifted by `base`.
+    static func renumbered(_ object: Data, number: Int, base: Int) -> Data {
+        let bytes = [UInt8](object)
+        // Header: "n 0 obj".
+        var i = 0
+        skipSpace(bytes, &i)
+        guard integer(bytes, &i) == number else { return object }
+        let headerEnd = i
+        let streamStart = index(of: Array("stream".utf8), in: bytes, from: headerEnd).flatMap { s -> Int? in
+            // "stream" as the keyword after the dictionary, not inside a name like "/Substream".
+            s > 0 && (bytes[s - 1] == 0x0A || bytes[s - 1] == 0x0D || bytes[s - 1] == 0x20 || bytes[s - 1] == UInt8(ascii: ">")) ? s : nil
+        } ?? bytes.count
+        // Latin-1 maps bytes to characters one to one, so strings in the dictionary survive exactly.
+        let dictionary = String(data: Data(bytes[headerEnd..<streamStart]), encoding: .isoLatin1) ?? ""
+        let shifted = shiftReferences(in: dictionary, by: base)
+        var out = Data("\(number + base)".utf8)
+        out += shifted.data(using: .isoLatin1) ?? Data(bytes[headerEnd..<streamStart])
+        out += Data(bytes[streamStart...])
+        return out
+    }
+
+    private static let referencePattern = try! NSRegularExpression(pattern: #"(?<![0-9.])(\d+) (\d+) R(?![A-Za-z])"#)
+
+    static func shiftReferences(in text: String, by base: Int) -> String {
+        let ns = text as NSString
+        var result = ""
+        var last = 0
+        for match in referencePattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+            let n = Int(ns.substring(with: match.range(at: 1)))!
+            result += "\(n + base) \(ns.substring(with: match.range(at: 2))) R"
+            last = match.range.location + match.range.length
         }
-        return links
+        result += ns.substring(from: last)
+        return result
+    }
+
+    /// The (renumbered) page tree object with a /Parent entry.
+    static func insertingParent(into object: Data, parent: Int) -> Data {
+        let bytes = [UInt8](object)
+        guard let open = index(of: Array("<<".utf8), in: bytes, from: 0) else { return object }
+        var out = Data(bytes[..<(open + 2)])
+        out += Data(" /Parent \(parent) 0 R".utf8)
+        out += Data(bytes[(open + 2)...])
+        return out
+    }
+
+    // MARK: Scanning
+
+    static func matches(_ b: [UInt8], at i: Int, _ s: String) -> Bool {
+        let p = Array(s.utf8)
+        return i >= 0 && i + p.count <= b.count && Array(b[i..<(i + p.count)]) == p
+    }
+    static func skipSpace(_ b: [UInt8], _ i: inout Int) {
+        while i < b.count, b[i] == 0x20 || b[i] == 0x0A || b[i] == 0x0D || b[i] == 0x09 || b[i] == 0x0C || b[i] == 0 { i += 1 }
+    }
+    static func integer(_ b: [UInt8], _ i: inout Int) -> Int? {
+        skipSpace(b, &i)
+        var n = 0, digits = 0
+        while i < b.count, b[i] >= 0x30, b[i] <= 0x39 { n = n * 10 + Int(b[i] - 0x30); i += 1; digits += 1 }
+        return digits > 0 ? n : nil
+    }
+    static func index(of p: [UInt8], in b: [UInt8], from: Int) -> Int? {
+        guard let first = p.first, b.count >= p.count else { return nil }
+        var i = from
+        while i <= b.count - p.count {
+            if b[i] == first, Array(b[i..<(i + p.count)]) == p { return i }
+            i += 1
+        }
+        return nil
+    }
+    static func lastIndex(of p: [UInt8], in b: [UInt8]) -> Int? {
+        var i = b.count - p.count
+        while i >= 0 {
+            if b[i] == p[0], Array(b[i..<(i + p.count)]) == p { return i }
+            i -= 1
+        }
+        return nil
+    }
+    static func reference(after key: String, in text: String) -> Int? {
+        guard let r = text.range(of: key + #"\s+(\d+)\s+0\s+R"#, options: .regularExpression) else { return nil }
+        return Int(text[r].dropFirst(key.count).trimmingCharacters(in: .whitespaces).split(separator: " ").first ?? "")
     }
 }

@@ -104,6 +104,7 @@ final class PreviewController: NSObject {
 
         controller.add(WeakMessageHandler(self), contentWorld: world, name: Self.messageName)
         controller.addScriptMessageHandler(WeakReplyHandler(self), contentWorld: world, name: "mdrTable")
+        controller.addScriptMessageHandler(WeakMathHandler(self), contentWorld: world, name: "mdrMath")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         reloadTemplate()
@@ -329,6 +330,23 @@ final class PreviewController: NSObject {
         }
     }
 
+    /// Renders a batch of math placeholders that came near the screen (in the background; the
+    /// reply holds sanitized MathML, or nothing for an invalid request).
+    fileprivate func handleMath(_ message: WKScriptMessage, reply: @escaping (Any?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.world == world,
+              let body = message.body as? [String: Any], let items = body["items"] as? [[String: Any]],
+              items.count <= 300 else { return reply(NSNull()) }
+        let requests: [(tex: String, display: Bool)] = items.compactMap { item in
+            guard let tex = item["tex"] as? String, !tex.isEmpty, tex.count <= MarkdownPreprocessor.maxTeXLength else { return nil }
+            return (tex, (item["display"] as? Bool) ?? false)
+        }
+        guard requests.count == items.count else { return reply(NSNull()) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let rendered = requests.map { ScriptEngine.shared.renderMath($0.tex, display: $0.display) }
+            DispatchQueue.main.async { reply(rendered) }
+        }
+    }
+
     fileprivate func handleTable(_ message: WKScriptMessage) -> Any? {
         guard message.frameInfo.isMainFrame, message.world == world,
               let body = message.body as? [String: Any], let type = body["type"] as? String,
@@ -417,6 +435,16 @@ private final class WeakReplyHandler: NSObject, WKScriptMessageHandlerWithReply 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
         replyHandler(target?.handleTable(message) ?? NSNull(), nil)
+    }
+}
+
+private final class WeakMathHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var target: PreviewController?
+    init(_ target: PreviewController) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let target else { return replyHandler(NSNull(), nil) }
+        target.handleMath(message) { replyHandler($0, nil) }
     }
 }
 

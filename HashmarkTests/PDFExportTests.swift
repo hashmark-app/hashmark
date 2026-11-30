@@ -101,6 +101,18 @@ final class PDFExportTests: XCTestCase {
             }
         }
         XCTAssertEqual(lastSection, 600)
+        // The joined file is well formed: every cross-reference entry points at its object.
+        let bytes = try Data(contentsOf: pdfURL)
+        let pdfText = String(decoding: bytes, as: UTF8.self)
+        let tail = String(decoding: bytes.suffix(64), as: UTF8.self)
+        let xref = try XCTUnwrap(Int(tail.components(separatedBy: "startxref")[1].split(separator: "\n")[0]))
+        let lines = String(decoding: bytes[xref...], as: UTF8.self).split(separator: "\n")
+        let count = try XCTUnwrap(Int(lines[1].split(separator: " ")[1]))
+        for k in 1..<count where lines[2 + k].hasSuffix("n ") || lines[2 + k].contains(" n") {
+            let offset = try XCTUnwrap(Int(lines[2 + k].prefix(10)))
+            XCTAssertTrue(bytes[offset...].starts(with: Data("\(k) 0 obj".utf8)), "object \(k)")
+        }
+        XCTAssertEqual(pdfText.components(separatedBy: "%PDF-").count, 2, "one header: parts' headers aren't copied")
         XCTAssertGreaterThanOrEqual(links, 600, "web links lost when joining parts")
     }
 

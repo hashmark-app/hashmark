@@ -99,7 +99,7 @@ final class MarkdownDocument: NSDocument {
         ScriptEngine.shared.prewarmInBackground(ifNeededFor: decoded)
         // Opening (no window yet): start rendering now, while the window is built.
         if windowControllers.isEmpty {
-            earlyRender = StagedRender(source: decoded, options: RenderOptions(showFrontMatter: AppSettings.showFrontMatter))
+            earlyRender = StagedRender(source: decoded, options: DocumentWindowController.previewRenderOptions)
             earlyIndexes = EditorIndexes(text: decoded)
             if bytes >= EarlyTextStorage.threshold { earlyTextStorage = EarlyTextStorage(text: decoded) }
         }

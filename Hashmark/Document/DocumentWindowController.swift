@@ -418,7 +418,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     // MARK: Rendering
 
-    private var renderOptions: RenderOptions { RenderOptions(showFrontMatter: AppSettings.showFrontMatter) }
+    private var renderOptions: RenderOptions { Self.previewRenderOptions }
+
+    /// How the preview renders: math past the first 1,000 expressions is rendered by the
+    /// preview as it nears the screen (a 10 MB document has ~17,000, ~7 s of rendering).
+    static var previewRenderOptions: RenderOptions {
+        #if HASHMARK_AUDIT
+        if ProcessInfo.processInfo.environment["HASHMARK_AUDIT_EAGER_MATH"] == "all" {
+            return RenderOptions(showFrontMatter: AppSettings.showFrontMatter, eagerMathLimit: nil)
+        }
+        #endif
+        return RenderOptions(showFrontMatter: AppSettings.showFrontMatter, eagerMathLimit: 1_000)
+    }
 
     private func scheduleRender(immediately: Bool) {
         renderWorkItem?.cancel()
@@ -1249,12 +1260,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// The whole document's HTML as the preview shows it once everything is drawn (diagrams
     /// included), for export and print: the last render when the text hasn't changed since,
     /// otherwise rendered now in the background.
-    func renderForExport(_ completion: @escaping (String) -> Void) {
+    /// - Parameter resolvingMath: render math the preview leaves for later (false when the
+    ///   caller does it itself, part by part).
+    func renderForExport(resolvingMath: Bool = true, _ completion: @escaping (String) -> Void) {
         let options = renderOptions
         let resolve: (RenderedMarkdown) -> Void = { rendered in
             let finish = {
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let html = HTMLSanitizer.resolvingDiagrams(in: rendered.html, sources: rendered.pendingDiagrams)
+                    var html = HTMLSanitizer.resolvingDiagrams(in: rendered.html, sources: rendered.pendingDiagrams)
+                    if resolvingMath { html = HTMLSanitizer.resolvingMath(in: html) }
                     DispatchQueue.main.async { completion(html) }
                 }
             }
@@ -1277,8 +1291,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// Whether File ▸ Print prints from a PDF made in parts (as for export) rather than from
     /// the preview in one WebKit job: when the document is too large to print quickly in one.
     var printsFromPDF: Bool {
-        let htmlBytes = lastFullRender?.rendered.html.utf8.count ?? (textView.string as NSString).length * 3
-        return htmlBytes > PDFExporter.partBytes
+        guard let html = lastFullRender?.rendered.html else { return (textView.string as NSString).length * 3 > PDFExporter.partBytes }
+        // Also when the preview hasn't rendered all its math yet (it does so as math nears the screen).
+        return html.utf8.count > PDFExporter.partBytes || html.contains("mdr-math-pending")
     }
 
     func makePDF(to url: URL, message: String, completion: @escaping (Bool) -> Void) {
@@ -1301,7 +1316,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         OpenTrace.mark("export PDF: progress shown")
         // Preparing the HTML is the first tenth of the work shown.
         defer { OpenTrace.mark("export PDF: render requested") }
-        renderForExport { [weak self] html in
+        // Math the preview leaves for later is rendered part by part, while other parts print.
+        renderForExport(resolvingMath: false) { [weak self] html in
             OpenTrace.mark("export PDF: HTML ready")
             guard let self, !cancelled, let document = self.markdownDocument else { return end(false) }
             progress.completedUnitCount = 10

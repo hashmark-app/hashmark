@@ -15,6 +15,82 @@
   // Tab / Shift-Tab move between cells (Tab on the last cell adds a row), Return
   // finishes, Escape cancels. The app rewrites the table source, keeping it aligned.
   const tableHandler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mdrTable;
+  const mathHandler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mdrMath;
+
+  // Math past the first thousand expressions arrives as placeholders (holding their TeX). As
+  // the view moves, the placeholders within a few screens of it are found by binary search
+  // (they're in document order) and rendered by the app, in batches. (An IntersectionObserver
+  // watching 16,000 placeholders cost WebKit time on every frame.)
+  let mathNodes = [];
+  const mathQueue = new Set();
+  let mathInFlight = false;
+  let mathCheckScheduled = false;
+  const mathMargin = 4000;
+  const mathStats = { batches: 0, nodes: 0, ms: 0, max: 0 };
+  function observeMath() {
+    mathQueue.clear();
+    mathNodes = mathHandler ? Array.from(doc.querySelectorAll("#mdr-content .mdr-math-pending")) : [];
+    if (mathNodes.length) checkMath();
+  }
+  function checkMath() {
+    if (!mathNodes.length || mathInFlight) return;
+    let lo = 0, hi = mathNodes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (mathNodes[mid].getBoundingClientRect().bottom < -mathMargin) lo = mid + 1; else hi = mid;
+    }
+    const limit = window.innerHeight + mathMargin;
+    for (let k = lo; k < mathNodes.length && mathQueue.size < 150; k++) {
+      const node = mathNodes[k];
+      if (!node.classList.contains("mdr-math-pending")) continue;
+      if (node.getBoundingClientRect().top > limit) break;
+      mathQueue.add(node);
+    }
+    requestMath();
+  }
+  doc.addEventListener("scroll", () => {
+    if (mathCheckScheduled || !mathNodes.length) return;
+    mathCheckScheduled = true;
+    setTimeout(() => { mathCheckScheduled = false; checkMath(); }, 100);
+  }, { passive: true, capture: true });
+  // Blocks above the view holding math about to render, with their heights: when the math
+  // renders they may change height, and the view is moved by as much so it doesn't jump.
+  // (Hit-testing for the block at the top of the view took seconds on a 10 MB page.)
+  function blocksAbove(nodes) {
+    const blocks = new Map();
+    for (const node of nodes) {
+      const block = node.closest("[data-line]") || node;
+      if (blocks.has(block)) continue;
+      const rect = block.getBoundingClientRect();
+      if (rect.top < 0) blocks.set(block, rect.height);
+    }
+    return blocks;
+  }
+  function requestMath() {
+    if (mathInFlight || !mathQueue.size) return;
+    const batch = [];
+    for (const node of mathQueue) { batch.push(node); if (batch.length >= 150) break; }
+    for (const node of batch) mathQueue.delete(node);
+    mathInFlight = true;
+    const items = batch.map((node) => ({ tex: node.getAttribute("data-tex") || "", display: node.classList.contains("mdr-math-display") }));
+    Promise.resolve(mathHandler.postMessage({ items })).then((results) => {
+      if (!Array.isArray(results)) return;
+      const t0 = performance.now();
+      const above = blocksAbove(batch);
+      batch.forEach((node, i) => {
+        const html = results[i];
+        if (typeof html !== "string" || !node.isConnected) return;
+        node.innerHTML = html; // sanitized MathML from the app's renderer
+        node.classList.remove("mdr-math-pending");
+        node.removeAttribute("data-tex");
+      });
+      let moved = 0;
+      for (const [block, height] of above) if (block.isConnected) moved += block.getBoundingClientRect().height - height;
+      if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+      const ms = performance.now() - t0;
+      mathStats.batches++; mathStats.nodes += batch.length; mathStats.ms += ms; mathStats.max = Math.max(mathStats.max, ms);
+    }).catch(() => {}).finally(() => { mathInFlight = false; checkMath(); });
+  }
   const ask = (message) => tableHandler ? tableHandler.postMessage(message) : Promise.resolve(null);
   let editing = null;      // { cell, line, row, col, original, html }
   let pendingFocus = null; // { line, row, col } to start editing after the next update
@@ -139,6 +215,7 @@
       const selection = window.getSelection();
       if (selection && selection.rangeCount) selection.removeAllRanges();
       container.innerHTML = html;
+      observeMath();
       if (anchor && anchor.line > 0) {
         const line = anchor.line > shift.after ? anchor.line + shift.delta : anchor.line;
         let best = null;
@@ -170,6 +247,8 @@
       pending = null;
       return api.update(html, shift);
     },
+
+    mathStats() { return mathStats; },
 
     // Finished diagrams replace their placeholders in place (items: [{key, html}], made by
     // the app's sanitizer), so the rest of the page is left alone.

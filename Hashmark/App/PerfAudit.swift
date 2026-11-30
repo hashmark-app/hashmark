@@ -104,6 +104,9 @@ enum PerfAudit {
                 withTimeout(120, "previewFindEnd", { done in previewMenuFind(c, done: done) }, then: { finish() })
             }
         }
+        if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "math" {
+            return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) { mathCheck(c) }
+        }
         if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "print" {
             return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) { printCheck(c) { finish() } }
         }
@@ -316,6 +319,68 @@ enum PerfAudit {
                 frames.append(frame)
                 done()
             }
+        }
+    }
+
+    /// HASHMARK_AUDIT_MODE=math: every expression renders. Scrolls the preview from top to
+    /// bottom without pausing (math renders as it nears the screen; stalls are logged), then goes
+    /// to the document's last expression, checks it and everything near the screen is rendered,
+    /// and saves a snapshot (math-end-preview.png).
+    private static func mathCheck(_ c: DocumentWindowController) {
+        func js(_ script: String, _ then: @escaping (Any?) -> Void) {
+            c.preview.evaluateInBridgeWorld(script) { then(try? $0.get()) }
+        }
+        js("const c = document.getElementById('mdr-content'); return { pending: document.querySelectorAll('.mdr-math-pending').length, blocks: c ? c.childElementCount : -1, last: c && c.lastElementChild ? c.lastElementChild.textContent.slice(0, 80) : '' }") { pendingAtLoad in
+            results["mathPendingAtLoad"] = pendingAtLoad
+            var step = 0
+            var stepTimes: [Double] = []
+            let steps = Int(ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MATH_STEPS"] ?? "") ?? 200
+            let t0 = now()
+            func scroll() {
+                guard step <= steps else { return last() }
+                let ts = now()
+                js("window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * \(Double(step) / Double(steps))); return true") { _ in
+                    let ms = now() - ts
+                    stepTimes.append(ms)
+                    results["mathScrollStepMaxMs"] = stepTimes.max()
+                    results["mathScrollStepsOver100"] = stepTimes.filter { $0 > 100 }.count
+                    results["mathScrollStepMedianMs"] = stepTimes.sorted()[stepTimes.count / 2]
+                    step += 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { scroll() }
+                }
+            }
+            func last() {
+                results["mathScrollMs"] = now() - t0
+                js("""
+                    const all = document.querySelectorAll('#mdr-content .mdr-math');
+                    const m = all[all.length - 1];
+                    m.scrollIntoView({ block: 'center' });
+                    return { total: all.length, tex: m.getAttribute('data-tex') };
+                    """) { info in
+                    results["mathLast"] = info
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        js("""
+                            const all = document.querySelectorAll('#mdr-content .mdr-math');
+                            const m = all[all.length - 1];
+                            let near = 0; for (const e of document.querySelectorAll('.mdr-math-pending')) {
+                              const r = e.getBoundingClientRect(); if (r.bottom > -innerHeight && r.top < 2 * innerHeight) near++; }
+                            const block = m.closest('[data-line]');
+                            return { stats: window.__mdr.mathStats(), rendered: !!m.querySelector('math'), pendingNearScreen: near,
+                                     pendingInDocument: document.querySelectorAll('.mdr-math-pending').length,
+                                     block: block ? block.textContent.slice(0, 120) : '', line: block ? block.getAttribute('data-line') : null };
+                            """) { check in
+                            results["mathLastCheck"] = check
+                            c.preview.webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, _ in
+                                if let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                                    try? rep.representation(using: .png, properties: [:])?.write(to: outDir!.appendingPathComponent("math-end-preview.png"))
+                                }
+                                finish()
+                            }
+                        }
+                    }
+                }
+            }
+            scroll()
         }
     }
 

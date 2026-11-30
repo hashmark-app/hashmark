@@ -18,7 +18,15 @@ public struct RenderedMarkdown: Equatable {
 public struct RenderOptions: Equatable {
     /// YAML front matter is metadata: hidden unless the user asks to see it (View ▸ Show Front Matter).
     public var showFrontMatter = false
-    public init(showFrontMatter: Bool = false) { self.showFrontMatter = showFrontMatter }
+    /// Math expressions after this many are left as placeholders (`mdr-math-pending`, holding
+    /// their TeX) that the preview renders as they near the screen; nil renders all of them.
+    /// For the app's preview only: anything without the preview's bridge (Quick Look,
+    /// thumbnails) renders all math, and exports resolve placeholders (`resolvingMath`).
+    public var eagerMathLimit: Int?
+    public init(showFrontMatter: Bool = false, eagerMathLimit: Int? = nil) {
+        self.showFrontMatter = showFrontMatter
+        self.eagerMathLimit = eagerMathLimit
+    }
 }
 
 public struct OutlineHeading: Equatable, Hashable {
@@ -50,7 +58,8 @@ public enum MarkdownRenderer {
     public static func render(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let preprocessed = MarkdownPreprocessor.process(markdown)
         let (rawHTML, taskLines) = renderUnsanitized(preprocessed.source)
-        let output = HTMLSanitizer.sanitizeDocument(rawHTML, taskLines: taskLines, preprocessed: preprocessed)
+        let output = HTMLSanitizer.sanitizeDocument(rawHTML, taskLines: taskLines, preprocessed: preprocessed,
+                                                    eagerMathLimit: options.eagerMathLimit)
         // Front matter lines are always blanked before parsing (so they never render as
         // markdown); the table is only added when the user wants to see it.
         let frontMatter = options.showFrontMatter ? (preprocessed.frontMatter.map(frontMatterHTML) ?? "") : ""

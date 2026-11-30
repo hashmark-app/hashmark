@@ -26,7 +26,6 @@ public struct PreprocessedMarkdown {
 }
 
 public enum MarkdownPreprocessor {
-    public static let maxMathSpans = 2_000
     public static let maxTeXLength = 10_000
 
     public static func process(_ markdown: String, nonce: String = makeNonce()) -> PreprocessedMarkdown {
@@ -121,7 +120,7 @@ public enum MarkdownPreprocessor {
                 index += 1
                 continue
             }
-            if inFence != nil || !text.contains("$") || result.math.count >= maxMathSpans {
+            if inFence != nil || !text.contains("$") {
                 index += 1
                 continue
             }
@@ -164,7 +163,7 @@ public enum MarkdownPreprocessor {
                 output += String(chars[i..<end]); i = end
                 continue
             }
-            guard c == "$", result.math.count < maxMathSpans else { output.append(c); i += 1; continue }
+            guard c == "$" else { output.append(c); i += 1; continue }
 
             if i + 1 < chars.count, chars[i + 1] == "$" {
                 // Display math: $$ … $$, possibly across lines.

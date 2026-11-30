@@ -60,12 +60,13 @@ public enum HTMLSanitizer {
     }
 
     public static func sanitizeDocument(_ html: String, taskLines: Set<Int> = [],
-                                 preprocessed: PreprocessedMarkdown? = nil) -> Output {
+                                 preprocessed: PreprocessedMarkdown? = nil, eagerMathLimit: Int? = nil) -> Output {
         guard !html.isEmpty,
               let document = try? SwiftSoup.parseBodyFragment(limitNesting(html)),
               let body = document.body() else { return Output(html: "", headings: [], pendingDiagrams: []) }
         defer { dismantle(document) }
         var context = Context(taskLines: taskLines, preprocessed: preprocessed)
+        context.eagerMathLimit = eagerMathLimit
         var output = ""
         output.reserveCapacity(html.utf8.count + html.utf8.count / 4)
         // Iterative depth-first walk: no recursion, so hostile nesting can never
@@ -167,6 +168,9 @@ public enum HTMLSanitizer {
         var codeDepth = 0
         var headings: [OutlineHeading] = []
         var pendingDiagrams: [String] = []
+        /// Math rendered so far, and how many to render before leaving placeholders (nil: all).
+        var mathRendered = 0
+        var eagerMathLimit: Int?
         /// Text nodes whose content is replaced (GitHub alert markers removed).
         var textOverrides: [ObjectIdentifier: String] = [:]
         /// Elements skipped entirely (a paragraph that held only an alert marker).
@@ -186,7 +190,7 @@ public enum HTMLSanitizer {
                              into out: inout String) -> (children: ArraySlice<Node>, close: String?) {
         if let text = node as? TextNode {
             let raw = context.textOverrides[ObjectIdentifier(text)] ?? text.getWholeText()
-            out += renderText(raw, context: context)
+            out += renderText(raw, context: &context)
             return ([], nil)
         }
         guard let element = node as? Element else {
@@ -399,7 +403,7 @@ public enum HTMLSanitizer {
     // MARK: Text, math and emoji
 
     /// Escapes a text node, expanding math placeholders and emoji shortcodes outside code.
-    private static func renderText(_ raw: String, context: Context) -> String {
+    private static func renderText(_ raw: String, context: inout Context) -> String {
         guard let pre = context.preprocessed else {
             return escapeText(context.codeDepth == 0 ? Emoji.replaceShortcodes(in: raw) : raw)
         }
@@ -425,9 +429,11 @@ public enum HTMLSanitizer {
                 if context.codeDepth > 0 {
                     // Raw HTML code element: show the original source.
                     out += escapeText(span.display ? "$$" + span.tex + "$$" : "$" + span.tex + "$")
+                } else if let limit = context.eagerMathLimit, context.mathRendered >= limit {
+                    out += mathPlaceholder(span.tex, display: span.display)
                 } else {
-                    let mathML = ScriptEngine.shared.renderMath(span.tex, display: span.display)
-                    out += "<span class=\"mdr-math\(span.display ? " mdr-math-display" : "")\">" + mathML + "</span>"
+                    context.mathRendered += 1
+                    out += mathMarkup(span.tex, display: span.display)
                 }
                 rest = tail.dropFirst()
             } else {
@@ -496,6 +502,63 @@ public enum HTMLSanitizer {
             context.pendingDiagrams.append(source)
         }
         return "<pre class=\"mdr-diagram-pending\"\(line) data-diagram-key=\"\(diagramKey(source))\">\(code)</pre>"
+    }
+
+    /// Rendered math, as the preview shows it.
+    public static func mathMarkup(_ tex: String, display: Bool) -> String {
+        "<span class=\"mdr-math\(display ? " mdr-math-display" : "")\">" + ScriptEngine.shared.renderMath(tex, display: display) + "</span>"
+    }
+
+    /// Math left for the preview to render as it nears the screen (see `RenderOptions.eagerMathLimit`).
+    static func mathPlaceholder(_ tex: String, display: Bool) -> String {
+        "<span class=\"mdr-math mdr-math-pending\(display ? " mdr-math-display" : "")\" data-tex=\"" + escapeAttribute(tex) + "\"></span>"
+    }
+
+    static let mathPlaceholderPrefix = "<span class=\"mdr-math mdr-math-pending"
+
+    /// The HTML with every math placeholder rendered: for export, print and anything else
+    /// shown without the preview's bridge.
+    public static func resolvingMath(in html: String) -> String {
+        guard html.contains(mathPlaceholderPrefix) else { return html }
+        // Find the placeholders, render them on several threads, then put them in place.
+        var pieces: [Substring] = []          // text between placeholders
+        var math: [(tex: String, display: Bool)?] = []
+        var rest = html[...]
+        while let start = rest.range(of: mathPlaceholderPrefix),
+              let end = rest.range(of: "></span>", range: start.upperBound..<rest.endIndex) {
+            pieces.append(rest[..<start.lowerBound])
+            let tag = rest[start.lowerBound..<end.lowerBound]
+            if let texStart = tag.range(of: "data-tex=\"")?.upperBound, let texEnd = tag[texStart...].firstIndex(of: "\"") {
+                math.append((unescapeAttribute(String(tag[texStart..<texEnd])), tag.contains("mdr-math-display")))
+            } else {
+                pieces[pieces.count - 1] += rest[start.lowerBound..<end.upperBound]
+                math.append(nil)
+            }
+            rest = rest[end.upperBound...]
+        }
+        var rendered = [String](repeating: "", count: math.count)
+        rendered.withUnsafeMutableBufferPointer { buffer in
+            let out = buffer
+            DispatchQueue.concurrentPerform(iterations: math.count) { i in
+                if let m = math[i] { out[i] = mathMarkup(m.tex, display: m.display) }
+            }
+        }
+        var result = ""
+        result.reserveCapacity(html.utf8.count + html.utf8.count / 4)
+        for i in 0..<math.count {
+            result += pieces[i]
+            result += rendered[i]
+        }
+        result += rest
+        return result
+    }
+
+    /// Reverses `escapeAttribute`.
+    static func unescapeAttribute(_ value: String) -> String {
+        guard value.contains("&") else { return value }
+        return value.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&#96;", with: "`").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&amp;", with: "&")
     }
 
     /// The finished markup for a diagram (rendered, or its error), or nil while it's still pending.
