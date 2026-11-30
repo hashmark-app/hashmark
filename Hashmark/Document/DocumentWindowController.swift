@@ -1,0 +1,1136 @@
+import AppKit
+import UniformTypeIdentifiers
+
+enum ViewMode: Int, CaseIterable {
+    case editor = 0, split = 1, preview = 2, live = 3
+
+    var title: String {
+        switch self {
+        case .editor: return "Editor"
+        case .split: return "Split"
+        case .preview: return "Preview"
+        case .live: return "Live"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .editor: return "doc.plaintext"
+        case .split: return "rectangle.split.2x1"
+        case .preview: return "eye"
+        case .live: return "text.cursor"
+        }
+    }
+
+    var showsEditor: Bool { self != .preview }
+    var showsPreview: Bool { self == .split || self == .preview }
+
+    static var stored: ViewMode {
+        get { ViewMode(rawValue: UserDefaults.standard.integer(forKey: "ViewMode")) ?? .split }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "ViewMode") }
+    }
+}
+
+extension Notification.Name {
+    static let remoteImagesSettingChanged = Notification.Name("MDRRemoteImagesSettingChanged")
+    static let vimSettingChanged = Notification.Name("MDRVimSettingChanged")
+    static let editorSettingsChanged = Notification.Name("MDREditorSettingsChanged")
+    static let previewThemeChanged = Notification.Name("MDRPreviewThemeChanged")
+}
+
+enum AppSettings {
+    static var allowRemoteImages: Bool {
+        get { UserDefaults.standard.bool(forKey: "AllowRemoteImages") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "AllowRemoteImages")
+            NotificationCenter.default.post(name: .remoteImagesSettingChanged, object: nil)
+        }
+    }
+
+    static var vimMode: Bool {
+        get { UserDefaults.standard.bool(forKey: "VimMode") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "VimMode")
+            NotificationCenter.default.post(name: .vimSettingChanged, object: nil)
+        }
+    }
+
+    static var focusMode: Bool {
+        get { UserDefaults.standard.bool(forKey: "FocusMode") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "FocusMode")
+            NotificationCenter.default.post(name: .editorSettingsChanged, object: nil)
+        }
+    }
+
+    static var typewriterMode: Bool {
+        get { UserDefaults.standard.bool(forKey: "TypewriterMode") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "TypewriterMode")
+            NotificationCenter.default.post(name: .editorSettingsChanged, object: nil)
+        }
+    }
+
+    static var showSidebar: Bool {
+        get { UserDefaults.standard.bool(forKey: "ShowSidebar") }
+        set { UserDefaults.standard.set(newValue, forKey: "ShowSidebar") }
+    }
+
+    static var previewThemeID: String {
+        get { UserDefaults.standard.string(forKey: "PreviewTheme") ?? PreviewThemes.defaultID }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "PreviewTheme")
+            NotificationCenter.default.post(name: .previewThemeChanged, object: nil)
+        }
+    }
+
+    static var fontSize: CGFloat {
+        get {
+            let value = UserDefaults.standard.double(forKey: "EditorFontSize")
+            return value >= 8 ? CGFloat(value) : 14
+        }
+        set { UserDefaults.standard.set(Double(min(max(newValue, 9), 36)), forKey: "EditorFontSize") }
+    }
+}
+
+final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTextViewDelegate,
+                                      NSToolbarDelegate, NSMenuItemValidation, NSToolbarItemValidation,
+                                      MarkdownTextViewHost {
+    /// Created right after the window first appears (or when first needed), so a
+    /// document's text is on screen without waiting for WebKit.
+    private(set) lazy var preview: PreviewController = makePreview()
+    private(set) var isPreviewLoaded = false
+    private let previewHost = NSView()
+    let textView: MarkdownTextView
+    let sidebar = SidebarViewController()
+    private let editorScrollView: NSScrollView
+    private let rootSplit = NSSplitViewController()
+    private let splitViewController = NSSplitViewController()
+    private var sidebarItem: NSSplitViewItem!
+    private var editorItem: NSSplitViewItem!
+    private var previewItem: NSSplitViewItem!
+    private let highlighter: MarkdownHighlighter
+
+    private var renderGeneration = 0
+    private var renderWorkItem: DispatchWorkItem?
+    private var statisticsWorkItem: DispatchWorkItem?
+    private var isApplyingDocumentText = false
+    private var isSyncingScroll = false
+    private var lastRenderHadPendingDiagrams = false
+    private(set) var lastRendered: RenderedMarkdown?
+    private weak var modeControl: NSSegmentedControl?
+
+    private let statusBar = NSView()
+    private let wordCountLabel = NSTextField(labelWithString: "")
+    private let savedLabel = NSTextField(labelWithString: "")
+    private let vimModeLabel = NSTextField(labelWithString: "")
+    private let vimPositionLabel = NSTextField(labelWithString: "")
+    private(set) var statistics = DocumentStatistics(words: 0, characters: 0, readingMinutes: 0)
+    private var pendingMediaSave: (() -> Void)?
+    private(set) lazy var liveReload = LiveReloadController(controller: self)
+    /// Source lines to highlight in the preview once the next render is shown.
+    private var pendingFlash: ClosedRange<Int>?
+    private var pendingLineShift: (after: Int, delta: Int)?
+    /// While a reload's render is on its way, the preview still shows the old text:
+    /// syncing it to the editor's (new) line numbers would scroll it to the wrong place.
+    private var reloadRenderPending = false
+
+    private(set) var viewMode: ViewMode = ViewMode.stored
+    private static var offeredDefaultApp = false
+
+    var markdownDocument: MarkdownDocument? { document as? MarkdownDocument }
+
+    init() {
+        let font = NSFont.monospacedSystemFont(ofSize: AppSettings.fontSize, weight: .regular)
+        highlighter = MarkdownHighlighter(font: font)
+        (editorScrollView, textView) = MarkdownTextView.makeScrollable(font: font)
+        OpenTrace.mark("text view created")
+
+        OpenTrace.mark("preview created")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.minSize = NSSize(width: 480, height: 320)
+        window.tabbingMode = .preferred
+        window.titlebarSeparatorStyle = .automatic
+        window.setFrameAutosaveName("MarkdownDocumentWindow")
+        super.init(window: window)
+        shouldCascadeWindows = true
+
+        textView.textStorage?.delegate = highlighter
+        textView.delegate = self
+        textView.host = self
+
+        // Editor | Preview
+        let editorVC = NSViewController()
+        editorVC.view = editorScrollView
+        let previewVC = NSViewController()
+        previewVC.view = previewHost
+        editorItem = NSSplitViewItem(viewController: editorVC)
+        previewItem = NSSplitViewItem(viewController: previewVC)
+        editorItem.canCollapse = true
+        previewItem.canCollapse = true
+        editorItem.minimumThickness = 200
+        previewItem.minimumThickness = 200
+        splitViewController.splitView.isVertical = true
+        splitViewController.splitView.dividerStyle = .thin
+        splitViewController.splitView.autosaveName = "MarkdownEditorSplit"
+        splitViewController.addSplitViewItem(editorItem)
+        splitViewController.addSplitViewItem(previewItem)
+
+        // Sidebar | (Editor | Preview) + status bar
+        let mainVC = NSViewController()
+        mainVC.view = makeMainContainer()
+        mainVC.addChild(splitViewController)
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.minimumThickness = 180
+        sidebarItem.maximumThickness = 420
+        sidebarItem.canCollapse = true
+        sidebarItem.isCollapsed = !AppSettings.showSidebar
+        let mainItem = NSSplitViewItem(viewController: mainVC)
+        rootSplit.addSplitViewItem(sidebarItem)
+        rootSplit.addSplitViewItem(mainItem)
+        rootSplit.splitView.autosaveName = "MarkdownSidebarSplit"
+
+        OpenTrace.mark("splits built")
+        let frame = window.frame
+        window.contentViewController = rootSplit
+        OpenTrace.mark("content set")
+        window.setFrame(frame, display: false)
+        if !window.setFrameUsingName("MarkdownDocumentWindow") { window.center() }
+        window.delegate = self
+
+        let toolbar = NSToolbar(identifier: "MarkdownDocumentToolbar2")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = true
+        toolbar.autosavesConfiguration = true
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
+        OpenTrace.mark("toolbar")
+
+        sidebar.onSelectHeading = { [weak self] heading in self?.reveal(line: heading.line, focusEditor: false) }
+        sidebar.onMoveSection = { [weak self] heading, target in self?.moveSection(heading, before: target) }
+        sidebar.onOpenFile = Self.open
+        sidebar.onOpenHit = { url, line in
+            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, error in
+                if let error { NSApp.presentError(error); return }
+                (document as? MarkdownDocument)?.mainController?.reveal(line: line)
+            }
+        }
+
+        editorScrollView.contentView.postsBoundsChangedNotifications = true
+        editorScrollView.postsFrameChangedNotifications = true
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(editorDidScroll(_:)), name: NSView.boundsDidChangeNotification,
+                           object: editorScrollView.contentView)
+        center.addObserver(self, selector: #selector(editorFrameChanged(_:)), name: NSView.frameDidChangeNotification,
+                           object: editorScrollView)
+        center.addObserver(self, selector: #selector(remoteImagesSettingChanged(_:)), name: .remoteImagesSettingChanged, object: nil)
+        center.addObserver(self, selector: #selector(vimSettingChanged(_:)), name: .vimSettingChanged, object: nil)
+        center.addObserver(self, selector: #selector(editorSettingsChanged(_:)), name: .editorSettingsChanged, object: nil)
+        center.addObserver(self, selector: #selector(previewThemeChanged(_:)), name: .previewThemeChanged, object: nil)
+        center.addObserver(self, selector: #selector(diagramsRendered(_:)), name: .diagramsRendered, object: nil)
+        textView.vimState.onStateChange = { [weak self] in self?.updateStatusBar() }
+        applyVimSetting()
+        applyEditorSettings()
+        OpenTrace.mark("settings applied")
+
+        apply(viewMode, focus: false)
+        OpenTrace.mark("mode applied")
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    private func makePreview() -> PreviewController {
+        let preview = PreviewPool.take(directory: documentDirectoryURL)
+        isPreviewLoaded = true
+        preview.onToggleTask = { [weak self] line, checked in self?.setTask(line: line, checked: checked) }
+        preview.onOpenDocument = Self.open
+        preview.onTableMessage = { [weak self] message in self?.handleTable(message) }
+        (preview.webView as? PreviewWebView)?.onDropFiles = { [weak self] files in
+            // Inserted where the editor's caret is (at the end in preview-only mode).
+            guard let self else { return }
+            if self.viewMode == .preview {
+                self.textView.setSelectedRange(NSRange(location: (self.textView.string as NSString).length, length: 0))
+            }
+            self.textView.insertFiles(files)
+        }
+        preview.documentDirectory = documentDirectoryURL
+        if isPreviewLoaded { preview.webView.pageZoom = AppSettings.fontSize / 14 }
+        let webView = preview.webView
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        previewHost.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: previewHost.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: previewHost.bottomAnchor),
+            webView.leadingAnchor.constraint(equalTo: previewHost.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: previewHost.trailingAnchor),
+        ])
+        OpenTrace.mark("preview attached")
+        return preview
+    }
+
+    private static func open(_ url: URL) {
+        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
+            if let error { NSApp.presentError(error) }
+        }
+    }
+
+    override var document: AnyObject? {
+        didSet {
+            guard markdownDocument != nil else { return }
+            documentLocationChanged()
+            documentTextWasReplaced()
+        }
+    }
+
+    /// Typing/toggle undo actions go to the document's undo manager, which is
+    /// what drives the edited state, autosave and Undo/Redo.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        markdownDocument?.undoManager
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        documentLocationChanged()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        liveReload.stop()
+        AppSettings.showSidebar = !sidebarItem.isCollapsed
+    }
+
+    override func synchronizeWindowTitleWithDocumentName() {
+        super.synchronizeWindowTitleWithDocumentName()
+        // Saving / renaming / moving changes where relative images resolve from.
+        documentLocationChanged()
+    }
+
+    override func setDocumentEdited(_ dirtyFlag: Bool) {
+        super.setDocumentEdited(dirtyFlag)
+        updateSavedLabel(edited: dirtyFlag)
+    }
+
+    var documentDirectoryURL: URL? { markdownDocument?.fileURL?.deletingLastPathComponent() }
+
+    private func documentLocationChanged() {
+        if isPreviewLoaded { preview.documentDirectory = documentDirectoryURL }
+        liveReload.watch(markdownDocument?.fileURL)
+        sidebar.setDocumentURL(markdownDocument?.fileURL)
+        if highlighter.live != nil, highlighter.live?.documentDirectory != documentDirectoryURL {
+            highlighter.live?.documentDirectory = documentDirectoryURL
+            highlighter.highlightAll(textView.textStorage!)
+        }
+        updateSavedLabel(edited: markdownDocument?.isDocumentEdited ?? false)
+    }
+
+    // MARK: Text <-> document
+
+    /// The document's text changed underneath us (open, revert, programmatic).
+    func documentTextWasReplaced() {
+        if let markdownDocument, markdownDocument.fileURL != nil { liveReload.documentWasRead(markdownDocument.text) }
+        guard let markdownDocument, textView.string != markdownDocument.text else {
+            scheduleRender(immediately: true)
+            updateStatistics(immediately: true)
+            return
+        }
+        isApplyingDocumentText = true
+        OpenTrace.mark("set text")
+        textView.string = markdownDocument.text
+        OpenTrace.mark("text set")
+        highlighter.highlightAll(textView.textStorage!)
+        OpenTrace.mark("highlighted")
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.undoManager?.removeAllActions(withTarget: textView.textStorage!)
+        isApplyingDocumentText = false
+        scheduleRender(immediately: true)
+        updateStatistics(immediately: true)
+        textView.updateFocusDimming()
+    }
+
+    func commitEditing() {
+        markdownDocument?.editorDidChangeText(textView.string)
+    }
+
+    func textDidChange(_ notification: Notification) {
+        guard !isApplyingDocumentText else { return }
+        markdownDocument?.editorDidChangeText(textView.string)
+        scheduleRender(immediately: false)
+        updateStatistics(immediately: false)
+        textView.updateFocusDimming()
+        if textView.typewriterMode {
+            DispatchQueue.main.async { [weak self] in self?.textView.scrollCaretToCenter() }
+        }
+    }
+
+    // MARK: Rendering
+
+    private func scheduleRender(immediately: Bool) {
+        renderWorkItem?.cancel()
+        renderGeneration += 1
+        let generation = renderGeneration
+        if immediately {
+            // Opening a document: start rendering right now, while the window is still being built.
+            MarkdownRenderer.renderInBackground(textView.string) { [weak self] rendered in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, generation == self.renderGeneration else { return }
+                    self.show(rendered)
+                }
+            }
+            return
+        }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, generation == self.renderGeneration else { return }
+            let source = self.textView.string
+            MarkdownRenderer.renderInBackground(source) { [weak self] rendered in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, generation == self.renderGeneration else { return }
+                    self.show(rendered)
+                }
+            }
+        }
+        renderWorkItem = item
+        // Small documents render on every keystroke; larger ones are debounced while typing.
+        let delay: Double = immediately || textView.string.utf16.count < 20_000 ? 0 : 0.15
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func show(_ rendered: RenderedMarkdown) {
+        OpenTrace.mark("render done")
+        lastRendered = rendered
+        let wasReload = reloadRenderPending
+        preview.setHTML(rendered.html, flash: pendingFlash, lineShift: pendingLineShift) { [weak self] in
+            guard let self, wasReload else { return }
+            self.reloadRenderPending = false
+            if self.viewMode == .split { self.syncPreviewScroll() }
+        }
+        pendingFlash = nil
+        pendingLineShift = nil
+        sidebar.update(headings: rendered.headings)
+        sidebar.highlightHeading(containingLine: currentLine)
+        lastRenderHadPendingDiagrams = !rendered.pendingDiagrams.isEmpty
+        if lastRenderHadPendingDiagrams { MermaidRenderer.shared.render(rendered.pendingDiagrams) }
+    }
+
+    @objc private func diagramsRendered(_ note: Notification) {
+        if lastRenderHadPendingDiagrams { scheduleRender(immediately: true) }
+    }
+
+    /// Renders synchronously (waiting for any diagrams) and calls `completion`
+    /// once the preview shows the current text.
+    func flushRender(_ completion: @escaping () -> Void) {
+        renderWorkItem?.cancel()
+        renderGeneration += 1
+        let generation = renderGeneration
+        let rendered = MarkdownRenderer.renderSafely(textView.string)
+        guard !rendered.pendingDiagrams.isEmpty else {
+            show(rendered)
+            preview.whenContentIsCurrent(completion)
+            return
+        }
+        MermaidRenderer.shared.render(rendered.pendingDiagrams) { [weak self] in
+            guard let self else { return }
+            if generation == self.renderGeneration { self.renderGeneration += 1 }
+            self.show(MarkdownRenderer.renderSafely(self.textView.string))
+            self.preview.whenContentIsCurrent(completion)
+        }
+    }
+
+    // MARK: External changes (live reload)
+
+    /// Runs an edit made on behalf of another app's change (not a user edit).
+    func applyingExternalChange(_ body: () -> Void) {
+        isApplyingDocumentText = true
+        body()
+        isApplyingDocumentText = false
+    }
+
+    /// The editor now shows the file's new contents: refresh everything that depends on the text.
+    func externalChangeApplied(flashLines: ClosedRange<Int>?, lineShift: (after: Int, delta: Int)) {
+        pendingFlash = flashLines
+        pendingLineShift = lineShift
+        reloadRenderPending = true
+        scheduleRender(immediately: true)
+        updateStatistics(immediately: true)
+        textView.updateFocusDimming()
+        updateStatusBar()
+    }
+
+    /// The first character at the top of the editor, and how far its line is scrolled past.
+    func topVisibleAnchor() -> (character: Int, offset: CGFloat)? {
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer,
+              layoutManager.numberOfGlyphs > 0 else { return nil }
+        let top = editorScrollView.contentView.bounds.minY - textView.textContainerOrigin.y
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 1, y: max(0, top)), in: container)
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        return (character, top - lineRect.minY)
+    }
+
+    /// Scrolls so the anchored text is back at the top (after text above it changed).
+    func restoreTopVisibleAnchor(_ anchor: (character: Int, offset: CGFloat), map: (Int) -> Int) {
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
+        let length = (textView.string as NSString).length
+        let character = min(map(anchor.character), max(0, length - 1))
+        guard length > 0 else { return }
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(length, character + 1)))
+        let glyph = layoutManager.glyphIndexForCharacter(at: character)
+        let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        _ = container
+        let clip = editorScrollView.contentView
+        let y = lineRect.minY + anchor.offset + textView.textContainerOrigin.y
+        let maxY = max(0, textView.bounds.height - clip.bounds.height)
+        isSyncingScroll = true
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: min(max(0, y), maxY)))
+        editorScrollView.reflectScrolledClipView(clip)
+        isSyncingScroll = false
+    }
+
+    // MARK: Task lists
+
+    func setTask(line: Int, checked: Bool) {
+        guard let edit = TaskListEditor.edit(toSetTaskOnLine: line, checked: checked, in: textView.string),
+              textView.isEditable else {
+            scheduleRender(immediately: true) // Revert the checkbox to the source's state.
+            return
+        }
+        let selection = textView.selectedRanges
+        textView.breakUndoCoalescing()
+        textView.replace(edit.range, with: edit.replacement, actionName: checked ? "Check Task" : "Uncheck Task")
+        textView.breakUndoCoalescing()
+        textView.selectedRanges = selection
+    }
+
+    /// Edits from table cells in the preview.
+    func handleTable(_ message: PreviewController.TableMessage) -> Any? {
+        let text = textView.string
+        let edit: (range: NSRange, replacement: String)?
+        switch message {
+        case .cellSource(let line, let row, let column):
+            return TableEditor.cellSource(line: line, row: row, column: column, in: text)
+        case .setCell(let line, let row, let column, let value):
+            edit = TableEditor.setCell(line: line, row: row, column: column, to: value, in: text)
+        case .addRow(let line):
+            edit = TableEditor.addRow(line: line, in: text)
+        }
+        guard let edit, textView.isEditable else { return false }
+        let selection = textView.selectedRanges
+        textView.breakUndoCoalescing()
+        textView.replace(edit.range, with: edit.replacement, actionName: "Edit Table")
+        textView.breakUndoCoalescing()
+        textView.selectedRanges = selection.map { NSValue(range: NSRange(location: min($0.rangeValue.location, (textView.string as NSString).length), length: 0)) }
+        return true
+    }
+
+    func toggleTask(line: Int, checked: Bool) {
+        setTask(line: line, checked: checked)
+    }
+
+    // MARK: Outline navigation
+
+    private var currentLine: Int {
+        TaskListEditor.lineNumber(atUTF16Offset: min(textView.selectedRange().location, (textView.string as NSString).length),
+                                  in: textView.string as NSString)
+    }
+
+    /// Moves the caret to the start of `line` and scrolls editor and preview there.
+    func reveal(line: Int, focusEditor: Bool = true) {
+        let ns = textView.string as NSString
+        let starts = SectionMover.lineStarts(ns)
+        let location = line >= 1 && line - 1 < starts.count ? min(starts[line - 1], ns.length) : ns.length
+        if viewMode.showsEditor {
+            textView.setSelectedRange(NSRange(location: location, length: 0))
+            scrollEditor(toCharacter: location)
+            if focusEditor || viewMode != .split { window?.makeFirstResponder(textView) }
+        }
+        if viewMode.showsPreview {
+            isSyncingScroll = true
+            preview.scrollToSourceLine(Double(line))
+            DispatchQueue.main.async { [weak self] in self?.isSyncingScroll = false }
+        }
+    }
+
+    private func scrollEditor(toCharacter location: Int) {
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(location + 1, (textView.string as NSString).length)))
+        if textView.typewriterMode { return textView.scrollCaretToCenter() }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: location, length: 0), actualCharacterRange: nil)
+        var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+        rect.origin.y += textView.textContainerOrigin.y - 12
+        let clip = editorScrollView.contentView
+        let maxY = max(0, textView.bounds.height - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: 0, y: min(max(0, rect.minY), maxY)))
+        editorScrollView.reflectScrolledClipView(clip)
+    }
+
+    func moveSection(_ heading: OutlineHeading, before target: OutlineHeading?) {
+        let headings = lastRendered?.headings ?? []
+        guard let edit = SectionMover.moveSection(heading, before: target, headings: headings, in: textView.string) else { return }
+        let ns = textView.string as NSString
+        let source = SectionMover.sectionRange(of: heading, headings: headings, in: ns)
+        let sourceText = ns.substring(with: source)
+        let sectionLength = source.length + (sourceText.hasSuffix("\n") || sourceText.hasSuffix("\r") ? 0 : 1)
+        let movingUp = edit.range.location < source.location
+        textView.breakUndoCoalescing()
+        textView.replace(edit.range, with: edit.replacement, actionName: "Move Section")
+        textView.breakUndoCoalescing()
+        // Put the caret on the moved heading.
+        let newLocation = movingUp ? edit.range.location
+            : edit.range.location + (edit.replacement as NSString).length - sectionLength
+        textView.setSelectedRange(NSRange(location: max(0, min(newLocation, (textView.string as NSString).length)), length: 0))
+        scheduleRender(immediately: true)
+    }
+
+    @objc func toggleOutlineSidebar(_ sender: Any?) {
+        rootSplit.toggleSidebar(sender)
+        AppSettings.showSidebar = !sidebarItem.isCollapsed
+    }
+
+    @objc func showOutline(_ sender: Any?) {
+        sidebar.tab = .outline
+        if sidebarItem.isCollapsed { toggleOutlineSidebar(sender) }
+    }
+
+    @objc func showFiles(_ sender: Any?) {
+        sidebar.tab = .files
+        sidebar.refreshFiles()
+        if sidebarItem.isCollapsed { toggleOutlineSidebar(sender) }
+    }
+
+    // MARK: View modes
+
+    func apply(_ mode: ViewMode, focus: Bool = true) {
+        let wasLive = viewMode == .live
+        viewMode = mode
+        editorItem.isCollapsed = !mode.showsEditor
+        previewItem.isCollapsed = !mode.showsPreview
+        modeControl?.selectedSegment = mode.rawValue
+        if (mode == .live) != wasLive || (mode == .live && highlighter.live == nil) { applyLiveStyling() }
+        if mode == .split { balanceSplitIfNeeded() }
+        guard focus else { return }
+        switch mode {
+        case .editor, .split, .live: window?.makeFirstResponder(textView)
+        case .preview: window?.makeFirstResponder(preview.webView)
+        }
+        if mode == .split { syncPreviewScroll() }
+    }
+
+    /// Live mode: proportional fonts, hidden syntax, a centered readable column.
+    private func applyLiveStyling() {
+        let size = AppSettings.fontSize
+        if viewMode == .live {
+            let body = NSFont.systemFont(ofSize: size + 2)
+            highlighter.live = LiveStyler(bodyFont: body, monoFont: .monospacedSystemFont(ofSize: size, weight: .regular),
+                                          documentDirectory: documentDirectoryURL)
+            textView.typingAttributes = [.font: body, .foregroundColor: NSColor.textColor]
+            textView.readableWidth = 760
+            highlighter.updateReveal(textView.textStorage!, to: textView.selectedRange())
+        } else {
+            highlighter.live = nil
+            let mono = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            textView.typingAttributes = [.font: mono, .foregroundColor: NSColor.textColor]
+            textView.readableWidth = nil
+        }
+        highlighter.highlightAll(textView.textStorage!)
+        textView.updateTextInsets()
+    }
+
+    /// Keeps both panes usable: if either is squeezed below a quarter of the
+    /// window (e.g. first launch, or after a collapse), split it evenly.
+    private func balanceSplitIfNeeded() {
+        let splitView = splitViewController.splitView
+        splitView.layoutSubtreeIfNeeded()
+        let total = splitView.bounds.width
+        guard total > 0, splitView.subviews.count == 2 else { return }
+        let left = splitView.subviews[0].frame.width, right = splitView.subviews[1].frame.width
+        if left < total / 4 || right < total / 4 {
+            splitView.setPosition(total / 2, ofDividerAt: 0)
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        if viewMode == .split { balanceSplitIfNeeded() }
+    }
+
+    override func showWindow(_ sender: Any?) {
+        OpenTrace.mark("showWindow")
+        super.showWindow(sender)
+        OpenTrace.mark("super.showWindow")
+        if viewMode == .split { balanceSplitIfNeeded() }
+        OpenTrace.mark("balanced")
+        textView.updateTextInsets()
+        window?.displayIfNeeded()
+        OpenTrace.mark("window shown")
+        if !Self.offeredDefaultApp {
+            Self.offeredDefaultApp = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in DefaultAppPrompt.askIfNeeded(in: self?.window) }
+        }
+        // The text is on screen; now bring up the preview (immediately if a warmed-up
+        // one is waiting, otherwise right after this so WebKit's startup doesn't delay the window).
+        if PreviewPool.hasSpare { _ = preview } else { DispatchQueue.main.async { [weak self] in _ = self?.preview } }
+    }
+
+    @objc private func editorFrameChanged(_ note: Notification) {
+        textView.updateTextInsets()
+    }
+
+    @objc func setViewMode(_ sender: Any?) {
+        let raw: Int
+        if let control = sender as? NSSegmentedControl { raw = control.selectedSegment }
+        else if let item = sender as? NSMenuItem { raw = item.tag }
+        else { return }
+        guard let mode = ViewMode(rawValue: raw) else { return }
+        ViewMode.stored = mode
+        apply(mode)
+    }
+
+    @objc func toggleRemoteImages(_ sender: Any?) {
+        AppSettings.allowRemoteImages.toggle()
+    }
+
+    @objc private func remoteImagesSettingChanged(_ note: Notification) {
+        if isPreviewLoaded { preview.allowRemoteImages = AppSettings.allowRemoteImages }
+        window?.toolbar?.validateVisibleItems()
+    }
+
+    // MARK: Focus, typewriter, themes
+
+    @objc func toggleFocusMode(_ sender: Any?) { AppSettings.focusMode.toggle() }
+    @objc func toggleTypewriterMode(_ sender: Any?) { AppSettings.typewriterMode.toggle() }
+
+    @objc private func editorSettingsChanged(_ note: Notification) { applyEditorSettings() }
+
+    private func applyEditorSettings() {
+        textView.focusMode = AppSettings.focusMode
+        textView.typewriterMode = AppSettings.typewriterMode
+    }
+
+    @objc func selectPreviewTheme(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        AppSettings.previewThemeID = id
+    }
+
+    @objc private func previewThemeChanged(_ note: Notification) {
+        if isPreviewLoaded { preview.themeCSS = PreviewThemes.theme(id: AppSettings.previewThemeID).css }
+    }
+
+    // MARK: Status bar
+
+    private func makeMainContainer() -> NSView {
+        let container = NSView()
+        let content = splitViewController.view
+        content.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        for label in [wordCountLabel, savedLabel, vimModeLabel, vimPositionLabel] {
+            label.font = font
+            label.textColor = .secondaryLabelColor
+            label.lineBreakMode = .byTruncatingTail
+            label.translatesAutoresizingMaskIntoConstraints = false
+            statusBar.addSubview(label)
+        }
+        vimModeLabel.font = .monospacedSystemFont(ofSize: 11, weight: .medium)
+        wordCountLabel.setAccessibilityIdentifier("wordCount")
+        savedLabel.setAccessibilityIdentifier("savedState")
+        vimModeLabel.setAccessibilityIdentifier("vimStatus")
+        vimPositionLabel.setAccessibilityIdentifier("cursorPosition")
+        vimPositionLabel.alignment = .right
+        vimPositionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        savedLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        container.addSubview(content)
+        container.addSubview(separator)
+        container.addSubview(statusBar)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: container.topAnchor),
+            content.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            content.bottomAnchor.constraint(equalTo: separator.topAnchor),
+            separator.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: 22),
+            wordCountLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 10),
+            wordCountLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            savedLabel.leadingAnchor.constraint(equalTo: wordCountLabel.trailingAnchor, constant: 14),
+            savedLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            vimModeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: savedLabel.trailingAnchor, constant: 14),
+            vimModeLabel.trailingAnchor.constraint(equalTo: vimPositionLabel.leadingAnchor, constant: -14),
+            vimModeLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            vimPositionLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -10),
+            vimPositionLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+        ])
+        return container
+    }
+
+    private func updateStatistics(immediately: Bool) {
+        statisticsWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.statistics = DocumentStatistics.compute(self.textView.string)
+            self.updateWordCountLabel()
+        }
+        statisticsWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + (immediately ? 0 : 0.25), execute: item)
+    }
+
+    private func updateWordCountLabel() {
+        let selection = textView.selectedRange()
+        if selection.length > 0, viewMode != .preview {
+            let selected = DocumentStatistics.countWords((textView.string as NSString).substring(with: selection))
+            wordCountLabel.stringValue = "\(selected) of \(statistics.summary)"
+        } else {
+            wordCountLabel.stringValue = statistics.summary(goal: WordGoals.goal(for: markdownDocument?.fileURL))
+        }
+    }
+
+    private func updateSavedLabel(edited: Bool) {
+        if markdownDocument?.fileURL == nil {
+            savedLabel.stringValue = "Not saved"
+        } else {
+            savedLabel.stringValue = edited ? "Edited" : "Saved"
+        }
+    }
+
+    private func applyVimSetting() {
+        textView.setVimEnabled(AppSettings.vimMode)
+        updateStatusBar()
+    }
+
+    @objc private func vimSettingChanged(_ note: Notification) {
+        applyVimSetting()
+    }
+
+    private func updateStatusBar() {
+        let ns = textView.string as NSString
+        let location = min(textView.selectedRange().location, ns.length)
+        let line = TaskListEditor.lineNumber(atUTF16Offset: location, in: ns)
+        let lineStart = ns.lineRange(for: NSRange(location: location, length: 0)).location
+        let column = location - lineStart + 1
+        if let vim = textView.vimEngine {
+            vimModeLabel.isHidden = false
+            vimModeLabel.stringValue = vim.statusLine
+            vimPositionLabel.stringValue = "\(line):\(column)"
+        } else {
+            vimModeLabel.isHidden = true
+            vimModeLabel.stringValue = ""
+            vimPositionLabel.stringValue = "Ln \(line), Col \(column)"
+        }
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        updateStatusBar()
+        updateWordCountLabel()
+        textView.updateFocusDimming()
+        if highlighter.live != nil {
+            highlighter.updateReveal(textView.textStorage!, to: textView.selectedRange())
+        }
+        if textView.typewriterMode { textView.scrollCaretToCenter() }
+        sidebar.highlightHeading(containingLine: currentLine)
+    }
+
+    @objc func setWordGoal(_ sender: Any?) {
+        guard let window, let url = markdownDocument?.fileURL else {
+            NSSound.beep()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Word goal for “\(url.lastPathComponent)”"
+        alert.informativeText = "Your progress shows in the status bar. Leave empty to remove the goal."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        field.placeholderString = "e.g. 1000"
+        if let goal = WordGoals.goal(for: url) { field.stringValue = String(goal) }
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Set Goal")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            WordGoals.setGoal(Int(field.stringValue.filter(\.isNumber)), for: url)
+            self?.updateWordCountLabel()
+        }
+    }
+
+    // MARK: Pasted media in untitled documents
+
+    func saveDocumentForMedia(then: @escaping () -> Void) {
+        guard let window, let document = markdownDocument else { return }
+        let alert = NSAlert()
+        alert.messageText = "Save this document first"
+        alert.informativeText = "Pasted and dropped images and videos are stored next to the document, in an “images” or “videos” folder."
+        alert.addButton(withTitle: "Save…")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            self.pendingMediaSave = then
+            document.runModalSavePanel(for: .saveOperation, delegate: self,
+                                       didSave: #selector(self.document(_:didSaveForMedia:contextInfo:)), contextInfo: nil)
+        }
+    }
+
+    @objc private func document(_ document: NSDocument, didSaveForMedia didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        let pending = pendingMediaSave
+        pendingMediaSave = nil
+        if didSave, document.fileURL != nil {
+            documentLocationChanged()
+            pending?()
+        }
+    }
+
+    // MARK: Zoom
+
+    @objc func makeTextBigger(_ sender: Any?) { setFontSize(AppSettings.fontSize + 1) }
+    @objc func makeTextSmaller(_ sender: Any?) { setFontSize(AppSettings.fontSize - 1) }
+    @objc func makeTextStandardSize(_ sender: Any?) { setFontSize(14) }
+
+    private func setFontSize(_ size: CGFloat) {
+        AppSettings.fontSize = size
+        let font = NSFont.monospacedSystemFont(ofSize: AppSettings.fontSize, weight: .regular)
+        highlighter.baseFont = font
+        textView.font = font
+        textView.typingAttributes[.font] = font
+        if viewMode == .live { applyLiveStyling() } else { highlighter.highlightAll(textView.textStorage!) }
+        preview.webView.pageZoom = AppSettings.fontSize / 14
+    }
+
+    // MARK: Scroll sync (editor → preview)
+
+    @objc private func editorDidScroll(_ note: Notification) {
+        guard viewMode == .split, !isSyncingScroll, !reloadRenderPending, isPreviewLoaded else { return }
+        syncPreviewScroll()
+    }
+
+    private func syncPreviewScroll() {
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
+        let visible = editorScrollView.contentView.bounds
+        if visible.minY <= 1 {
+            preview.scrollToSourceLine(0)
+            return
+        }
+        let point = NSPoint(x: textView.textContainerInset.width + 1,
+                            y: visible.minY - textView.textContainerInset.height)
+        let glyph = layoutManager.glyphIndex(for: point, in: container)
+        let charIndex = layoutManager.characterIndexForGlyph(at: glyph)
+        let ns = textView.string as NSString
+        let line = TaskListEditor.lineNumber(atUTF16Offset: charIndex, in: ns)
+        // Fraction through this (possibly wrapped) line for smoother syncing.
+        let paragraph = ns.lineRange(for: NSRange(location: min(charIndex, ns.length), length: 0))
+        let glyphs = layoutManager.glyphRange(forCharacterRange: paragraph, actualCharacterRange: nil)
+        let rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+        let fraction = rect.height > 0 ? max(0, min(1, (point.y - rect.minY) / rect.height)) : 0
+        preview.scrollToSourceLine(Double(line) + Double(fraction))
+    }
+
+    // MARK: Formatting (forwarded to the editor)
+
+    @objc func forwardFormatting(_ sender: Any?) {
+        guard let control = sender as? NSSegmentedControl else { return }
+        let actions: [Selector] = [#selector(MarkdownTextView.formatBold(_:)),
+                                   #selector(MarkdownTextView.formatItalic(_:)),
+                                   #selector(MarkdownTextView.formatInlineCode(_:)),
+                                   #selector(MarkdownTextView.formatLink(_:)),
+                                   #selector(MarkdownTextView.formatTaskList(_:))]
+        let index = control.selectedSegment
+        guard actions.indices.contains(index) else { return }
+        if viewMode == .preview { apply(.split) }
+        window?.makeFirstResponder(textView)
+        textView.perform(actions[index], with: nil)
+    }
+
+    // MARK: Export
+
+    @objc func exportPDF(_ sender: Any?) {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = baseName + ".pdf"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.exportPDF(to: url) { _ in }
+        }
+    }
+
+    private var exportCompletion: ((Bool) -> Void)?
+
+    func exportPDF(to url: URL, completion: @escaping (Bool) -> Void) {
+        flushRender { [weak self] in
+            guard let self, let window = self.window, let document = self.markdownDocument else { return completion(false) }
+            let info = document.printInfo.copy() as! NSPrintInfo
+            info.jobDisposition = .save
+            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = url
+            let operation = self.preview.makePrintOperation(printInfo: info)
+            operation.showsPrintPanel = false
+            operation.showsProgressPanel = false
+            operation.jobTitle = document.displayName
+            self.exportCompletion = completion
+            operation.runModal(for: window, delegate: self,
+                               didRun: #selector(self.printOperationDidRun(_:success:contextInfo:)), contextInfo: nil)
+        }
+    }
+
+    @objc private func printOperationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        exportCompletion?(success)
+        exportCompletion = nil
+    }
+
+    @objc func exportHTML(_ sender: Any?) {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = baseName + ".html"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            // Render diagrams first so the export contains them.
+            self.flushRender {
+                do {
+                    try self.exportHTMLData().write(to: url, options: .atomic)
+                } catch {
+                    self.presentError(error)
+                }
+            }
+        }
+    }
+
+    func exportHTMLData() -> Data {
+        let html = PreviewTemplate.html(allowRemoteImages: true,
+                                        body: MarkdownRenderer.renderSafely(textView.string).html,
+                                        title: markdownDocument?.displayName ?? "",
+                                        forExport: true,
+                                        themeCSS: PreviewThemes.theme(id: AppSettings.previewThemeID).css)
+        return Data(html.utf8)
+    }
+
+    private var baseName: String {
+        let name = markdownDocument?.displayName ?? "Untitled"
+        return (name as NSString).deletingPathExtension
+    }
+
+    // MARK: Validation
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(setViewMode(_:)):
+            menuItem.state = menuItem.tag == viewMode.rawValue ? .on : .off
+            return true
+        case #selector(toggleRemoteImages(_:)):
+            menuItem.state = AppSettings.allowRemoteImages ? .on : .off
+            return true
+        case #selector(toggleFocusMode(_:)):
+            menuItem.state = AppSettings.focusMode ? .on : .off
+            return true
+        case #selector(toggleTypewriterMode(_:)):
+            menuItem.state = AppSettings.typewriterMode ? .on : .off
+            return true
+        case #selector(toggleOutlineSidebar(_:)):
+            menuItem.title = sidebarItem.isCollapsed ? "Show Sidebar" : "Hide Sidebar"
+            return true
+        case #selector(selectPreviewTheme(_:)):
+            menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off
+            return true
+        default:
+            return responds(to: menuItem.action)
+        }
+    }
+
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        if item.itemIdentifier == .remoteImages, let button = item.view as? NSButton {
+            button.state = AppSettings.allowRemoteImages ? .on : .off
+        }
+        return true
+    }
+
+    // MARK: Toolbar
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .flexibleSpace, .remoteImages, .print]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .remoteImages, .print, .exportPDF,
+         .flexibleSpace, .space]
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        switch identifier {
+        case .viewMode:
+            let images = ViewMode.allCases.map { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: $0.title)! }
+            let control = NSSegmentedControl(images: images, trackingMode: .selectOne,
+                                             target: self, action: #selector(setViewMode(_:)))
+            for mode in ViewMode.allCases {
+                control.setToolTip("\(mode.title) (⌘\(mode.rawValue + 1))", forSegment: mode.rawValue)
+                control.setLabel("", forSegment: mode.rawValue)
+            }
+            control.selectedSegment = viewMode.rawValue
+            control.setAccessibilityIdentifier("viewModeControl")
+            modeControl = control
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = control
+            item.label = "View"
+            item.paletteLabel = "View Mode"
+            return item
+        case .formatting:
+            let symbols = [("bold", "Bold"), ("italic", "Italic"),
+                           ("chevron.left.forwardslash.chevron.right", "Code"),
+                           ("link", "Link"), ("checklist", "Task")]
+            let images = symbols.map { NSImage(systemSymbolName: $0.0, accessibilityDescription: $0.1)! }
+            let control = NSSegmentedControl(images: images, trackingMode: .momentary,
+                                             target: self, action: #selector(forwardFormatting(_:)))
+            for (index, symbol) in symbols.enumerated() { control.setToolTip(symbol.1, forSegment: index) }
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = control
+            item.label = "Format"
+            item.paletteLabel = "Formatting"
+            return item
+        case .remoteImages:
+            let button = NSButton(image: NSImage(systemSymbolName: "photo.badge.arrow.down", accessibilityDescription: "Load Remote Images & Video")!,
+                                  target: self, action: #selector(toggleRemoteImages(_:)))
+            button.setButtonType(.pushOnPushOff)
+            button.bezelStyle = .texturedRounded
+            button.state = AppSettings.allowRemoteImages ? .on : .off
+            button.toolTip = "Load remote images & video (off by default for privacy)"
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = button
+            item.label = "Remote Media"
+            item.paletteLabel = "Load Remote Images & Video"
+            return item
+        case .print:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.image = NSImage(systemSymbolName: "printer", accessibilityDescription: "Print")
+            item.label = "Print"
+            item.paletteLabel = "Print"
+            item.toolTip = "Print (⌘P)"
+            item.action = #selector(NSDocument.printDocument(_:))
+            item.isBordered = true
+            return item
+        case .exportPDF:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.image = NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: "Export PDF")
+            item.label = "Export PDF"
+            item.paletteLabel = "Export PDF"
+            item.action = #selector(exportPDF(_:))
+            item.target = self
+            item.isBordered = true
+            return item
+        default:
+            return nil
+        }
+    }
+}
+
+extension NSToolbarItem.Identifier {
+    static let viewMode = NSToolbarItem.Identifier("viewMode")
+    static let formatting = NSToolbarItem.Identifier("formatting")
+    static let remoteImages = NSToolbarItem.Identifier("remoteImages")
+    static let print = NSToolbarItem.Identifier("print")
+    static let exportPDF = NSToolbarItem.Identifier("exportPDF")
+}

@@ -1,0 +1,245 @@
+import AppKit
+
+// MARK: - Focus mode, typewriter scrolling, insets
+
+extension MarkdownTextView {
+
+    /// The block of non-blank lines around the selection.
+    func paragraphBlock(around selection: NSRange) -> NSRange {
+        let ns = string as NSString
+        guard ns.length > 0 else { return NSRange(location: 0, length: 0) }
+        func isBlank(_ range: NSRange) -> Bool {
+            ns.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let location = min(selection.location, ns.length)
+        let first = ns.lineRange(for: NSRange(location: location, length: 0))
+        if isBlank(first) && selection.length == 0 { return first }
+        var start = first.location
+        while start > 0 {
+            let previous = ns.lineRange(for: NSRange(location: start - 1, length: 0))
+            if isBlank(previous) { break }
+            start = previous.location
+        }
+        var end = NSMaxRange(ns.lineRange(for: NSRange(location: min(NSMaxRange(selection), ns.length), length: 0)))
+        while end < ns.length {
+            let next = ns.lineRange(for: NSRange(location: end, length: 0))
+            if isBlank(next) { break }
+            end = NSMaxRange(next)
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// Dims text outside the current paragraph (display-only temporary attributes).
+    func updateFocusDimming() {
+        guard let layoutManager else { return }
+        let length = (string as NSString).length
+        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: length))
+        guard focusMode, length > 0 else { return }
+        let block = paragraphBlock(around: selectedRange())
+        let dim = NSColor.tertiaryLabelColor.withAlphaComponent(0.35)
+        if block.location > 0 {
+            layoutManager.addTemporaryAttribute(.foregroundColor, value: dim, forCharacterRange: NSRange(location: 0, length: block.location))
+        }
+        if NSMaxRange(block) < length {
+            layoutManager.addTemporaryAttribute(.foregroundColor, value: dim,
+                                                forCharacterRange: NSRange(location: NSMaxRange(block), length: length - NSMaxRange(block)))
+        }
+    }
+
+    /// Margins: a readable column in Live mode, and half a screen of space above and
+    /// below in typewriter mode so the first and last lines can be centered too.
+    func updateTextInsets() {
+        guard let scrollView = enclosingScrollView else { return }
+        let visible = scrollView.contentSize
+        var width: CGFloat = 16
+        if let readableWidth { width = max(16, ((visible.width - readableWidth) / 2).rounded()) }
+        let height: CGFloat = typewriterMode ? max(16, (visible.height / 2 - 24).rounded()) : 16
+        let inset = NSSize(width: width, height: height)
+        if textContainerInset != inset { textContainerInset = inset }
+    }
+
+    /// Typewriter scrolling: keeps the caret's line in the middle of the view.
+    func scrollCaretToCenter() {
+        guard typewriterMode, let layoutManager, let textContainer, let clip = enclosingScrollView?.contentView else { return }
+        let length = (string as NSString).length
+        let location = min(selectedRange().location, length)
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(length, location + 1)))
+        var rect: NSRect
+        if location >= length, !layoutManager.extraLineFragmentRect.isEmpty {
+            rect = layoutManager.extraLineFragmentRect
+        } else if layoutManager.numberOfGlyphs > 0 {
+            let glyph = min(layoutManager.glyphIndexForCharacter(at: location), layoutManager.numberOfGlyphs - 1)
+            rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        } else {
+            rect = .zero
+        }
+        _ = textContainer
+        let y = rect.midY + textContainerOrigin.y - clip.bounds.height / 2
+        let maxY = max(0, bounds.height - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: min(max(0, y), maxY)))
+        enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
+    // MARK: Live mode checkboxes
+
+    /// The Live-mode task checkbox under `point` (view coordinates), if any.
+    func liveCheckbox(at point: NSPoint) -> (line: Int, checked: Bool)? {
+        guard let layoutManager = layoutManager as? LiveLayoutManager, let textContainer, let storage = textStorage,
+              storage.length > 0 else { return nil }
+        let containerPoint = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyph = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
+        let index = layoutManager.characterIndexForGlyph(at: glyph)
+        for candidate in [index, index - 1, index + 1] where candidate >= 0 && candidate < storage.length {
+            guard let decoration = storage.attribute(.mdrDecoration, at: candidate, effectiveRange: nil) as? LiveDecoration,
+                  case .checkbox(let checked, let line) = decoration.kind,
+                  let rect = layoutManager.decorationRect(atCharacter: candidate),
+                  rect.insetBy(dx: -3, dy: 0).contains(containerPoint) else { continue }
+            return (line, checked)
+        }
+        return nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let box = liveCheckbox(at: convert(event.locationInWindow, from: nil)) {
+            host?.toggleTask(line: box.line, checked: !box.checked)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    // MARK: Smart paste and drop
+
+    override func paste(_ sender: Any?) {
+        if pasteSpecial(from: .general) { return }
+        super.paste(sender)
+    }
+
+    /// Handles files, images, links and spreadsheet ranges; false = paste as plain text.
+    @discardableResult
+    func pasteSpecial(from pasteboard: NSPasteboard) -> Bool {
+        let files = MediaImporter.fileURLs(from: pasteboard)
+        if !files.isEmpty, files.allSatisfy({ MediaImporter.kind(of: $0) != .other }) {
+            insertFiles(files)
+            return true
+        }
+        if files.isEmpty, let image = MediaImporter.imageData(from: pasteboard) {
+            withDocumentDirectory { [weak self] directory in
+                do {
+                    let path = try MediaImporter.save(image.data, fileExtension: image.fileExtension, documentDirectory: directory)
+                    self?.insertBlock(MediaImporter.imageMarkdown(path: path, alt: "image"), actionName: "Paste Image")
+                } catch {
+                    self?.presentError(error)
+                }
+            }
+            return true
+        }
+        let text = pasteboard.string(forType: .string)
+        let selection = selectedRange()
+        if selection.length > 0, let url = MediaImporter.linkURL(from: text) {
+            let label = (string as NSString).substring(with: selection)
+            if !label.contains("\n"), MediaImporter.linkURL(from: label) == nil {
+                replace(selection, with: "[\(label)](\(url))", actionName: "Paste Link")
+                setSelectedRange(NSRange(location: selection.location + (label as NSString).length + (url as NSString).length + 4, length: 0))
+                return true
+            }
+        }
+        if let text, let rows = MediaImporter.spreadsheetRows(text) {
+            insertBlock(MediaImporter.tableMarkdown(rows), actionName: "Paste Table")
+            return true
+        }
+        // Rich text from a web page, Notes, TextEdit, Pages… becomes clean markdown.
+        // (Paste and Match Style, ⌥⇧⌘V, always pastes plain text.)
+        var markdown: String?
+        if let html = pasteboard.string(forType: .html), HTMLToMarkdown.isRich(html) {
+            markdown = HTMLToMarkdown.convert(html)
+        } else if !(pasteboard.types ?? []).contains(.html), let rtf = pasteboard.data(forType: .rtf),
+                  let converted = HTMLToMarkdown.convert(rtf: rtf), converted != text?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            markdown = converted
+        }
+        if let markdown {
+            if markdown.contains("\n") {
+                insertBlock(markdown, actionName: "Paste")
+            } else {
+                let selection = selectedRange()
+                replace(selection, with: markdown, actionName: "Paste")
+                setSelectedRange(NSRange(location: selection.location + (markdown as NSString).length, length: 0))
+            }
+            return true
+        }
+        return false
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let files = MediaImporter.fileURLs(from: sender.draggingPasteboard)
+        guard !files.isEmpty, files.allSatisfy({ MediaImporter.kind(of: $0) != .other }) else {
+            return super.performDragOperation(sender)
+        }
+        let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: index, length: 0))
+        insertFiles(files)
+        return true
+    }
+
+    /// Images/videos are copied next to the document, CSV files become tables,
+    /// markdown files become relative links.
+    func insertFiles(_ files: [URL]) {
+        withDocumentDirectory { [weak self] directory in
+            guard let self else { return }
+            var blocks: [String] = []
+            for file in files {
+                do {
+                    switch MediaImporter.kind(of: file) {
+                    case .image, .video:
+                        let path = try MediaImporter.place(file, documentDirectory: directory)
+                        blocks.append(MediaImporter.imageMarkdown(path: path, alt: file.deletingPathExtension().lastPathComponent))
+                    case .csv:
+                        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+                        guard (attributes[.size] as? Int ?? 0) <= 2 * 1024 * 1024 else { continue }
+                        let text = try MarkdownDocument.decode(Data(contentsOf: file))
+                        let rows = MediaImporter.parseCSV(text, separator: file.pathExtension.lowercased() == "tsv" ? "\t" : ",")
+                        if !rows.isEmpty { blocks.append(MediaImporter.tableMarkdown(rows)) }
+                    case .markdown:
+                        let path = MediaImporter.linkPath(to: file, from: directory)
+                        blocks.append(MediaImporter.linkMarkdown(path: path, title: file.deletingPathExtension().lastPathComponent))
+                    case .other:
+                        continue
+                    }
+                } catch {
+                    self.presentError(error)
+                    return
+                }
+            }
+            guard !blocks.isEmpty else { return }
+            let inline = files.allSatisfy { MediaImporter.kind(of: $0) == .markdown }
+            if inline {
+                self.insertBlock(blocks.joined(separator: " "), actionName: "Insert Link", asBlock: false)
+            } else {
+                self.insertBlock(blocks.joined(separator: "\n\n"), actionName: "Insert")
+            }
+        }
+    }
+
+    /// Inserts `text` at the selection; as a block it gets its own paragraph.
+    func insertBlock(_ text: String, actionName: String, asBlock: Bool = true) {
+        let ns = string as NSString
+        let selection = selectedRange()
+        var insertion = text
+        if asBlock {
+            let before = selection.location > 0 ? ns.substring(with: NSRange(location: 0, length: selection.location)) : ""
+            if !before.isEmpty && !before.hasSuffix("\n\n") { insertion = (before.hasSuffix("\n") ? "\n" : "\n\n") + insertion }
+            let after = NSMaxRange(selection) < ns.length ? ns.substring(from: NSMaxRange(selection)) : ""
+            if !insertion.hasSuffix("\n") { insertion += "\n" }
+            if !after.isEmpty && !after.hasPrefix("\n") { insertion += "\n" }
+        }
+        replace(selection, with: insertion, actionName: actionName)
+        setSelectedRange(NSRange(location: selection.location + (insertion as NSString).length, length: 0))
+    }
+
+    private func withDocumentDirectory(_ body: @escaping (URL) -> Void) {
+        if let directory = host?.documentDirectoryURL { return body(directory) }
+        host?.saveDocumentForMedia { [weak self] in
+            if let directory = self?.host?.documentDirectoryURL { body(directory) }
+        }
+    }
+}

@@ -1,0 +1,263 @@
+import AppKit
+import WebKit
+import XCTest
+@testable import Hashmark
+
+/// Real document windows: table editing through the preview bridge, outline navigation,
+/// Live mode, and snapshots of what the window shows (written to $HASHMARK_SNAPSHOTS).
+final class WindowIntegrationTests: XCTestCase {
+
+    static let sample = """
+    # Guide
+
+    Intro with **bold**, `code`, "quotes" -- and $e^{i\\pi}+1=0$ :rocket:.
+
+    ## Tasks
+
+    - [ ] first task
+    - [x] second task
+
+    ## Table
+
+    | Fruit | Qty |
+    | ----- | --- |
+    | Apple | 3   |
+    | Pear  | 5   |
+
+    > [!TIP]
+    > Alerts render like GitHub.
+
+    ```swift
+    let answer = 42 // highlighted
+    ```
+
+    $$
+    \\int_0^1 x^2\\,dx = \\frac{1}{3}
+    $$
+
+    ```mermaid
+    graph LR
+      A[Write] --> B[Preview]
+    ```
+
+    ## Last section
+
+    The end.
+
+    """
+
+    private func open(_ text: String = sample, mode: ViewMode = .split) throws -> (MarkdownDocument, DocumentWindowController) {
+        let dir = try makeTempDirectory()
+        let url = dir.appendingPathComponent("Guide.md")
+        try Data(text.utf8).write(to: url)
+        let previous = ViewMode.stored
+        ViewMode.stored = mode
+        defer { ViewMode.stored = previous }
+        let document = try MarkdownDocument(contentsOf: url, ofType: "net.daringfireball.markdown")
+        document.makeWindowControllers()
+        document.showWindows()
+        addTeardownBlock {
+            document.updateChangeCount(.changeCleared)
+            document.close()
+        }
+        let controller = try XCTUnwrap(document.mainController)
+        XCTAssertTrue(spin(until: { controller.preview.hasShownContent }, timeout: 15))
+        return (document, controller)
+    }
+
+    private func bridge(_ controller: DocumentWindowController, _ script: String) -> Any? {
+        var result: Result<Any, Error>?
+        controller.preview.evaluateInBridgeWorld(script) { result = $0 }
+        spin(until: { result != nil })
+        if case .failure(let error) = result { XCTFail("JS: \(error)") }
+        return try? result?.get()
+    }
+
+    func testEditTableCellThroughPreview() throws {
+        let (_, controller) = try open()
+        // Click the "Apple" cell: it becomes editable and shows its markdown source.
+        _ = bridge(controller, """
+            const cell = [...document.querySelectorAll('td')].find(td => td.textContent.trim() === 'Apple');
+            cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            return 1;
+            """)
+        XCTAssertTrue(spin(until: {
+            (self.bridge(controller, "const c = document.querySelector('.mdr-editing'); return c ? c.textContent : '';") as? String) == "Apple"
+        }), "cell entered edit mode")
+        // Type a new value and press Tab.
+        _ = bridge(controller, """
+            const c = document.querySelector('.mdr-editing');
+            c.textContent = 'Banana';
+            c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+            return 1;
+            """)
+        XCTAssertTrue(spin(until: { controller.textView.string.contains("| Banana | 3   |") }), controller.textView.string)
+        XCTAssertTrue(controller.textView.string.contains("| Fruit  | Qty |"), "columns re-aligned")
+        // Tab moved editing to the next cell (Qty of the same row), even across the re-render.
+        XCTAssertTrue(spin(until: {
+            (self.bridge(controller, "const c = document.querySelector('.mdr-editing'); return c ? c.textContent : '';") as? String) == "3"
+        }), "next cell is being edited")
+        // Escape cancels without changing anything.
+        _ = bridge(controller, """
+            const c = document.querySelector('.mdr-editing');
+            c.textContent = 'zzz';
+            c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+            return 1;
+            """)
+        spin(for: 0.3)
+        XCTAssertFalse(controller.textView.string.contains("zzz"))
+        // Tab on the last cell adds a row.
+        _ = bridge(controller, """
+            const cells = document.querySelectorAll('table td');
+            cells[cells.length - 1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            return 1;
+            """)
+        XCTAssertTrue(spin(until: { (self.bridge(controller, "return !!document.querySelector('.mdr-editing');") as? Bool) == true }))
+        _ = bridge(controller, """
+            document.querySelector('.mdr-editing').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+            return 1;
+            """)
+        XCTAssertTrue(spin(until: { TableEditor.table(atLine: 12, in: controller.textView.string)?.rows.count == 4 }), controller.textView.string)
+        // Undo restores the source.
+        controller.markdownDocument?.undoManager?.undo()
+        controller.markdownDocument?.undoManager?.undo()
+        XCTAssertTrue(spin(until: { controller.textView.string.contains("| Apple | 3   |") }), controller.textView.string)
+    }
+
+    func testOutlineNavigationAndSectionMove() throws {
+        let (_, controller) = try open(mode: .editor)
+        XCTAssertTrue(spin(until: { controller.sidebar.headings.count == 4 }))
+        XCTAssertEqual(controller.sidebar.headings.map(\.title), ["Guide", "Tasks", "Table", "Last section"])
+        let last = try XCTUnwrap(controller.sidebar.headings.last)
+        controller.reveal(line: last.line)
+        XCTAssertEqual((controller.textView.string as NSString).substring(with: NSRange(location: controller.textView.selectedRange().location, length: 15)), "## Last section")
+        // Drag "Last section" above "Tasks".
+        let tasks = controller.sidebar.headings[1]
+        controller.moveSection(last, before: tasks)
+        XCTAssertTrue(controller.textView.string.contains("Intro with"))
+        XCTAssertEqual(MarkdownRenderer.render(controller.textView.string).headings.map(\.title),
+                       ["Guide", "Last section", "Tasks", "Table"])
+        XCTAssertEqual(controller.textView.string.count, Self.sample.count, "nothing lost or duplicated")
+    }
+
+    func testLiveModeKeepsTextAndHidesSyntax() throws {
+        let (_, controller) = try open(mode: .live)
+        XCTAssertEqual(controller.textView.string, Self.sample)
+        let storage = try XCTUnwrap(controller.textView.textStorage)
+        // The caret starts on line 1, so its '#' is shown (dimmed) for editing; moving away hides it.
+        XCTAssertNil(storage.attribute(.mdrHidden, at: 0, effectiveRange: nil))
+        controller.textView.setSelectedRange(NSRange(location: (Self.sample as NSString).range(of: "The end.").location, length: 0))
+        XCTAssertNotNil(storage.attribute(.mdrHidden, at: 0, effectiveRange: nil))
+        let checkbox = (Self.sample as NSString).range(of: "- [ ] first").location
+        XCTAssertNotNil(storage.attribute(.mdrDecoration, at: checkbox, effectiveRange: nil))
+        // Leaving Live mode restores the plain source editor.
+        controller.apply(.editor)
+        XCTAssertNil(storage.attribute(.mdrHidden, at: 0, effectiveRange: nil))
+    }
+
+    // MARK: Snapshots
+
+    /// Writes PNGs of the window in each mode to $HASHMARK_SNAPSHOTS (for visual review).
+    func testWindowSnapshots() throws {
+        guard let output = ProcessInfo.processInfo.environment["HASHMARK_SNAPSHOTS"] else { throw XCTSkip("set HASHMARK_SNAPSHOTS") }
+        let dir = URL(fileURLWithPath: output)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let (_, controller) = try open(mode: .split)
+        controller.window?.setContentSize(NSSize(width: 1300, height: 860))
+        controller.showOutline(nil)
+        XCTAssertTrue(spin(until: { !(controller.lastRendered?.pendingDiagrams.isEmpty == false) && controller.lastRendered?.html.contains("mdr-diagram-light") == true }, timeout: 30))
+        spin(for: 1.0)
+        try snapshot(controller, to: dir.appendingPathComponent("split.png"))
+        controller.apply(.live)
+        controller.textView.setSelectedRange(NSRange(location: (Self.sample as NSString).range(of: "Intro").location + 3, length: 0))
+        spin(for: 0.5)
+        try snapshot(controller, to: dir.appendingPathComponent("live.png"))
+        let focusWasOn = AppSettings.focusMode
+        defer { AppSettings.focusMode = focusWasOn }
+        AppSettings.focusMode = true
+        spin(for: 0.3)
+        try snapshot(controller, to: dir.appendingPathComponent("live-focus.png"))
+        AppSettings.focusMode = false
+        controller.apply(.preview)
+        spin(for: 1.0)
+        try snapshot(controller, to: dir.appendingPathComponent("preview.png"))
+
+        // Folder sidebar: Files tab searching the text of every markdown file in the folder.
+        let folder = try XCTUnwrap(controller.documentDirectoryURL)
+        try "# Release notes\n\nThe needle is here.\n".write(to: folder.appendingPathComponent("Notes.md"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("docs"), withIntermediateDirectories: true)
+        try "Another needle in docs.\n".write(to: folder.appendingPathComponent("docs/Setup.md"), atomically: true, encoding: .utf8)
+        controller.apply(.split)
+        controller.showFiles(nil)
+        controller.sidebar.setSearchText("needle")
+        XCTAssertTrue(spin(until: { controller.sidebar.searchResultCount >= 3 }, timeout: 10), "\(controller.sidebar.searchResultCount)")
+        spin(for: 0.3)
+        try snapshot(controller, to: dir.appendingPathComponent("folder-search.png"))
+        controller.sidebar.setSearchText("")
+        controller.showOutline(nil)
+
+        // Quick Look: the exact HTML the extension returns, rendered by WebKit (offscreen).
+        let (html, _) = QuickLookHTML.build(markdown: Self.sample, title: "Guide.md", directory: folder)
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 860, height: 1100), configuration: config)
+        let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = web
+        web.loadHTMLString(html, baseURL: nil)
+        XCTAssertTrue(spin(until: { !web.isLoading }, timeout: 10))
+        spin(for: 0.5)
+        var image: NSImage?
+        web.takeSnapshot(with: nil) { snapshot, _ in image = snapshot }
+        XCTAssertTrue(spin(until: { image != nil }))
+        let rep = try XCTUnwrap(image.flatMap { NSBitmapImageRep(data: $0.tiffRepresentation ?? Data()) })
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("quicklook-preview.png"))
+        window.orderOut(nil)
+    }
+
+    /// The window's views, with the web view's content composited in (it doesn't draw through cacheDisplay).
+    private func snapshot(_ controller: DocumentWindowController, to url: URL) throws {
+        let content = try XCTUnwrap(controller.window?.contentView)
+        content.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: rep)
+        let webView = controller.preview.webView
+        if !webView.isHidden, webView.window != nil, webView.frame.width > 10 {
+            var image: NSImage?
+            webView.takeSnapshot(with: nil) { snapshot, _ in image = snapshot }
+            XCTAssertTrue(spin(until: { image != nil }))
+            let frame = webView.convert(webView.bounds, to: content)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            image?.draw(in: content.isFlipped ? NSRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height) : frame)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: url)
+    }
+}
+
+/// A document changed by another app (git, another editor) while open and unedited here.
+final class ExternalChangeTests: XCTestCase {
+    func testUneditedDocumentReloadsWhenChangedOnDisk() throws {
+        let dir = try makeTempDirectory()
+        let url = dir.appendingPathComponent("watched.md")
+        try Data("# Before\n".utf8).write(to: url)
+        let document = try MarkdownDocument(contentsOf: url, ofType: "net.daringfireball.markdown")
+        document.makeWindowControllers()
+        document.showWindows()
+        addTeardownBlock { document.close() }
+        let controller = try XCTUnwrap(document.mainController)
+        XCTAssertTrue(spin(until: { controller.preview.hasShownContent }, timeout: 15))
+        spin(for: 1.5) // file modification dates have 1 s resolution
+        var coordinatorError: NSError?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: [], error: &coordinatorError) { target in
+            try? Data("# After\n\nChanged elsewhere.\n".utf8).write(to: target)
+        }
+        XCTAssertNil(coordinatorError)
+        let reloaded = spin(until: { controller.textView.string.contains("Changed elsewhere") }, timeout: 15)
+        XCTAssertTrue(reloaded, "editor still shows: \(controller.textView.string)")
+        if reloaded {
+            XCTAssertTrue(spin(until: { controller.lastRendered?.html.contains("Changed elsewhere") == true }, timeout: 10),
+                          "preview re-rendered")
+        }
+    }
+}

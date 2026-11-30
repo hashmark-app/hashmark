@@ -1,0 +1,254 @@
+// Runs in the app's isolated content world, never in the page world.
+// Page (author) JavaScript is disabled entirely; this script is the only code
+// that runs in the preview. It must not trust anything in the DOM.
+(() => {
+  "use strict";
+  const doc = document;
+  const getById = Document.prototype.getElementById;
+  const querySelectorAll = Document.prototype.querySelectorAll;
+  const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mdr;
+  const post = (message) => { if (handler) handler.postMessage(message); };
+  const content = () => getById.call(doc, "mdr-content");
+
+  // ---- Table cells you can edit in place --------------------------------
+  // A clicked cell shows its markdown source and becomes editable (plain text only).
+  // Tab / Shift-Tab move between cells (Tab on the last cell adds a row), Return
+  // finishes, Escape cancels. The app rewrites the table source, keeping it aligned.
+  const tableHandler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mdrTable;
+  const ask = (message) => tableHandler ? tableHandler.postMessage(message) : Promise.resolve(null);
+  let editing = null;      // { cell, line, row, col, original, html }
+  let pendingFocus = null; // { line, row, col } to start editing after the next update
+
+  const cellPosition = (cell) => {
+    const table = cell.closest("table");
+    const root = content();
+    if (!table || !root || !root.contains(table)) return null;
+    const line = parseInt(table.getAttribute("data-line"), 10);
+    if (!(line > 0)) return null;
+    const tr = cell.parentElement;
+    const row = Array.prototype.indexOf.call(table.rows, tr);
+    const col = Array.prototype.indexOf.call(tr.cells, cell);
+    return row < 0 || col < 0 ? null : { table, line, row, col };
+  };
+  const findTable = (line) => {
+    const root = content();
+    return root ? root.querySelector('table[data-line="' + line + '"]') : null;
+  };
+  const cellAt = (table, row, col) => (table && table.rows[row] && table.rows[row].cells[col]) || null;
+
+  const beginEdit = async (cell, carryText) => {
+    const pos = cellPosition(cell);
+    if (!pos || (editing && editing.cell === cell)) return;
+    if (editing) await commit();
+    const source = await ask({ type: "cellSource", line: pos.line, row: pos.row, col: pos.col });
+    if (typeof source !== "string" || editing) return;
+    // The preview may have re-rendered while we waited: find the same cell again.
+    if (!cell.isConnected) cell = cellAt(findTable(pos.line), pos.row, pos.col);
+    if (!cell) return;
+    if (pendingFocus && pendingFocus.line === pos.line && pendingFocus.row === pos.row && pendingFocus.col === pos.col) {
+      pendingFocus = null;
+    }
+    editing = { cell, line: pos.line, row: pos.row, col: pos.col, original: source, html: cell.innerHTML };
+    cell.textContent = carryText != null ? carryText : source;
+    cell.setAttribute("contenteditable", "plaintext-only");
+    cell.classList.add("mdr-editing");
+    cell.focus();
+    const range = doc.createRange();
+    range.selectNodeContents(cell);
+    range.collapse(false);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  const finish = (e, restore) => {
+    e.cell.removeAttribute("contenteditable");
+    e.cell.classList.remove("mdr-editing");
+    if (restore) e.cell.innerHTML = e.html; // unchanged: show the rendered cell again
+  };
+
+  const commit = async () => {
+    if (!editing) return false;
+    const e = editing;
+    editing = null;
+    const text = e.cell.innerText.replace(/[\r\n]+/g, " ").trim();
+    const changed = text !== e.original.trim();
+    finish(e, !changed);
+    if (changed) await ask({ type: "setCell", line: e.line, row: e.row, col: e.col, text });
+    return changed;
+  };
+
+  const cancel = () => {
+    if (!editing) return;
+    const e = editing;
+    editing = null;
+    finish(e, true);
+  };
+
+  const move = async (delta) => {
+    if (!editing) return;
+    const { line, row, col, cell } = editing;
+    const table = cell.closest("table");
+    const width = table.rows[0] ? table.rows[0].cells.length : 1;
+    let index = row * width + col + delta;
+    const rowCount = table.rows.length;
+    await commit();
+    if (index < 0) return;
+    if (index >= rowCount * width) {
+      await ask({ type: "addRow", line });
+      pendingFocus = { line, row: rowCount, col: 0 };
+      return;
+    }
+    const target = { line, row: Math.floor(index / width), col: index % width };
+    pendingFocus = target; // survives a re-render
+    const next = cellAt(findTable(line), target.row, target.col);
+    if (next) beginEdit(next);
+  };
+
+  doc.addEventListener("keydown", (event) => {
+    if (!editing || event.target !== editing.cell) return;
+    if (event.key === "Tab") { event.preventDefault(); move(event.shiftKey ? -1 : 1); }
+    else if (event.key === "Enter") { event.preventDefault(); commit(); }
+    else if (event.key === "Escape") { event.preventDefault(); cancel(); }
+  }, true);
+
+  doc.addEventListener("focusout", (event) => {
+    if (editing && event.target === editing.cell) commit();
+  }, true);
+
+  const api = {
+    // shift (optional, for external reloads): { after, delta } — source lines after `after`
+    // moved by `delta`; the block at the top of the view stays at the top.
+    update(html, shift) {
+      const container = content();
+      if (!container) return false;
+      let anchor = null;
+      if (shift) {
+        for (const node of querySelectorAll.call(doc, "#mdr-content [data-line]")) {
+          const top = node.getBoundingClientRect().top;
+          if (top >= -1) { anchor = { line: parseInt(node.getAttribute("data-line"), 10), top }; break; }
+        }
+      }
+      // Keep an in-progress cell edit across re-renders.
+      const carry = editing ? { line: editing.line, row: editing.row, col: editing.col, text: editing.cell.innerText } : null;
+      editing = null;
+      container.innerHTML = html;
+      if (anchor && anchor.line > 0) {
+        const line = anchor.line > shift.after ? anchor.line + shift.delta : anchor.line;
+        let best = null;
+        for (const node of querySelectorAll.call(doc, "#mdr-content [data-line]")) {
+          const n = parseInt(node.getAttribute("data-line"), 10);
+          if (n <= line && (!best || n > best.n)) best = { node, n };
+        }
+        if (best) window.scrollBy(0, best.node.getBoundingClientRect().top - anchor.top);
+      }
+      const target = carry || pendingFocus;
+      if (target) {
+        const cell = cellAt(findTable(target.line), target.row, target.col);
+        if (cell) beginEdit(cell, carry && target === carry ? carry.text : null);
+        else pendingFocus = null;
+      }
+      return true;
+    },
+
+    // Scroll so that the given (fractional) source line is at the top.
+    scrollToLine(line) {
+      const nodes = querySelectorAll.call(doc, "#mdr-content [data-line]");
+      let before = null, after = null;
+      for (const node of nodes) {
+        const n = parseInt(node.getAttribute("data-line"), 10);
+        if (!(n > 0)) continue;
+        if (n <= line) {
+          if (!before || n >= before.line) before = { node, line: n };
+        } else if (!after || n < after.line) {
+          after = { node, line: n };
+        }
+      }
+      const top = (node) => node.getBoundingClientRect().top + window.scrollY;
+      let y = 0;
+      if (before) {
+        y = top(before.node);
+        if (after && after.line > before.line) {
+          const fraction = (line - before.line) / (after.line - before.line);
+          y += (top(after.node) - y) * Math.max(0, Math.min(1, fraction));
+        }
+        y -= 16;
+      }
+      window.scrollTo(0, Math.max(0, y));
+    },
+
+    // Briefly highlights the blocks covering source lines first…last (changed on disk).
+    // With Reduce Motion the CSS shows nothing: the content just updates.
+    flash(first, last) {
+      const root = content();
+      if (!root) return 0;
+      const nodes = Array.from(querySelectorAll.call(doc, "#mdr-content [data-line]"));
+      let picked = nodes.filter((n) => {
+        const line = parseInt(n.getAttribute("data-line"), 10);
+        return line >= first && line <= last;
+      });
+      if (picked.length === 0) {
+        // The change is inside a block that starts earlier (a long paragraph, a table row…).
+        let best = null;
+        for (const n of nodes) {
+          const line = parseInt(n.getAttribute("data-line"), 10);
+          if (line <= first && (!best || line >= parseInt(best.getAttribute("data-line"), 10))) best = n;
+        }
+        if (best) picked = [best];
+      }
+      // Outermost blocks only (a list, not each of its items as well).
+      picked = picked.filter((n) => !picked.some((other) => other !== n && other.contains(n)));
+      for (const n of picked) {
+        n.classList.remove("mdr-changed");
+        void n.offsetWidth; // restart the animation if it's already running
+        n.classList.add("mdr-changed");
+        setTimeout(() => n.classList.remove("mdr-changed"), 1700);
+      }
+      return picked.length;
+    },
+
+    snapshot() {
+      const container = content();
+      return {
+        text: container ? container.innerText : "",
+        html: container ? container.innerHTML : "",
+        title: doc.title,
+        scripts: querySelectorAll.call(doc, "script").length,
+      };
+    },
+  };
+  Object.freeze(api);
+  Object.defineProperty(window, "__mdr", { value: api, writable: false, configurable: false });
+
+  doc.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || target.nodeType !== 1) return;
+
+    if (target.tagName === "INPUT" && target.type === "checkbox" &&
+        target.classList.contains("task-list-item-checkbox")) {
+      const line = parseInt(target.getAttribute("data-task-line"), 10);
+      if (line > 0) post({ type: "toggleTask", line, checked: !!target.checked });
+      return;
+    }
+
+    const cell = target.closest("td, th");
+    if (cell && !target.closest("a[href], input") && cellPosition(cell)) {
+      if (!editing || editing.cell !== cell) { event.preventDefault(); beginEdit(cell); }
+      return;
+    }
+
+    const anchor = target.closest("a[href]");
+    if (anchor) {
+      const href = anchor.getAttribute("href") || "";
+      if (href.startsWith("#")) {
+        event.preventDefault();
+        let id = href.slice(1);
+        try { id = decodeURIComponent(id); } catch (_) {}
+        const el = getById.call(doc, id) || doc.getElementsByName(id)[0];
+        if (el) el.scrollIntoView({ block: "start" });
+      }
+    }
+  }, true);
+
+  post({ type: "ready" });
+})();

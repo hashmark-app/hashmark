@@ -1,0 +1,293 @@
+import AppKit
+import SwiftSoup
+
+/// Converts rich text from the clipboard (HTML from browsers and Notes, RTF from
+/// TextEdit/Pages/Word) into clean markdown.
+enum HTMLToMarkdown {
+    static let maxDepth = 80
+    static let maxInputBytes = 4 * 1024 * 1024
+
+    /// Tags that make clipboard HTML worth converting. Code editors put plain
+    /// `<div><span style=…>` HTML on the clipboard; that pastes as plain text instead.
+    static let structuralTags: Set<String> = ["h1", "h2", "h3", "h4", "h5", "h6", "a", "strong", "b", "em", "i", "li",
+                                              "table", "blockquote", "img", "del", "s", "strike", "hr"]
+
+    static func isRich(_ html: String) -> Bool {
+        guard html.utf8.count <= maxInputBytes,
+              let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else { return false }
+        for tag in structuralTags where ((try? body.getElementsByTag(tag).size()) ?? 0) > 0 {
+            if tag == "a", ((try? body.select("a[href]").size()) ?? 0) == 0 { continue }
+            return true
+        }
+        return false
+    }
+
+    static func convert(_ html: String) -> String? {
+        guard html.utf8.count <= maxInputBytes,
+              let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else { return nil }
+        var converter = Converter()
+        let markdown = converter.blocks(of: body, depth: 0)
+        let cleaned = markdown.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    // MARK: Converter
+
+    private struct Converter {
+        static let blockTags: Set<String> = ["p", "div", "section", "article", "header", "footer", "main", "aside", "nav",
+                                             "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre",
+                                             "table", "hr", "figure", "figcaption", "dl", "dt", "dd", "body", "html"]
+        static let ignored: Set<String> = ["script", "style", "head", "title", "meta", "link", "noscript", "template",
+                                           "iframe", "object", "embed", "svg", "math", "button", "input", "select", "textarea"]
+
+        /// Block-level markdown for an element's children.
+        mutating func blocks(of element: Element, depth: Int) -> String {
+            guard depth < HTMLToMarkdown.maxDepth else { return escape(collapse((try? element.text()) ?? "")) + "\n\n" }
+            var out = ""
+            var inline = ""
+            func flush() {
+                let text = inline.trimmingCharacters(in: .whitespaces)
+                if !text.isEmpty { out += text + "\n\n" }
+                inline = ""
+            }
+            for node in element.getChildNodes() {
+                if let text = node as? TextNode {
+                    inline += escape(collapse(text.getWholeText()))
+                    continue
+                }
+                guard let child = node as? Element else { continue }
+                let tag = child.tagNameNormal()
+                if Self.ignored.contains(tag) { continue }
+                if Self.blockTags.contains(tag) {
+                    flush()
+                    out += block(child, tag: tag, depth: depth + 1)
+                } else {
+                    inline += self.inline(child, depth: depth + 1)
+                }
+            }
+            flush()
+            return out
+        }
+
+        mutating func block(_ element: Element, tag: String, depth: Int) -> String {
+            switch tag {
+            case "h1", "h2", "h3", "h4", "h5", "h6":
+                let level = Int(String(tag.last!)) ?? 1
+                let text = inlineChildren(element, depth: depth).trimmingCharacters(in: .whitespaces)
+                return text.isEmpty ? "" : String(repeating: "#", count: level) + " " + text + "\n\n"
+            case "ul", "ol":
+                return list(element, ordered: tag == "ol", depth: depth, indent: "") + "\n"
+            case "blockquote":
+                let inner = blocks(of: element, depth: depth).trimmingCharacters(in: .whitespacesAndNewlines)
+                return inner.split(separator: "\n", omittingEmptySubsequences: false)
+                    .map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n") + "\n\n"
+            case "pre":
+                let code = (try? element.select("code").first()) ?? nil
+                let language = (code.map { (try? $0.className()) ?? "" } ?? "")
+                    .split(separator: " ").first { $0.hasPrefix("language-") }.map { String($0.dropFirst(9)) } ?? ""
+                var text = wholeText(code ?? element)
+                if text.hasSuffix("\n") { text.removeLast() }
+                let fence = text.contains("```") ? "~~~" : "```"
+                return fence + language + "\n" + text + "\n" + fence + "\n\n"
+            case "table":
+                return table(element) + "\n"
+            case "hr":
+                return "---\n\n"
+            case "li":
+                return list(element, ordered: false, depth: depth, indent: "", single: true) + "\n"
+            default:
+                return blocks(of: element, depth: depth)
+            }
+        }
+
+        mutating func list(_ element: Element, ordered: Bool, depth: Int, indent: String, single: Bool = false) -> String {
+            var out = ""
+            var number = Int((try? element.attr("start")) ?? "") ?? 1
+            let items = single ? [element] : element.children().array().filter { $0.tagNameNormal() == "li" }
+            for item in items {
+                let marker = ordered ? "\(number). " : "- "
+                number += 1
+                var text = ""
+                var nested = ""
+                for node in item.getChildNodes() {
+                    if let element = node as? Element, ["ul", "ol"].contains(element.tagNameNormal()) {
+                        nested += list(element, ordered: element.tagNameNormal() == "ol", depth: depth + 1,
+                                       indent: indent + String(repeating: " ", count: marker.count))
+                    } else if let element = node as? Element, Self.blockTags.contains(element.tagNameNormal()) {
+                        text += " " + blocks(of: element, depth: depth + 1).trimmingCharacters(in: .whitespacesAndNewlines)
+                            .replacingOccurrences(of: "\n\n", with: " ")
+                    } else if let element = node as? Element {
+                        text += inline(element, depth: depth + 1)
+                    } else if let textNode = node as? TextNode {
+                        text += escape(collapse(textNode.getWholeText()))
+                    }
+                }
+                var line = text.trimmingCharacters(in: .whitespaces)
+                if let checkbox = try? item.select("> input[type=checkbox]").first() {
+                    line = (checkbox.hasAttr("checked") ? "[x] " : "[ ] ") + line
+                }
+                out += indent + marker + line + "\n" + nested
+            }
+            return out
+        }
+
+        mutating func inlineChildren(_ element: Element, depth: Int) -> String {
+            var out = ""
+            for node in element.getChildNodes() {
+                if let text = node as? TextNode { out += escape(collapse(text.getWholeText())) }
+                else if let child = node as? Element { out += inline(child, depth: depth + 1) }
+            }
+            return out
+        }
+
+        mutating func inline(_ element: Element, depth: Int) -> String {
+            let tag = element.tagNameNormal()
+            guard depth < HTMLToMarkdown.maxDepth, !Self.ignored.contains(tag) else { return "" }
+            func wrap(_ marker: String) -> String {
+                let inner = inlineChildren(element, depth: depth)
+                let trimmed = inner.trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty else { return inner }
+                let lead = String(inner.prefix { $0 == " " }), trail = String(inner.reversed().prefix { $0 == " " })
+                return lead + marker + trimmed + marker + trail
+            }
+            switch tag {
+            case "strong", "b": return wrap("**")
+            case "em", "i", "cite": return wrap("_")
+            case "del", "s", "strike": return wrap("~~")
+            case "code", "kbd", "samp", "tt":
+                let text = collapse(wholeText(element))
+                let fence = text.contains("`") ? "``" : "`"
+                return fence + text + fence
+            case "br": return "\\\n"
+            case "a":
+                let text = inlineChildren(element, depth: depth).trimmingCharacters(in: .whitespaces)
+                guard let href = safeURL((try? element.attr("href")) ?? ""), !href.hasPrefix("#") else { return text }
+                return text.isEmpty ? "<\(href)>" : "[\(text)](\(href))"
+            case "img":
+                guard let src = safeURL((try? element.attr("src")) ?? ""), src.lowercased().hasPrefix("http") else { return "" }
+                return "![\(escape((try? element.attr("alt")) ?? ""))](\(src))"
+            default:
+                // A styled span: honour bold/italic from inline styles (Google Docs, Notes).
+                let style = ((try? element.attr("style")) ?? "").lowercased().replacingOccurrences(of: " ", with: "")
+                if style.contains("font-weight:bold") || style.contains("font-weight:700") || style.contains("font-weight:600") {
+                    return wrap("**")
+                }
+                if style.contains("font-style:italic") { return wrap("_") }
+                return inlineChildren(element, depth: depth)
+            }
+        }
+
+        func table(_ element: Element) -> String {
+            let rows = ((try? element.select("tr").array()) ?? []).map { row in
+                row.children().array().filter { ["td", "th"].contains($0.tagNameNormal()) }
+                    .map { collapse((try? $0.text()) ?? "") }
+            }.filter { !$0.isEmpty }
+            return rows.isEmpty ? "" : MediaImporter.tableMarkdown(rows)
+        }
+
+        func wholeText(_ element: Element) -> String {
+            var out = ""
+            var stack: [Node] = [element]
+            while let node = stack.popLast() {
+                if let text = node as? TextNode { out += text.getWholeText() }
+                else if let el = node as? Element {
+                    if el.tagNameNormal() == "br" { out += "\n" }
+                    stack.append(contentsOf: el.getChildNodes().reversed())
+                }
+            }
+            return out
+        }
+
+        func collapse(_ text: String) -> String {
+            text.replacingOccurrences(of: #"[ \t\r\n\x{00A0}]+"#, with: " ", options: .regularExpression)
+        }
+
+        func escape(_ text: String) -> String {
+            var out = ""
+            for c in text {
+                if "\\`*_[]<".contains(c) { out.append("\\") }
+                out.append(c)
+            }
+            return out
+        }
+
+        func safeURL(_ raw: String) -> String? {
+            guard let url = HTMLSanitizer.sanitizeURL(raw, for: .link), !url.isEmpty else { return nil }
+            return url.replacingOccurrences(of: " ", with: "%20").replacingOccurrences(of: ")", with: "%29")
+        }
+    }
+
+    // MARK: RTF
+
+    /// RTF (TextEdit, Pages, Word) → markdown: bold, italic, links, headings (larger text) and lists.
+    static func convert(rtf data: Data) -> String? {
+        guard data.count <= maxInputBytes,
+              let attributed = NSAttributedString(rtf: data, documentAttributes: nil), attributed.length > 0,
+              !isMostlyMonospaced(attributed) else { return nil } // code from an IDE: paste as text
+        let ns = attributed.string as NSString
+        let bodySize = mostCommonFontSize(attributed)
+        var lines: [String] = []
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { _, range, _, _ in
+            guard range.length > 0 else { lines.append(""); return }
+            var line = ""
+            var maxSize: CGFloat = 0
+            attributed.enumerateAttributes(in: range) { attrs, run, _ in
+                var text = Converter().escape(ns.substring(with: run))
+                let font = attrs[.font] as? NSFont
+                maxSize = max(maxSize, font?.pointSize ?? 0)
+                let traits = font.map { NSFontManager.shared.traits(of: $0) } ?? []
+                let trimmed = text.trimmingCharacters(in: .whitespaces)
+                if !trimmed.isEmpty {
+                    if traits.contains(.boldFontMask) { text = text.replacingOccurrences(of: trimmed, with: "**\(trimmed)**") }
+                    if traits.contains(.italicFontMask) { text = text.replacingOccurrences(of: trimmed, with: "_\(trimmed)_") }
+                    if let link = (attrs[.link] as? URL)?.absoluteString ?? (attrs[.link] as? String),
+                       let safe = HTMLSanitizer.sanitizeURL(link, for: .link) {
+                        text = "[\(trimmed)](\(safe))"
+                    }
+                }
+                line += text
+            }
+            let style = attributed.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
+            if let list = style?.textLists.last {
+                let marker = list.markerFormat.rawValue.contains("decimal") ? "1. " : "- "
+                let indent = String(repeating: "  ", count: max(0, (style?.textLists.count ?? 1) - 1))
+                // Drop the list marker AppKit puts in the text ("\t•\t").
+                line = line.replacingOccurrences(of: #"^\t?[^\t]*\t"#, with: "", options: .regularExpression)
+                line = indent + marker + line
+            } else if bodySize > 0, maxSize >= bodySize * 1.6 {
+                line = "# " + line.replacingOccurrences(of: "**", with: "")
+            } else if bodySize > 0, maxSize >= bodySize * 1.25 {
+                line = "## " + line.replacingOccurrences(of: "**", with: "")
+            }
+            lines.append(line)
+        }
+        // Paragraphs need a blank line between them in markdown; list items don't.
+        var text = ""
+        let isItem: (String) -> Bool = { $0.range(of: #"^\s*(- |\d+\. )"#, options: .regularExpression) != nil }
+        for (index, line) in lines.enumerated() {
+            if index > 0 { text += isItem(line) && isItem(lines[index - 1]) ? "\n" : "\n\n" }
+            text += line
+        }
+        text = text.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    private static func isMostlyMonospaced(_ text: NSAttributedString) -> Bool {
+        var mono = 0, total = 0
+        text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            total += range.length
+            if (value as? NSFont)?.isFixedPitch == true { mono += range.length }
+        }
+        return total > 0 && mono * 2 > total
+    }
+
+    private static func mostCommonFontSize(_ text: NSAttributedString) -> CGFloat {
+        var counts: [CGFloat: Int] = [:]
+        text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let font = value as? NSFont { counts[font.pointSize, default: 0] += range.length }
+        }
+        return counts.max { $0.value < $1.value }?.key ?? 0
+    }
+}

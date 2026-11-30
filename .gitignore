@@ -1,0 +1,50 @@
+# Build output
+build/
+DerivedData/
+*.xcresult
+*.ipa
+*.dSYM/
+*.dSYM.zip
+*.app/
+*.appex/
+
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Swift Package Manager caches (Package.resolved inside the project is kept)
+.build/
+.swiftpm/
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Secrets, credentials and local environment — never commit these
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+secrets/
+Secrets.swift
+*.secret
+credentials.json
+.netrc
+
+# Editors / tools
+.vscode/
+.idea/
+*.swp
+*~
+.claude/settings.local.json

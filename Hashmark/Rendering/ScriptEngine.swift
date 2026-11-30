@@ -1,0 +1,252 @@
+import Foundation
+import JavaScriptCore
+import SwiftSoup
+
+/// Runs highlight.js and KaTeX in a private JavaScriptCore context, outside the
+/// web view, while the document is rendered.
+///
+/// The context has no DOM, no network and no access to the app: it only turns
+/// strings into strings. Its output is still treated as untrusted and is
+/// validated (code) or rebuilt from an allowlist (math) before use.
+final class ScriptEngine {
+    static let shared = ScriptEngine()
+
+    static let maxHighlightLength = 100_000
+
+    private let lock = NSLock()
+    private var context: JSContext?
+    private var loadFailed = false
+    private let highlightCache = NSCache<NSString, NSString>()
+    private let mathCache = NSCache<NSString, NSString>()
+    private var languages: Set<String> = []
+
+    private init() {
+        highlightCache.totalCostLimit = 8 * 1024 * 1024
+        mathCache.countLimit = 4_000
+    }
+
+    /// Resource bundle: the app, or the Quick Look extension that embeds the same files.
+    static var resourceBundle: Bundle {
+        Bundle(for: ScriptEngine.self)
+    }
+
+    private func loadedContext() -> JSContext? {
+        if let context { return context }
+        if loadFailed { return nil }
+        guard let context = JSContext() else { loadFailed = true; return nil }
+        context.name = "Hashmark.ScriptEngine"
+        var failed = false
+        context.exceptionHandler = { _, _ in failed = true }
+        for name in ["highlight.min", "katex.min"] {
+            guard let url = Self.resourceBundle.url(forResource: name, withExtension: "js"),
+                  let source = try? String(contentsOf: url, encoding: .utf8) else {
+                loadFailed = true
+                return nil
+            }
+            context.evaluateScript(source, withSourceURL: url)
+        }
+        guard !failed, context.objectForKeyedSubscript("hljs")?.isUndefined == false,
+              context.objectForKeyedSubscript("katex")?.isUndefined == false else {
+            loadFailed = true
+            return nil
+        }
+        context.exceptionHandler = { context, exception in context?.exception = exception }
+        if let list = context.evaluateScript("hljs.listLanguages().concat(hljs.listLanguages().flatMap(function(l){var d=hljs.getLanguage(l);return (d&&d.aliases)||[]}))")?.toArray() as? [String] {
+            languages = Set(list.map { $0.lowercased() })
+        }
+        self.context = context
+        return context
+    }
+
+    // MARK: Code
+
+    /// Syntax-highlighted HTML for `code`, containing only `<span class="hljs-…">`
+    /// and escaped text, or nil (unknown language, too large, or invalid output).
+    func highlight(_ code: String, language: String) -> String? {
+        let language = language.lowercased()
+        guard !code.isEmpty, code.utf16.count <= Self.maxHighlightLength,
+              language.range(of: #"^[a-z0-9_+#.-]{1,40}$"#, options: .regularExpression) != nil else { return nil }
+        let key = "\(language)\u{0}\(code)" as NSString
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = highlightCache.object(forKey: key) { return cached.length == 0 ? nil : cached as String }
+        guard let context = loadedContext(), languages.contains(language),
+              let hljs = context.objectForKeyedSubscript("hljs"),
+              let options = JSValue(object: ["language": language, "ignoreIllegals": true], in: context),
+              let value = hljs.invokeMethod("highlight", withArguments: [code, options])?.objectForKeyedSubscript("value"),
+              value.isString, let html = value.toString() else {
+            highlightCache.setObject("", forKey: key, cost: 1)
+            return nil
+        }
+        let validated = Self.validateHighlightHTML(html)
+        highlightCache.setObject((validated ?? "") as NSString, forKey: key, cost: (validated?.utf16.count ?? 0) + key.length)
+        return validated
+    }
+
+    /// Loads highlight.js and KaTeX on a background thread (rendering waits on the lock if it's still loading).
+    func prewarmInBackground() {
+        let thread = Thread { [self] in
+            lock.lock()
+            _ = loadedContext()
+            lock.unlock()
+            _ = renderMath("x", display: false)
+            _ = Emoji.table.count
+        }
+        thread.stackSize = MarkdownRenderer.renderStackSize
+        thread.qualityOfService = .userInitiated
+        thread.start()
+    }
+
+    func supportsLanguage(_ language: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        _ = loadedContext()
+        return languages.contains(language.lowercased())
+    }
+
+    /// Accepts only the exact shapes highlight.js produces — balanced
+    /// `<span class="hljs-…">…</span>` (or `language-…` for embedded languages)
+    /// and entity-escaped text — and re-emits them.
+    /// Anything else rejects the whole block (it then renders unhighlighted).
+    static func validateHighlightHTML(_ html: String) -> String? {
+        var out = ""
+        out.reserveCapacity(html.utf8.count)
+        var depth = 0
+        var rest = Substring(html)
+        while !rest.isEmpty {
+            if rest.hasPrefix("</span>") {
+                guard depth > 0 else { return nil }
+                depth -= 1
+                out += "</span>"
+                rest = rest.dropFirst(7)
+            } else if rest.hasPrefix("<span class=\"") {
+                let afterPrefix = rest.dropFirst(13)
+                guard let quote = afterPrefix.firstIndex(of: "\""),
+                      afterPrefix[afterPrefix.index(after: quote)...].hasPrefix(">") else { return nil }
+                let classes = afterPrefix[..<quote].split(separator: " ")
+                guard !classes.isEmpty, classes.count <= 4, classes.allSatisfy({ cls in
+                    cls.count <= 40 && cls.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+                }), classes.first!.hasPrefix("hljs-") || classes.first!.hasPrefix("language-") else { return nil }
+                out += "<span class=\"" + classes.joined(separator: " ") + "\">"
+                depth += 1
+                guard depth <= 64 else { return nil }
+                rest = afterPrefix[afterPrefix.index(after: quote)...].dropFirst()
+            } else if rest.hasPrefix("<") || rest.hasPrefix(">") {
+                return nil
+            } else if rest.hasPrefix("&") {
+                let entities = ["&amp;", "&lt;", "&gt;", "&quot;", "&#x27;", "&#39;"]
+                guard let entity = entities.first(where: { rest.hasPrefix($0) }) else { return nil }
+                out += entity
+                rest = rest.dropFirst(entity.count)
+            } else {
+                let end = rest.firstIndex(where: { $0 == "<" || $0 == ">" || $0 == "&" || $0 == "\0" }) ?? rest.endIndex
+                if end == rest.startIndex { return nil } // NUL
+                out += rest[..<end]
+                rest = rest[end...]
+            }
+        }
+        return depth == 0 ? out : nil
+    }
+
+    // MARK: Math
+
+    /// Sanitized MathML for `tex`, or an escaped error marker.
+    func renderMath(_ tex: String, display: Bool) -> String {
+        let key = "\(display ? "D" : "I")\u{0}\(tex)" as NSString
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = mathCache.object(forKey: key) { return cached as String }
+        var html = Self.mathError(tex, display: display, message: "Math could not be rendered")
+        if let context = loadedContext(), let katex = context.objectForKeyedSubscript("katex"),
+           let options = JSValue(object: [
+               "displayMode": display,
+               "output": "mathml",
+               "throwOnError": true,
+               "trust": false,
+               "strict": "ignore",
+               "maxSize": 50,
+               "maxExpand": 500,
+           ], in: context) {
+            context.exception = nil
+            let value = katex.invokeMethod("renderToString", withArguments: [tex, options])
+            if let exception = context.exception {
+                context.exception = nil
+                let message = exception.objectForKeyedSubscript("message")?.toString() ?? "Invalid math"
+                html = Self.mathError(tex, display: display, message: message)
+            } else if let value, value.isString, let raw = value.toString(),
+                      let mathML = MathMLSanitizer.sanitize(raw, display: display) {
+                html = mathML
+            }
+        }
+        mathCache.setObject(html as NSString, forKey: key)
+        return html
+    }
+
+    static func mathError(_ tex: String, display: Bool, message: String) -> String {
+        let source = display ? "$$" + tex + "$$" : "$" + tex + "$"
+        return "<code class=\"mdr-math-error\" title=\"\(HTMLSanitizer.escapeAttribute(String(message.prefix(300))))\">"
+            + HTMLSanitizer.escapeText(source) + "</code>"
+    }
+}
+
+/// Rebuilds KaTeX's MathML output from a strict allowlist.
+enum MathMLSanitizer {
+    static let allowedTags: Set<String> = [
+        "math", "semantics", "mrow", "mi", "mn", "mo", "ms", "mtext", "mspace", "msub", "msup",
+        "msubsup", "munder", "mover", "munderover", "mfrac", "msqrt", "mroot", "mstyle", "mpadded",
+        "mphantom", "menclose", "mtable", "mtr", "mtd", "mlabeledtr", "mmultiscripts", "mprescripts",
+        "none", "merror",
+    ]
+    static let droppedWithContent: Set<String> = ["annotation", "annotation-xml", "maction", "script", "style"]
+    static let allowedAttributes: Set<String> = [
+        "display", "mathvariant", "displaystyle", "scriptlevel", "stretchy", "fence", "separator",
+        "lspace", "rspace", "minsize", "maxsize", "movablelimits", "accent", "accentunder", "largeop",
+        "symmetric", "columnalign", "rowalign", "columnspacing", "rowspacing", "columnlines", "rowlines",
+        "frame", "framespacing", "equalrows", "equalcolumns", "width", "height", "depth", "voffset",
+        "linethickness", "notation", "mathcolor", "mathbackground", "side", "align", "form",
+        "columnspan", "rowspan", "linebreak",
+    ]
+
+    static func sanitize(_ katexHTML: String, display: Bool) -> String? {
+        guard let document = try? SwiftSoup.parse(katexHTML, "", Parser.xmlParser()),
+              let math = try? document.getElementsByTag("math").first() else { return nil }
+        var out = ""
+        enum Work { case node(Node, Int), close(String) }
+        var stack: [Work] = [.node(math, 0)]
+        while let work = stack.popLast() {
+            switch work {
+            case .close(let tag):
+                out += tag
+            case .node(let node, let depth):
+                if let text = node as? TextNode {
+                    out += HTMLSanitizer.escapeText(text.getWholeText())
+                    continue
+                }
+                guard let element = node as? Element, depth < 100 else { continue }
+                let tag = element.tagName().lowercased()
+                if droppedWithContent.contains(tag) { continue }
+                guard allowedTags.contains(tag) else {
+                    for child in element.getChildNodes().reversed() { stack.append(.node(child, depth + 1)) }
+                    continue
+                }
+                out += "<" + tag
+                if tag == "math" {
+                    out += " xmlns=\"http://www.w3.org/1998/Math/MathML\""
+                    if display { out += " display=\"block\"" }
+                }
+                for attribute in element.getAttributes()?.asList() ?? [] {
+                    let name = attribute.getKey().lowercased()
+                    let value = attribute.getValue()
+                    guard allowedAttributes.contains(name), !(tag == "math" && name == "display"),
+                          value.count <= 100,
+                          value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || " .%#+-".contains($0)) }) else { continue }
+                    out += " " + name + "=\"" + HTMLSanitizer.escapeAttribute(value) + "\""
+                }
+                out += ">"
+                stack.append(.close("</" + tag + ">"))
+                for child in element.getChildNodes().reversed() { stack.append(.node(child, depth + 1)) }
+            }
+        }
+        return out
+    }
+}

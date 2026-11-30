@@ -1,0 +1,107 @@
+# Hashmark
+
+A native macOS app (AppKit + WebKit) for writing, editing, viewing and printing Markdown. It opens untrusted files safely, collects nothing, and makes no network requests unless you ask.
+
+## Features
+
+**Views**
+- **Editor** (⌘1), **Split** (⌘2, the preview scrolls with the editor), **Preview** (⌘3) and **Live** (⌘4). Live is a single pane where formatting appears as you type: Markdown syntax is hidden except on the line you're editing, and checkboxes, bullets, rules, quote bars and local images are drawn inline. Clicking a checkbox toggles it.
+- **Sidebar** (⌃⌘S). The **Outline** tab lists the document's headings: click one to jump to it, drag one to move its whole section, or type to filter. The **Files** tab lists the Markdown files in the document's folder, and its search field searches the names and the text of every file. **File ▸ Open Folder…** (⌥⌘O) opens a folder's README and shows its files.
+- **Open Quickly** (⇧⌘O) finds files by name and searches their contents. Opening a text match jumps to that line.
+- **Command palette** (⇧⌘P) lists every command available right now, with its shortcut.
+- **Status bar** shows the word count and reading time (and progress toward a word goal, set with *View ▸ Set Word Goal…*), Saved or Edited, the cursor position, and the Vim mode.
+- **Focus mode** (⇧⌘F) dims everything except the current paragraph. **Typewriter scrolling** (⇧⌘T) keeps the current line centered.
+- **Preview themes** (*View ▸ Preview Theme*): GitHub, Academic, Typewriter and Solarized, plus your own `.css` files in the Themes folder.
+
+**Markdown**
+- GitHub Flavored Markdown via cmark-gfm: tables, task lists, strikethrough, autolinks, footnotes, heading anchors, and GitHub **alerts** (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`), **emoji shortcodes** (`:rocket:`), and YAML **front matter** shown as a table.
+- **Syntax-highlighted code** (highlight.js, about 40 languages), **math** (`$…$`, `$$…$$` and ` ```math ` blocks, via KaTeX and drawn natively as MathML), and **Mermaid diagrams** (` ```mermaid `).
+- Smart typography in the preview: curly quotes, dashes, ellipses and hanging punctuation, never inside code.
+- **Clickable task lists**: checkboxes in the preview toggle `[ ]` and `[x]` in the source, with undo.
+- **Tables you can edit in the preview**: click a cell, type, then press Tab or Shift-Tab to move between cells (Tab on the last cell adds a row), Return to finish, or Escape to cancel. The source table is re-aligned, and undo works.
+- **Video**: local files (`![](videos/clip.mov)`) always play. Public URLs play when *View ▸ Load Remote Images & Video* is on. Video never autoplays.
+
+**Writing**
+- Syntax highlighting, find and replace (⌘F, ⌥⌘F), list continuation, a Format menu, and Vim key bindings (⌃⌘V).
+- **Smart paste**:
+  - A screenshot is saved as `images/image-….png` next to the document.
+  - Image and video files from Finder are copied into `images/` or `videos/`.
+  - A URL pasted onto selected text becomes a link.
+  - A spreadsheet range becomes a table.
+  - Rich text from a web page, Notes, TextEdit or Pages becomes clean Markdown. ⌥⇧⌘V always pastes plain text.
+- **Drop** images, videos or CSV files onto the editor or the preview to get image tags or tables. Drop `.md` files onto the editor to get relative links.
+
+**Documents and the system**
+- **Live reload**: when another app changes the file (vim, VS Code, git, an AI agent appending to it), the editor and preview update within about 50 ms in Release builds (the budget is 150 ms). The cursor, selection and the text at the top of the view stay put, and the changed blocks glow briefly and fade (no animation with Reduce Motion). This covers in-place writes, appends, atomic saves (write a temporary file, then rename it over the document) and delete + recreate. If you have unsaved edits, a sheet asks whether to keep your version or use the one on disk (undoable). Nothing is overwritten silently.
+- NSDocument behavior: autosave, **Browse All Versions…** (a timeline of earlier versions), Revert, Duplicate, Rename, Open Recent and tabs.
+- **Print** (⌘P), **Export as PDF** (⇧⌘E) and **Export as HTML**.
+- **Quick Look**: press Space on a `.md` file in Finder to see it rendered. Finder thumbnails show the start of the page.
+- On first launch, the app asks once whether it should open `.md` files. It asks for an App Store review only after it has been used on 10 different days.
+- Fast: in the running app, a document's window is on screen in about 130 ms and its rendered preview in about 175 ms. `scripts/measure-open.sh` checks this and fails above 200 ms.
+
+## Security model for rendered HTML
+
+Markdown can contain raw HTML, so the preview treats every document as hostile. The layers below are independent, and each one alone blocks script execution:
+
+1. **Allowlist sanitizer** (`HTMLSanitizer`). cmark's output is re-parsed with an HTML5 parser (SwiftSoup), and a new document is serialized from an allowlist of tags and attributes, with all text and attribute values re-escaped.
+   - Always removed: scripts, event handlers, `style`, forms, iframes, objects, SVG, `meta`, `base`, `link`, `srcset`, `ping`, and URLs other than `http`, `https`, `mailto` or relative.
+   - Code highlighting output is only accepted if it is exactly `<span class="hljs-…">` and escaped text.
+   - Math is rebuilt from a MathML allowlist, with KaTeX run with `trust: false` and a macro-expansion limit.
+2. **JavaScript is disabled** for page content (`allowsContentJavaScript = false`). The app's own small bridge script (checkboxes, table cells, scroll sync) runs in an isolated `WKContentWorld` that document content can't reach. highlight.js and KaTeX run in a separate JavaScriptCore context with no DOM and no network.
+3. **Strict Content-Security-Policy**, sent both as a response header and as a `<meta>` tag: no scripts, frames, objects, forms, connections or fonts.
+4. **No network by default.** Remote images and video load only when you turn on *View ▸ Load Remote Images & Video*. Even then, no Referer is sent, there are no cookies (non-persistent data store), and DNS prefetch is off.
+5. **Diagrams are inert.** Mermaid runs with `securityLevel: "strict"` in a hidden web view that also has page JavaScript disabled (Mermaid runs in its own content world), no network, and no navigation. Its SVG is shown only as an `<img>` data URL, where SVG can't run script, load anything, or affect the page around it.
+6. **No navigation.** The preview never navigates. Clicked web links open in your browser, `.md` links open in Hashmark, and other local files are only revealed in Finder.
+7. **Restricted file access.** Local images and video go through a private `md-preview:` URL scheme handler. It serves only regular image and video files, checked after resolving symlinks, and streams video in byte ranges.
+8. **Resource limits.** Nesting depth is capped before parsing, the sanitizer is iterative (no recursion), rendering runs on a 64 MB-stack background thread, and highlighting and math have size limits.
+9. **Quick Look** runs in sandboxed extensions with the same renderer, and its CSP allows only images attached to the preview, so it never touches the network.
+
+Every layer is tested on its own against a real WKWebView, with a local HTTP server that detects any outbound request. This includes injecting **unsanitized** HTML to prove that the CSP and the disabled JavaScript hold without the sanitizer.
+
+## Building
+
+Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+xcodegen generate
+xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -configuration Release -derivedDataPath build/DerivedData build
+open build/DerivedData/Build/Products/Release/Hashmark.app
+```
+
+## Tests
+
+```sh
+# Unit + WebKit integration tests
+xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -derivedDataPath build/DerivedData -only-testing:HashmarkTests test
+
+# UI tests (real mouse and keyboard; macOS asks you to authorize the test runner the first time)
+xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -derivedDataPath build/DerivedData -only-testing:HashmarkUITests test
+
+# Open-time budget (release blocker: a warm open must take under 200 ms)
+scripts/measure-open.sh
+
+# Live-reload latency in the Release app (another process writes the file; every reload must take under 150 ms)
+scripts/measure-reload.py
+
+# Live-reload scenarios without XCTest (Debug build): append, rewrite, atomic rename, delete + recreate,
+# conflicts, cursor/scroll preservation, Reduce Motion; writes a highlight snapshot PNG
+HASHMARK_SELFTEST=live-reload HASHMARK_SELFTEST_OUT=/tmp/hashmark-selftest \
+  build/DerivedData/Build/Products/Debug/Hashmark.app/Contents/MacOS/Hashmark
+```
+
+Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` for xcodebuild) makes `WindowIntegrationTests` write window snapshots there.
+
+## Icon
+
+`art/icon/hashmark-icon.svg` is the master. `hashmark-icon-small.svg` has thicker crossbars for 16 and 32 px. `python3 scripts/make-icon-svg.py` regenerates both, and `swift scripts/render-icon.swift art/icon <appiconset>` rasterizes every size.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `Hashmark/Rendering/` | Preprocessor (front matter, math), cmark-gfm renderer, sanitizer, highlight.js and KaTeX engine, emoji, task-list and table editing, Quick Look rendering |
+| `Hashmark/Preview/` | Locked-down WKWebView, CSP template, `md-preview:` scheme handler, Mermaid renderer, themes, preview pool |
+| `Hashmark/Editor/` | Editor text view, highlighting, Live mode (styler and layout manager), smart paste and drop, Vim engine |
+| `Hashmark/Document/` | NSDocument, window controller, sidebar, Open Quickly, command palette, statistics |
+| `Hashmark/App/` | App delegate, menus, settings migration, first-run prompts, open-time tracing |
+| `HashmarkQuickLook/`, `HashmarkThumbnail/` | Finder Quick Look preview and thumbnail extensions |

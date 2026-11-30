@@ -1,0 +1,387 @@
+import AppKit
+import WebKit
+
+/// Owns the locked-down WKWebView that displays rendered markdown.
+///
+/// Security layers (each sufficient on its own to stop script execution):
+///  1. All HTML is rebuilt by `HTMLSanitizer` from an allowlist.
+///  2. Page JavaScript is disabled (`allowsContentJavaScript = false`); only the
+///     app's own bridge script runs, in an isolated content world.
+///  3. A strict Content-Security-Policy (header + meta) forbids scripts, frames,
+///     plugins, forms and all network access except images (remote images only
+///     if the user opts in).
+///  4. The page can never navigate: link clicks are intercepted and only
+///     http/https/mailto are handed to the system; non-persistent data store;
+///     no referrer; DNS prefetch off.
+final class PreviewController: NSObject {
+    static let messageName = "mdr"
+    let webView: WKWebView
+    private let schemeHandler = PreviewSchemeHandler()
+    private let world = WKContentWorld.world(name: "HashmarkBridge")
+
+    private var isReady = false
+    private var pendingHTML: String?
+    private var currentHTML = ""
+    private var pendingScrollLine: Double?
+    private var readyCallbacks: [() -> Void] = []
+    /// True once rendered content has been inserted into the page (for open-time measurement).
+    private(set) var hasShownContent = false
+    /// When the first rendered content appeared.
+    var onFirstContent: (() -> Void)?
+
+    var onToggleTask: ((_ line: Int, _ checked: Bool) -> Void)?
+    /// Table cell editing: returns the reply for the bridge (cell source, or success).
+    var onTableMessage: ((TableMessage) -> Any?)?
+
+    enum TableMessage {
+        case cellSource(line: Int, row: Int, column: Int)
+        case setCell(line: Int, row: Int, column: Int, text: String)
+        case addRow(line: Int)
+    }
+    var onOpenDocument: ((URL) -> Void)?
+    /// Overrides how activated links are handled (tests use this to avoid opening a browser).
+    var linkActionHandler: ((LinkAction) -> Void)?
+
+    var allowRemoteImages: Bool {
+        didSet {
+            guard allowRemoteImages != oldValue else { return }
+            schemeHandler.allowRemoteImages = allowRemoteImages
+            reloadTemplate()
+        }
+    }
+
+    /// Theme stylesheet layered over the base preview CSS.
+    var themeCSS: String = "" {
+        didSet {
+            guard themeCSS != oldValue else { return }
+            schemeHandler.themeCSS = themeCSS
+            reloadTemplate()
+        }
+    }
+
+    init(allowRemoteImages: Bool, themeCSS: String = "") {
+        self.allowRemoteImages = allowRemoteImages
+        self.themeCSS = themeCSS
+        schemeHandler.allowRemoteImages = allowRemoteImages
+        schemeHandler.themeCSS = themeCSS
+
+        let configuration = WKWebViewConfiguration()
+        let pagePreferences = WKWebpagePreferences()
+        pagePreferences.allowsContentJavaScript = false
+        configuration.defaultWebpagePreferences = pagePreferences
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.preferences.isElementFullscreenEnabled = false
+        configuration.preferences.isFraudulentWebsiteWarningEnabled = true
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.allowsAirPlayForMediaPlayback = false
+        configuration.suppressesIncrementalRendering = false
+        configuration.setURLSchemeHandler(schemeHandler, forURLScheme: PreviewTemplate.scheme)
+
+        let controller = WKUserContentController()
+        controller.addUserScript(WKUserScript(source: PreviewTemplate.bridgeScript,
+                                              injectionTime: .atDocumentEnd,
+                                              forMainFrameOnly: true,
+                                              in: world))
+        configuration.userContentController = controller
+
+        webView = PreviewWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 800), configuration: configuration)
+        webView.allowsBackForwardNavigationGestures = false
+        webView.allowsLinkPreview = false
+        webView.allowsMagnification = true
+        webView.isInspectable = false
+        webView.setAccessibilityIdentifier("preview")
+        // Hidden (showing the window background) until the first rendered content is in,
+        // so opening a document never flashes an empty white page.
+        webView.isHidden = true
+        super.init()
+
+        controller.add(WeakMessageHandler(self), contentWorld: world, name: Self.messageName)
+        controller.addScriptMessageHandler(WeakReplyHandler(self), contentWorld: world, name: "mdrTable")
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        reloadTemplate()
+    }
+
+    deinit {
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
+    var documentDirectory: URL? {
+        didSet {
+            guard documentDirectory?.standardizedFileURL != oldValue?.standardizedFileURL else { return }
+            reloadTemplate()
+        }
+    }
+
+    private func reloadTemplate() {
+        isReady = false
+        schemeHandler.setDocumentDirectory(documentDirectory)
+        pendingHTML = currentHTML
+        webView.load(URLRequest(url: schemeHandler.templateURL))
+    }
+
+    // MARK: Content
+
+    /// Called after changed lines were highlighted (live reload); used to measure latency.
+    var onFlash: ((_ lines: ClosedRange<Int>) -> Void)?
+
+    /// - Parameter flash: source lines to highlight briefly (the parts another app just changed).
+    /// - Parameter lineShift: for reloads, source lines after `after` moved by `delta` (keeps the view's top block in place).
+    func setHTML(_ html: String, flash: ClosedRange<Int>? = nil, lineShift: (after: Int, delta: Int)? = nil,
+                 shown: (() -> Void)? = nil) {
+        currentHTML = html
+        guard isReady else {
+            pendingHTML = html
+            shown?()
+            return
+        }
+        push(html, shift: lineShift) { [weak self] in
+            shown?()
+            guard let self, let flash else { return }
+            self.webView.callAsyncJavaScript("return window.__mdr.flash(first, last);",
+                                             arguments: ["first": flash.lowerBound, "last": flash.upperBound],
+                                             in: nil, in: self.world) { [weak self] _ in
+                OpenTrace.log(String(format: "LIVE-RELOAD-PREVIEW shown=%.6f lines=%d-%d", Date().timeIntervalSince1970,
+                                     flash.lowerBound, flash.upperBound))
+                self?.onFlash?(flash)
+            }
+        }
+    }
+
+    private func push(_ html: String, shift: (after: Int, delta: Int)? = nil, completion: (() -> Void)? = nil) {
+        var arguments: [String: Any] = ["html": html, "shift": NSNull()]
+        if let shift { arguments["shift"] = ["after": shift.after, "delta": shift.delta] }
+        webView.callAsyncJavaScript("return window.__mdr.update(html, shift);", arguments: arguments,
+                                    in: nil, in: world) { [weak self] _ in
+            if let self, self.webView.isHidden { self.webView.isHidden = false }
+            if let self, !self.hasShownContent, !html.isEmpty {
+                OpenTrace.mark("preview content shown")
+                self.hasShownContent = true
+                self.onFirstContent?()
+            }
+            if let line = self?.pendingScrollLine {
+                self?.pendingScrollLine = nil
+                self?.scrollToSourceLine(line)
+            }
+            completion?()
+        }
+    }
+
+    /// Runs `completion` once the latest HTML has been inserted into the page.
+    func whenContentIsCurrent(_ completion: @escaping () -> Void) {
+        guard isReady else {
+            readyCallbacks.append(completion)
+            return
+        }
+        push(currentHTML, completion: completion)
+    }
+
+    func scrollToSourceLine(_ line: Double) {
+        guard isReady else {
+            pendingScrollLine = line
+            return
+        }
+        webView.callAsyncJavaScript("window.__mdr.scrollToLine(line);", arguments: ["line": line],
+                                    in: nil, in: world, completionHandler: nil)
+    }
+
+    /// Diagnostic/test helper: what the page currently shows.
+    func snapshot(_ completion: @escaping ([String: Any]?) -> Void) {
+        webView.callAsyncJavaScript("return window.__mdr.snapshot();", arguments: [:], in: nil, in: world) { result in
+            completion((try? result.get()) as? [String: Any])
+        }
+    }
+
+    /// Evaluates arbitrary script in the bridge world (tests only).
+    func evaluateInBridgeWorld(_ script: String, completion: @escaping (Result<Any, Error>) -> Void) {
+        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: world, completionHandler: completion)
+    }
+
+    /// Inserts HTML bypassing the sanitizer. Used only by tests to verify the
+    /// other security layers independently.
+    func _unsafeSetRawHTMLForTesting(_ html: String, completion: @escaping () -> Void) {
+        currentHTML = html
+        if isReady { push(html, completion: completion) } else { pendingHTML = html; readyCallbacks.append(completion) }
+    }
+
+    private func becameReady() {
+        OpenTrace.mark("preview page ready")
+        isReady = true
+        let html = pendingHTML ?? currentHTML
+        pendingHTML = nil
+        let callbacks = readyCallbacks
+        readyCallbacks = []
+        push(html) {
+            callbacks.forEach { $0() }
+        }
+    }
+
+    // MARK: Printing
+
+    func makePrintOperation(printInfo: NSPrintInfo) -> NSPrintOperation {
+        let info = printInfo.copy() as! NSPrintInfo
+        info.horizontalPagination = .fit
+        info.verticalPagination = .automatic
+        info.isHorizontallyCentered = false
+        info.isVerticallyCentered = false
+        if info.topMargin < 36 { info.topMargin = 54 }
+        if info.bottomMargin < 36 { info.bottomMargin = 54 }
+        if info.leftMargin < 36 { info.leftMargin = 54 }
+        if info.rightMargin < 36 { info.rightMargin = 54 }
+        let operation = webView.printOperation(with: info)
+        // WKWebView's print view needs a non-zero frame or nothing is printed.
+        let width = max(info.paperSize.width - info.leftMargin - info.rightMargin, 100)
+        let height = max(info.paperSize.height - info.topMargin - info.bottomMargin, 100)
+        operation.view?.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        return operation
+    }
+
+    // MARK: Messages
+
+    fileprivate func handle(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame,
+              message.world == world,
+              let body = message.body as? [String: Any],
+              let type = body["type"] as? String else { return }
+        switch type {
+        case "ready":
+            guard message.frameInfo.request.url?.withoutFragment == schemeHandler.templateURL else { return }
+            becameReady()
+        case "toggleTask":
+            guard let line = (body["line"] as? NSNumber)?.intValue, line > 0,
+                  let checked = body["checked"] as? Bool else { return }
+            onToggleTask?(line, checked)
+        default:
+            break
+        }
+    }
+
+    fileprivate func handleTable(_ message: WKScriptMessage) -> Any? {
+        guard message.frameInfo.isMainFrame, message.world == world,
+              let body = message.body as? [String: Any], let type = body["type"] as? String,
+              let line = (body["line"] as? NSNumber)?.intValue, (1...10_000_000).contains(line) else { return nil }
+        let row = (body["row"] as? NSNumber)?.intValue ?? -1
+        let column = (body["col"] as? NSNumber)?.intValue ?? -1
+        let cellOK = (0...100_000).contains(row) && (0...1_000).contains(column)
+        switch type {
+        case "cellSource" where cellOK:
+            return onTableMessage?(.cellSource(line: line, row: row, column: column))
+        case "setCell" where cellOK:
+            guard let text = body["text"] as? String, text.count <= TableEditor.maxCellLength else { return nil }
+            return onTableMessage?(.setCell(line: line, row: row, column: column, text: text))
+        case "addRow":
+            return onTableMessage?(.addRow(line: line))
+        default:
+            return nil
+        }
+    }
+
+    private func perform(_ action: LinkAction) {
+        if let linkActionHandler { return linkActionHandler(action) }
+        switch action {
+        case .openExternally(let url):
+            NSWorkspace.shared.open(url)
+        case .openDocument(let url):
+            onOpenDocument?(url)
+        case .revealInFinder(let url):
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .ignore:
+            NSSound.beep()
+        }
+    }
+}
+
+// MARK: - Navigation
+
+extension PreviewController: WKNavigationDelegate, WKUIDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { return decisionHandler(.cancel) }
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+
+        if isMainFrame, url.withoutFragment == schemeHandler.templateURL {
+            // Our own page load, or an in-page anchor jump.
+            return decisionHandler(.allow)
+        }
+        decisionHandler(.cancel)
+        if navigationAction.navigationType == .linkActivated {
+            perform(LinkPolicy.action(for: url))
+        } else if url.isFileURL, LinkPolicy.markdownExtensions.contains(url.pathExtension.lowercased()) {
+            // A markdown file dropped onto the preview.
+            onOpenDocument?(url)
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let ok = navigationResponse.isForMainFrame && navigationResponse.response.url?.withoutFragment == schemeHandler.templateURL
+        decisionHandler(ok ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // "Open Link in New Window" etc. Never create a web view; treat as a link click.
+        if let url = navigationAction.request.url { perform(LinkPolicy.action(for: url)) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.cancel { _ in }
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.cancel { _ in }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        reloadTemplate()
+    }
+}
+
+private final class WeakReplyHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var target: PreviewController?
+    init(_ target: PreviewController) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        replyHandler(target?.handleTable(message) ?? NSNull(), nil)
+    }
+}
+
+/// Images, videos and CSV files dropped on the preview are inserted into the document
+/// (like dropping them on the editor) instead of being opened.
+final class PreviewWebView: WKWebView {
+    var onDropFiles: (([URL]) -> Void)?
+
+    private func droppableFiles(_ info: NSDraggingInfo) -> [URL]? {
+        let files = MediaImporter.fileURLs(from: info.draggingPasteboard)
+        let kinds: Set<MediaImporter.Kind> = [.image, .video, .csv]
+        guard onDropFiles != nil, !files.isEmpty, files.allSatisfy({ kinds.contains(MediaImporter.kind(of: $0)) }) else { return nil }
+        return files
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppableFiles(sender) != nil ? .copy : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppableFiles(sender) != nil ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let files = droppableFiles(sender) else { return super.performDragOperation(sender) }
+        onDropFiles?(files)
+        return true
+    }
+}
+
+/// Breaks the retain cycle WKUserContentController would otherwise create.
+private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: PreviewController?
+    init(_ target: PreviewController) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.handle(message)
+    }
+}
