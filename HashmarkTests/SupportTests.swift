@@ -5,7 +5,7 @@ import XCTest
 final class SupportTests: XCTestCase {
     func testConstants() {
         XCTAssertEqual(Support.email, "todd@shipyard.media")
-        XCTAssertEqual(Support.repository.absoluteString, "https://github.com/toddw/hashmark")
+        XCTAssertEqual(Support.repository.absoluteString, "https://github.com/hashmark-app/hashmark")
     }
 
     func testDiagnosticsContainOnlyVersionsAndModel() {
@@ -28,7 +28,7 @@ final class SupportTests: XCTestCase {
 
     func testIssueURL() throws {
         let url = try XCTUnwrap(Support.issueURL(diagnostics: "Hashmark 1.0", crashReportRevealed: true))
-        XCTAssertTrue(url.absoluteString.hasPrefix("https://github.com/toddw/hashmark/issues/new?body="))
+        XCTAssertTrue(url.absoluteString.hasPrefix("https://github.com/hashmark-app/hashmark/issues/new?body="))
         let body = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value ?? ""
         XCTAssertTrue(body.contains("Hashmark 1.0"))
         XCTAssertTrue(body.contains("Crash report"))
