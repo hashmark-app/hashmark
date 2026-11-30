@@ -67,6 +67,11 @@ final class PreviewController: NSObject {
         schemeHandler.themeCSS = themeCSS
 
         let configuration = WKWebViewConfiguration()
+        // The preview isn't a text editor (only table cells are edited, as plain text):
+        // inline predictions add nothing, and with a selection in the page (e.g. after Find)
+        // WebKit re-checked them across the whole render tree on every update, which took
+        // 15 minutes for a 10 MB document (docs/perf-audit.md).
+        configuration.allowsInlinePredictions = false
         let pagePreferences = WKWebpagePreferences()
         pagePreferences.allowsContentJavaScript = false
         configuration.defaultWebpagePreferences = pagePreferences
@@ -132,9 +137,11 @@ final class PreviewController: NSObject {
     func setHTML(_ html: String, flash: ClosedRange<Int>? = nil, lineShift: (after: Int, delta: Int)? = nil,
                  shown: (() -> Void)? = nil) {
         currentHTML = html
+        diagramPatches = []
         guard isReady else {
+            // `shown` waits until the page has loaded and holds this HTML.
             pendingHTML = html
-            shown?()
+            if let shown { readyCallbacks.append(shown) }
             return
         }
         push(html, shift: lineShift) { [weak self] in
@@ -167,6 +174,24 @@ final class PreviewController: NSObject {
             }
             completion?()
         }
+    }
+
+    /// Finished diagrams put in place since the HTML was last set; reapplied if the page is
+    /// reloaded from `currentHTML` (keeping this list is cheaper than rewriting a 29 MB string).
+    private var diagramPatches: [(key: String, html: String)] = []
+
+    /// Puts finished diagrams in place of their placeholders (items: placeholder key and markup).
+    func replaceDiagrams(_ items: [(key: String, html: String)]) {
+        guard !items.isEmpty else { return }
+        diagramPatches += items
+        guard isReady else { return }
+        sendDiagramPatches(items)
+    }
+
+    private func sendDiagramPatches(_ items: [(key: String, html: String)]) {
+        let payload = items.map { ["key": $0.key, "html": $0.html] }
+        webView.callAsyncJavaScript("return window.__mdr.replaceDiagrams(items);", arguments: ["items": payload],
+                                    in: nil, in: world, completionHandler: nil)
     }
 
     /// Runs `completion` once the latest HTML has been inserted into the page.
@@ -213,7 +238,8 @@ final class PreviewController: NSObject {
         pendingHTML = nil
         let callbacks = readyCallbacks
         readyCallbacks = []
-        push(html) {
+        push(html) { [weak self] in
+            if let self, !self.diagramPatches.isEmpty { self.sendDiagramPatches(self.diagramPatches) }
             callbacks.forEach { $0() }
         }
     }

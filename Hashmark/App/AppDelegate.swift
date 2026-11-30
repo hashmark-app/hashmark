@@ -26,12 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         LegacyMigration.run()
         OpenTrace.mark("migration")
         DiagramCache.shared.isRenderingAvailable = true
-        // Warm up before the first document opens: the script engine on a background
-        // thread, and a preview web view (its web content process starts in parallel).
-        // (HASHMARK_BENCH_NO_PREWARM=1 skips it, to measure loading on first use; see docs/benchmarks.md.)
-        if ProcessInfo.processInfo.environment["HASHMARK_BENCH_NO_PREWARM"] != "1" {
-            ScriptEngine.shared.prewarmInBackground()
-        }
+        // highlight.js and KaTeX load on demand, as a document that needs them opens
+        // (MarkdownDocument.read); the preview web view is warmed up after the first window.
         NSApp.mainMenu = MainMenu.build()
         if isUITesting {
             UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
@@ -51,10 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         OpenTrace.mark("did finish launching")
-        // Documents opened at launch are already on screen; load a spare preview
-        // (WebKit) right after, so it's ready for them and for the next document.
-        DispatchQueue.main.async { PreviewPool.prewarm() }
+        // A document being opened at launch creates its preview (and then the spare)
+        // after its window is on screen. If none opens, warm up a spare shortly.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if NSDocumentController.shared.documents.isEmpty { PreviewPool.prewarm() }
+        }
         ReviewPrompt.requestIfDue()
+        #if HASHMARK_AUDIT
+        PerfAudit.runIfRequested()
+        #endif
         #if DEBUG
         LiveReloadSelfTest.runIfRequested()
         #endif

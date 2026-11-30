@@ -12,15 +12,16 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// Opens a search hit at its line.
     var onOpenHit: ((URL, Int) -> Void)?
 
-    private let tabs = NSSegmentedControl(labels: ["Outline", "Files"], trackingMode: .selectOne, target: nil, action: nil)
-    private let outlineView = NSOutlineView()
-    private let scrollView = NSScrollView()
-    private let emptyLabel = NSTextField(wrappingLabelWithString: "")
-    private let searchField = NSSearchField()
+    // Created with the view (not with the controller), so a window opens without paying for a hidden sidebar.
+    private lazy var tabs = NSSegmentedControl(labels: ["Outline", "Files"], trackingMode: .selectOne, target: nil, action: nil)
+    private lazy var outlineView = NSOutlineView()
+    private lazy var scrollView = NSScrollView()
+    private lazy var emptyLabel = NSTextField(wrappingLabelWithString: "")
+    private lazy var searchField = NSSearchField()
     private var searchResults: [SearchHitItem] = []
     private var searchGeneration = 0
     private let searchQueue = DispatchQueue(label: "Sidebar.search", qos: .userInitiated)
-    private var query: String { searchField.stringValue.trimmingCharacters(in: .whitespaces) }
+    private var query: String { isViewLoaded ? searchField.stringValue.trimmingCharacters(in: .whitespaces) : "" }
 
     /// What the outline view is showing. The data source only ever reads this snapshot,
     /// which changes together with `reloadData()` (never in between).

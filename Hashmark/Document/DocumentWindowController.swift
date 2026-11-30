@@ -116,17 +116,22 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let editorScrollView: NSScrollView
     private let rootSplit = NSSplitViewController()
     private let splitViewController = NSSplitViewController()
-    private var sidebarItem: NSSplitViewItem!
+    /// Added when the sidebar is first shown, or right after the window first appears.
+    private var sidebarItem: NSSplitViewItem?
     private var editorItem: NSSplitViewItem!
     private var previewItem: NSSplitViewItem!
     private let highlighter: MarkdownHighlighter
+    #if HASHMARK_AUDIT
+    var highlighterForAudit: MarkdownHighlighter { highlighter }
+    var wordCountTextForAudit: String { wordCountLabel.stringValue }
+    #endif
 
     private var renderGeneration = 0
     private var renderWorkItem: DispatchWorkItem?
     private var renderInFlight = false
     private var renderQueued = false
     /// Whether the whole current document has been rendered at least once.
-    private var hasShownRender = false
+    private(set) var hasShownRender = false
     private var statisticsWorkItem: DispatchWorkItem?
     private var statisticsGeneration = 0
     private var isApplyingDocumentText = false
@@ -173,6 +178,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         shouldCascadeWindows = true
 
         textView.textStorage?.delegate = highlighter
+        highlighter.willStyleSlice = { [weak self] slice in self?.editorAnchor(above: slice) }
+        highlighter.didStyleSlice = { [weak self] anchor in self?.restoreEditorAnchor(anchor) }
         textView.delegate = self
         textView.host = self
 
@@ -197,14 +204,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let mainVC = NSViewController()
         mainVC.view = makeMainContainer()
         mainVC.addChild(splitViewController)
-        sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
-        sidebarItem.minimumThickness = 180
-        sidebarItem.maximumThickness = 420
-        sidebarItem.canCollapse = true
-        sidebarItem.isCollapsed = !AppSettings.showSidebar
         let mainItem = NSSplitViewItem(viewController: mainVC)
-        rootSplit.addSplitViewItem(sidebarItem)
         rootSplit.addSplitViewItem(mainItem)
+        if AppSettings.showSidebar { ensureSidebarItem() }
         rootSplit.splitView.autosaveName = "MarkdownSidebarSplit"
 
         OpenTrace.mark("splits built")
@@ -215,6 +217,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         if !window.setFrameUsingName("MarkdownDocumentWindow") { window.center() }
         window.delegate = self
 
+        // The real toolbar from the start: swapping in its controls after the first frame saved
+        // ~50 ms but made them pop in visibly (docs/perf-audit.md).
         let toolbar = NSToolbar(identifier: "MarkdownDocumentToolbar2")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -317,7 +321,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func windowWillClose(_ notification: Notification) {
         liveReload.stop()
-        AppSettings.showSidebar = !sidebarItem.isCollapsed
+        if let sidebarItem { AppSettings.showSidebar = !sidebarItem.isCollapsed }
     }
 
     override func synchronizeWindowTitleWithDocumentName() {
@@ -365,11 +369,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         highlighter.highlightAll(textView.textStorage!)
         OpenTrace.mark("highlighted")
         textView.setSelectedRange(NSRange(location: 0, length: 0))
+        OpenTrace.mark("selection set")
         textView.undoManager?.removeAllActions(withTarget: textView.textStorage!)
         isApplyingDocumentText = false
+        OpenTrace.mark("undo cleared")
         scheduleRender(immediately: true)
+        OpenTrace.mark("render scheduled")
         updateStatistics(immediately: true)
         textView.updateFocusDimming()
+        OpenTrace.mark("focus dimming")
     }
 
     func commitEditing() {
@@ -441,18 +449,28 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
     }
 
-    private func show(_ rendered: RenderedMarkdown, partial: Bool = false) {
+    private func show(_ rendered: RenderedMarkdown, partial: Bool = false, onShown: (() -> Void)? = nil) {
         OpenTrace.mark(partial ? "opening render done" : "render done")
         if !partial { hasShownRender = true }
         lastRendered = rendered
+        // Before the window's first frame the preview doesn't exist yet (WebKit starts after
+        // it); finishSetupAfterFirstFrame() hands it the latest render.
+        guard isPreviewLoaded else {
+            sidebar.update(headings: rendered.headings)
+            if !partial { pendingFullRender = rendered }
+            return
+        }
+        if !partial { pendingFullRender = nil } // superseded
         if partial {
-            // Only a stand-in until the whole document is ready: no diagrams, no reload state.
-            preview.setHTML(rendered.html)
+            // Only a stand-in until the whole document is ready: no diagrams, no reload state,
+            // and a note at its end so a short page doesn't look like the whole document.
+            preview.setHTML(rendered.html + Self.openingNote)
             sidebar.update(headings: rendered.headings)
             return
         }
         let wasReload = reloadRenderPending
         preview.setHTML(rendered.html, flash: pendingFlash, lineShift: pendingLineShift) { [weak self] in
+            onShown?()
             if OpenTrace.enabled {
                 OpenTrace.mark("full preview shown")
                 OpenTrace.reportLongestStall()
@@ -474,26 +492,49 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     @objc func toggleFrontMatter(_ sender: Any?) { AppSettings.showFrontMatter.toggle() }
 
     @objc private func diagramsRendered(_ note: Notification) {
-        if lastRenderHadPendingDiagrams { scheduleRender(immediately: true) }
+        guard lastRenderHadPendingDiagrams, let rendered = lastRendered else { return }
+        // Put each finished diagram in place of its placeholder; re-rendering the whole
+        // document for it cost a 10 MB document ~20 s of WebKit work and could move the page.
+        guard isPreviewLoaded else { return scheduleRender(immediately: true) }
+        var stillPending = false
+        var items: [(key: String, html: String)] = []
+        for source in rendered.pendingDiagrams {
+            if let markup = HTMLSanitizer.diagramMarkup(for: source) {
+                items.append((HTMLSanitizer.diagramKey(source), markup))
+            } else {
+                stillPending = true
+            }
+        }
+        preview.replaceDiagrams(items)
+        if !stillPending { lastRenderHadPendingDiagrams = false }
+        lastRendered?.pendingDiagrams = rendered.pendingDiagrams.filter { HTMLSanitizer.diagramMarkup(for: $0) == nil }
     }
 
-    /// Renders synchronously (waiting for any diagrams) and calls `completion`
-    /// once the preview shows the current text.
+    /// Renders the current text (and any diagrams) and calls `completion` once the preview
+    /// shows it: used before printing and exporting. The rendering runs in the background,
+    /// so a very large document doesn't freeze the window while it's prepared.
     func flushRender(_ completion: @escaping () -> Void) {
         renderWorkItem?.cancel()
         renderGeneration += 1
         let generation = renderGeneration
-        let rendered = MarkdownRenderer.renderSafely(textView.string, options: renderOptions)
-        guard !rendered.pendingDiagrams.isEmpty else {
-            show(rendered)
-            preview.whenContentIsCurrent(completion)
-            return
-        }
-        MermaidRenderer.shared.render(rendered.pendingDiagrams) { [weak self] in
+        let options = renderOptions
+        _ = preview
+        let finish: (RenderedMarkdown) -> Void = { [weak self] rendered in
             guard let self else { return }
             if generation == self.renderGeneration { self.renderGeneration += 1 }
-            self.show(MarkdownRenderer.renderSafely(self.textView.string, options: self.renderOptions))
-            self.preview.whenContentIsCurrent(completion)
+            self.show(rendered, onShown: completion)
+        }
+        MarkdownRenderer.renderInBackground(textView.string, options: options) { [weak self] rendered in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard !rendered.pendingDiagrams.isEmpty else { return finish(rendered) }
+                MermaidRenderer.shared.render(rendered.pendingDiagrams) { [weak self] in
+                    guard let self else { return }
+                    MarkdownRenderer.renderInBackground(self.textView.string, options: options) { rendered in
+                        DispatchQueue.main.async { finish(rendered) }
+                    }
+                }
+            }
         }
     }
 
@@ -643,19 +684,20 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     @objc func toggleOutlineSidebar(_ sender: Any?) {
+        let item = ensureSidebarItem()
         rootSplit.toggleSidebar(sender)
-        AppSettings.showSidebar = !sidebarItem.isCollapsed
+        AppSettings.showSidebar = !item.isCollapsed
     }
 
     @objc func showOutline(_ sender: Any?) {
         sidebar.tab = .outline
-        if sidebarItem.isCollapsed { toggleOutlineSidebar(sender) }
+        if ensureSidebarItem().isCollapsed { toggleOutlineSidebar(sender) }
     }
 
     @objc func showFiles(_ sender: Any?) {
         sidebar.tab = .files
         sidebar.refreshFiles()
-        if sidebarItem.isCollapsed { toggleOutlineSidebar(sender) }
+        if ensureSidebarItem().isCollapsed { toggleOutlineSidebar(sender) }
     }
 
     // MARK: View modes
@@ -721,6 +763,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         OpenTrace.mark("balanced")
         textView.updateTextInsets()
         window?.displayIfNeeded()
+        // Send the first frame (window and first screen of text) to the screen now, before
+        // anything else is set up.
+        CATransaction.flush()
         OpenTrace.mark("window shown")
         if !Self.offeredDefaultApp {
             Self.offeredDefaultApp = true
@@ -728,7 +773,44 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         // The text is on screen; now bring up the preview (immediately if a warmed-up
         // one is waiting, otherwise right after this so WebKit's startup doesn't delay the window).
-        if PreviewPool.hasSpare { _ = preview } else { DispatchQueue.main.async { [weak self] in _ = self?.preview } }
+        if PreviewPool.hasSpare { _ = preview }
+        DispatchQueue.main.async { [weak self] in self?.finishSetupAfterFirstFrame() }
+    }
+
+    private var didFinishSetup = false
+    static let openingNote = "<p class=\"mdr-opening-note\">Showing the beginning of this document — the rest is still rendering…</p>"
+    /// A whole-document render that finished before the preview existed.
+    private var pendingFullRender: RenderedMarkdown?
+
+    /// What the first frame doesn't need: the preview (WebKit), the hidden sidebar, and the
+    /// spare preview for the next window.
+    private func finishSetupAfterFirstFrame() {
+        guard !didFinishSetup, window != nil else { return }
+        didFinishSetup = true
+        _ = preview
+        if let rendered = pendingFullRender {
+            pendingFullRender = nil
+            show(rendered)
+        } else if let rendered = lastRendered {
+            preview.setHTML(rendered.html + Self.openingNote) // the opening of a very large document
+        }
+        ensureSidebarItem()
+        OpenTrace.mark("setup finished")
+        PreviewPool.prewarmSoon()
+    }
+
+    /// The sidebar's split item, created (collapsed unless the sidebar is shown) on first use.
+    @discardableResult
+    private func ensureSidebarItem() -> NSSplitViewItem {
+        if let sidebarItem { return sidebarItem }
+        let item = NSSplitViewItem(sidebarWithViewController: sidebar)
+        item.minimumThickness = 180
+        item.maximumThickness = 420
+        item.canCollapse = true
+        item.isCollapsed = !AppSettings.showSidebar
+        rootSplit.insertSplitViewItem(item, at: 0)
+        sidebarItem = item
+        return item
     }
 
     @objc private func editorFrameChanged(_ note: Notification) {
@@ -839,6 +921,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             // Small documents count right here; large ones count off the main thread so typing never waits.
             if text.utf16.count < 200_000 {
                 self.statistics = DocumentStatistics.compute(text)
+                self.hasCountedWords = true
                 self.updateWordCountLabel()
                 return
             }
@@ -848,6 +931,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
                 DispatchQueue.main.async { [weak self] in
                     guard let self, generation == self.statisticsGeneration else { return }
                     self.statistics = statistics
+                    self.hasCountedWords = true
                     self.updateWordCountLabel()
                 }
             }
@@ -856,7 +940,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         DispatchQueue.main.asyncAfter(deadline: .now() + (immediately ? 0 : 0.25), execute: item)
     }
 
+    /// False until the word count of the current document has been computed (large documents
+    /// are counted in the background; until then the status bar says so instead of "0 words").
+    private var hasCountedWords = false
+
     private func updateWordCountLabel() {
+        guard hasCountedWords else {
+            wordCountLabel.stringValue = "Counting words…"
+            return
+        }
         let selection = textView.selectedRange()
         if selection.length > 0, viewMode != .preview {
             let selected = DocumentStatistics.countWords((textView.string as NSString).substring(with: selection))
@@ -977,7 +1069,41 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     // MARK: Scroll sync (editor → preview)
 
+    private struct EditorAnchor { let character: Int; let offset: CGFloat }
+
+    /// The first visible character and its distance from the top of the view, if `slice` lies
+    /// above it (only then can styling the slice move the visible text).
+    private func editorAnchor(above slice: NSRange) -> Any? {
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return nil }
+        let visible = editorScrollView.contentView.bounds
+        guard visible.minY > 1 else { return nil }
+        let point = NSPoint(x: textView.textContainerInset.width + 1, y: visible.minY - textView.textContainerOrigin.y + 1)
+        let glyph = layoutManager.glyphIndex(for: point, in: container)
+        let character = layoutManager.characterIndexForGlyph(at: glyph)
+        guard NSMaxRange(slice) <= character else { return nil }
+        let rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        return EditorAnchor(character: character, offset: rect.minY + textView.textContainerOrigin.y - visible.minY)
+    }
+
+    private func restoreEditorAnchor(_ anchor: Any?) {
+        guard let anchor = anchor as? EditorAnchor, let layoutManager = textView.layoutManager,
+              anchor.character < (textView.string as NSString).length else { return }
+        let glyph = layoutManager.glyphIndexForCharacter(at: anchor.character)
+        let rect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let visible = editorScrollView.contentView.bounds
+        let drift = rect.minY + textView.textContainerOrigin.y - visible.minY - anchor.offset
+        guard abs(drift) >= 0.5 else { return }
+        editorScrollView.contentView.scroll(to: NSPoint(x: visible.minX, y: visible.minY + drift))
+        editorScrollView.reflectScrolledClipView(editorScrollView.contentView)
+    }
+
     @objc private func editorDidScroll(_ note: Notification) {
+        if highlighter.progressiveCursor != nil, let layoutManager = textView.layoutManager, let container = textView.textContainer {
+            var rect = textView.visibleRect
+            rect.origin.y -= textView.textContainerOrigin.y
+            let glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: container)
+            highlighter.ensureStyled(textView.textStorage!, visible: layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+        }
         guard viewMode == .split, !isSyncingScroll, !reloadRenderPending, isPreviewLoaded else { return }
         syncPreviewScroll()
     }
@@ -1062,24 +1188,31 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         panel.nameFieldStringValue = baseName + ".html"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            // Render diagrams first so the export contains them.
-            self.flushRender {
-                do {
-                    try self.exportHTMLData().write(to: url, options: .atomic)
-                } catch {
-                    self.presentError(error)
+            // Render (with diagrams) in the background, then build and write the file there too.
+            self.flushRender { [weak self] in
+                guard let self, let body = self.lastRendered?.html else { return }
+                let title = self.markdownDocument?.displayName ?? ""
+                let css = PreviewThemes.theme(id: AppSettings.previewThemeID).css
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        try Self.exportHTMLData(body: body, title: title, themeCSS: css).write(to: url, options: .atomic)
+                    } catch {
+                        DispatchQueue.main.async { self.presentError(error) }
+                    }
                 }
             }
         }
     }
 
+    /// The exported HTML for the current text, rendered right now (tests; the menu renders in the background).
     func exportHTMLData() -> Data {
-        let html = PreviewTemplate.html(allowRemoteImages: true,
-                                        body: MarkdownRenderer.renderSafely(textView.string, options: renderOptions).html,
-                                        title: markdownDocument?.displayName ?? "",
-                                        forExport: true,
-                                        themeCSS: PreviewThemes.theme(id: AppSettings.previewThemeID).css)
-        return Data(html.utf8)
+        Self.exportHTMLData(body: MarkdownRenderer.renderSafely(textView.string, options: renderOptions).html,
+                            title: markdownDocument?.displayName ?? "",
+                            themeCSS: PreviewThemes.theme(id: AppSettings.previewThemeID).css)
+    }
+
+    static func exportHTMLData(body: String, title: String, themeCSS: String) -> Data {
+        Data(PreviewTemplate.html(allowRemoteImages: true, body: body, title: title, forExport: true, themeCSS: themeCSS).utf8)
     }
 
     private var baseName: String {
@@ -1107,7 +1240,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             menuItem.state = AppSettings.typewriterMode ? .on : .off
             return true
         case #selector(toggleOutlineSidebar(_:)):
-            menuItem.title = sidebarItem.isCollapsed ? "Show Sidebar" : "Hide Sidebar"
+            menuItem.title = (sidebarItem?.isCollapsed ?? !AppSettings.showSidebar) ? "Show Sidebar" : "Hide Sidebar"
             return true
         case #selector(selectPreviewTheme(_:)):
             menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off

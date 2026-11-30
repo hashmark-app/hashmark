@@ -10,8 +10,13 @@ enum OpenTrace {
     private static var lastTick = CFAbsoluteTimeGetCurrent()
     private static var longestStall = 0.0
 
+    private static var activity: NSObjectProtocol?
+
     private static func startStallProbe() {
         guard stallTimer == nil else { return }
+        // Without this, App Nap throttles the probe's timer when the window isn't frontmost,
+        // and an idle app looks like it's stalling for ~200 ms at a time.
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "stall probe")
         lastTick = CFAbsoluteTimeGetCurrent()
         let timer = Timer(timeInterval: 0.01, repeats: true) { _ in
             let now = CFAbsoluteTimeGetCurrent()
@@ -70,9 +75,13 @@ enum OpenTrace {
                 fflush(stdout)
             }
         }
-        guard label == "preview content shown" else { return }
         let env = ProcessInfo.processInfo.environment
-        if openedSecond < 3, let second = env["HASHMARK_TRACE_SECOND"] {
+        // Warm opens follow the first preview content, or with HASHMARK_TRACE_SECOND_AFTER_FULL=1
+        // the whole document (so a large document's full render isn't cut short by the next open).
+        let trigger = env["HASHMARK_TRACE_SECOND_AFTER_FULL"] == "1" ? "full preview shown" : "preview content shown"
+        guard label == trigger else { return }
+        let warmOpens = Int(env["HASHMARK_TRACE_SECOND_COUNT"] ?? "") ?? 3
+        if openedSecond < warmOpens, let second = env["HASHMARK_TRACE_SECOND"] {
             // Measure opening documents in the already-running app (warm path).
             openedSecond += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {

@@ -13,7 +13,7 @@ extension NSAttributedString.Key {
 
 /// A decoration drawn in place of hidden markdown syntax.
 final class LiveDecoration: NSObject {
-    enum Kind: Equatable {
+    enum Kind: Hashable {
         case bullet
         case checkbox(checked: Bool, line: Int)
         case rule
@@ -34,7 +34,15 @@ final class LiveDecoration: NSObject {
         return other.kind == kind && other.width == width
     }
 
-    override var hash: Int { width.hashValue }
+    // Must distinguish decorations that aren't equal: AppKit interns attribute dictionaries in a
+    // hash table, and hashing only the width (every checkbox the same, each with its own line)
+    // made styling a large document in Live mode quadratic (seconds per 64 KB at 10 MB).
+    override var hash: Int {
+        var hasher = Hasher()
+        hasher.combine(kind)
+        hasher.combine(width)
+        return hasher.finalize()
+    }
 }
 
 enum LiveBlock: Int {

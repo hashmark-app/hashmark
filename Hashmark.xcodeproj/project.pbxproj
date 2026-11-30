@@ -73,6 +73,7 @@
 		AFC12B953723AE11B5A930A5 /* HashmarkCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB38F6CBA1C5103DC5498874 /* HashmarkCore.framework */; };
 		B1BC24E57DF4B7B9873A3A9B /* AppPolish.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DE9308E228B70AB6655E28 /* AppPolish.swift */; };
 		B567A7DCFBE64759A9C4D8A8 /* highlight.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 36546B6CD148D346AC68BB8D /* highlight.LICENSE.txt */; };
+		B6A0C891F74FCE5DD092DDAC /* PerfAudit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0078DCBF34FB316C4957A /* PerfAudit.swift */; };
 		B6C4754DEFD2156ECA5564FE /* DiagramCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 800F725588FDD107999CFAA6 /* DiagramCache.swift */; };
 		B80F2D9E1A6E865C1B550C63 /* ThumbnailProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A9436738538E36AAF7E7285 /* ThumbnailProvider.swift */; };
 		BABF4568E0A47340EE70AE66 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C946386D2A09569E9351D12F /* TestSupport.swift */; };
@@ -249,6 +250,7 @@
 		931D02072703AF64FB89E2FD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		9512AE01E1FFA6F360FFCBA8 /* TaskListEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditorTests.swift; sourceTree = "<group>"; };
 		98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MermaidRenderer.swift; sourceTree = "<group>"; };
+		99A0078DCBF34FB316C4957A /* PerfAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfAudit.swift; sourceTree = "<group>"; };
 		9C6E3105B96AEFC5EC35C82D /* Welcome.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Welcome.md; sourceTree = "<group>"; };
 		9D75F7FD96810279D0F41693 /* mermaid.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = mermaid.LICENSE.txt; sourceTree = "<group>"; };
 		A36A0E22581D54B44AB56A17 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -603,6 +605,7 @@
 				FE2EEC168594D407E79AAAB6 /* LiveReloadSelfTest.swift */,
 				81E03ED1D523A03F95ED88C9 /* MainMenu.swift */,
 				D092342FA4083BCEAF1F4C84 /* OpenTrace.swift */,
+				99A0078DCBF34FB316C4957A /* PerfAudit.swift */,
 				EBE876D07DF348025DC54D9E /* Support.swift */,
 			);
 			path = App;
@@ -938,6 +941,7 @@
 				01F222B7CEB76E8B56ACBC28 /* MediaImporter.swift in Sources */,
 				CDFE5FB0289399F02A0DAC48 /* MermaidRenderer.swift in Sources */,
 				65090A38AA72EC25BF02D911 /* OpenTrace.swift in Sources */,
+				B6A0C891F74FCE5DD092DDAC /* PerfAudit.swift in Sources */,
 				347CB7FA236C198566845205 /* PreviewController.swift in Sources */,
 				FE3EE39B06F45D35D908D9FB /* PreviewPool.swift in Sources */,
 				1475BA0078749C0FB2E60820 /* PreviewSchemeHandler.swift in Sources */,

@@ -489,7 +489,18 @@ public enum HTMLSanitizer {
     }
 
     private static func diagramMarkup(_ source: String, line: String, context: inout Context) -> String {
+        if let markup = diagramMarkup(for: source, line: line) { return markup }
         let code = "<code class=\"language-mermaid\">" + escapeText(source) + "</code>"
+        guard DiagramCache.shared.isRenderingAvailable else { return "<pre\(line)>\(code)</pre>" }
+        if context.pendingDiagrams.count < 100, !context.pendingDiagrams.contains(source) {
+            context.pendingDiagrams.append(source)
+        }
+        return "<pre class=\"mdr-diagram-pending\"\(line) data-diagram-key=\"\(diagramKey(source))\">\(code)</pre>"
+    }
+
+    /// The finished markup for a diagram (rendered, or its error), or nil while it's still pending.
+    /// `line` is the ` data-line="…"` attribute, or empty.
+    public static func diagramMarkup(for source: String, line: String = "") -> String? {
         switch DiagramCache.shared.entry(for: source) {
         case .rendered(let light, let dark)?:
             return "<div class=\"mdr-diagram\"\(line)>"
@@ -497,14 +508,19 @@ public enum HTMLSanitizer {
                 + "<img class=\"mdr-diagram-dark\" alt=\"Diagram\" src=\"\(escapeAttribute(dark))\">"
                 + "</div>"
         case .failed(let message)?:
+            let code = "<code class=\"language-mermaid\">" + escapeText(source) + "</code>"
             return "<div class=\"mdr-diagram-error\"\(line)><p>Diagram error: \(escapeText(String(message.prefix(500))))</p><pre>\(code)</pre></div>"
         case nil:
-            guard DiagramCache.shared.isRenderingAvailable else { return "<pre\(line)>\(code)</pre>" }
-            if context.pendingDiagrams.count < 100, !context.pendingDiagrams.contains(source) {
-                context.pendingDiagrams.append(source)
-            }
-            return "<pre class=\"mdr-diagram-pending\"\(line)>\(code)</pre>"
+            return nil
         }
+    }
+
+    /// Identifies a pending diagram's placeholder in the page (FNV-1a of its source), so the
+    /// finished diagram can replace it in place instead of re-rendering the whole document.
+    public static func diagramKey(_ source: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in source.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        return String(hash, radix: 16)
     }
 
     // MARK: GitHub alerts

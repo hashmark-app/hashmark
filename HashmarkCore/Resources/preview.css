@@ -324,10 +324,18 @@ sup a { scroll-margin-top: 16px; }
   .mdr-diagram, .mdr-math-display, .markdown-alert { break-inside: avoid; }
 }
 
-/* Very large documents (the bridge sets .mdr-large): blocks off screen skip layout and
-   painting until they come near the view. Without this, a 10 MB document's thousands of
-   scrollable code blocks and tables each got layers in the app, freezing it for seconds
-   and using over a gigabyte. Heights of blocks far away are estimates until shown. */
-#mdr-content.mdr-large > * { content-visibility: auto; contain-intrinsic-size: auto 120px; }
-@media print { #mdr-content.mdr-large > * { content-visibility: visible; } }
+/* Very large documents (the bridge sets .mdr-large): WebKit gives every scrollable box its
+   own layers, built on the app's main thread, so a 10 MB page's thousands of code blocks and
+   tables froze the app for seconds. Here a block is scrollable only while the pointer is over
+   it (the only time a trackpad or mouse can scroll it); otherwise it clips, which looks the
+   same with overlay scrollbars. (content-visibility fixed this too, but made Find in the
+   preview 10x slower; see docs/perf-audit.md.) */
+#mdr-content.mdr-large pre, #mdr-content.mdr-large table { overflow: hidden; }
+#mdr-content.mdr-large .mdr-math-display, #mdr-content.mdr-large .mdr-diagram { overflow-x: hidden; }
+#mdr-content.mdr-large pre:hover, #mdr-content.mdr-large table:hover { overflow: auto; }
+#mdr-content.mdr-large .mdr-math-display:hover, #mdr-content.mdr-large .mdr-diagram:hover { overflow-x: auto; }
+
+/* Ends the first part of a very large document while the rest renders. */
+.mdr-opening-note { margin: 32px 0; padding: 12px 16px; color: var(--fg-muted, #59636e); border: 1px dashed var(--border, #d1d9e0); border-radius: 6px; text-align: center; }
+@media print { .mdr-opening-note { display: none; } }
 

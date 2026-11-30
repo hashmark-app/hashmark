@@ -37,6 +37,9 @@ enum PreviewPool {
         return PreviewController(allowRemoteImages: remote, themeCSS: css)
     }
 
+    /// Creates the spare once the app is idle (after the window that's opening has appeared).
+    static func prewarmSoon() { scheduleRefill() }
+
     private static func scheduleRefill() {
         guard !refillScheduled else { return }
         refillScheduled = true

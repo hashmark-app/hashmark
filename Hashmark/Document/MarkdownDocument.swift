@@ -51,6 +51,7 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark("read")
         let decoded = try Self.decode(data)
         text = decoded
+        ScriptEngine.shared.prewarmInBackground(ifNeededFor: decoded)
         if Thread.isMainThread {
             // Revert / external change: refresh the open window.
             mainController?.documentTextWasReplaced()

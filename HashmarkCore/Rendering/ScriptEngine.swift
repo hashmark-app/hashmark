@@ -87,6 +87,25 @@ public final class ScriptEngine {
     }
 
     /// Loads highlight.js and KaTeX on a background thread (rendering waits on the lock if it's still loading).
+    /// Loads the engines in the background if `text` will need them (a code fence or a `$`),
+    /// called as a document opens, so they're ready by the time it renders and documents
+    /// without code or math never load them (7.4 MB; see docs/benchmarks.md).
+    public func prewarmInBackground(ifNeededFor text: String) {
+        let thread = Thread { [self] in
+            let ns = text as NSString
+            let needed = ns.range(of: "```").location != NSNotFound || ns.range(of: "~~~").location != NSNotFound
+                || ns.range(of: "$").location != NSNotFound
+            guard needed else { return }
+            lock.lock()
+            _ = loadedContext()
+            lock.unlock()
+            _ = renderMath("x", display: false)
+        }
+        thread.stackSize = MarkdownRenderer.renderStackSize
+        thread.qualityOfService = .userInitiated
+        thread.start()
+    }
+
     public func prewarmInBackground() {
         let thread = Thread { [self] in
             lock.lock()

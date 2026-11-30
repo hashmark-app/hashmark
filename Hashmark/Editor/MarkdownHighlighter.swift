@@ -74,6 +74,7 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
         if let cursor = progressiveCursor, editedRange.location < cursor {
             progressiveCursor = max(editedRange.location, cursor + delta)
         }
+        styledAhead = IndexSet() // positions moved; the edited paragraph is restyled below
         if suspended { return }
         // Full-document pass keeps multi-line constructs correct; it is fast for
         // typical documents. Very large files get paragraph-local updates.
@@ -98,6 +99,11 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
     private var progressiveGeneration = 0
     /// Called when a progressive pass has highlighted the whole text (tests, tracing).
     var onFullyHighlighted: (() -> Void)?
+    /// Around each background slice: the editor records what's at the top of the view before
+    /// (if the slice is above it) and puts it back after, so styling text above never moves
+    /// what the user is reading.
+    var willStyleSlice: ((NSRange) -> Any?)?
+    var didStyleSlice: ((Any?) -> Void)?
 
     /// Highlights the whole text. A very large text gets its first part right away and the
     /// rest in short slices on later run-loop turns, so a huge document appears at once
@@ -105,6 +111,7 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
     func highlightAll(_ textStorage: NSTextStorage) {
         codeBlocks = CodeBlockIndex(scanning: textStorage.string as NSString)
         lines = LineIndex(scanning: textStorage.string as NSString)
+        styledAhead = IndexSet()
         progressiveGeneration += 1
         guard textStorage.length > progressiveThreshold else {
             progressiveCursor = nil
@@ -126,15 +133,48 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
             return
         }
         let end = Self.sliceEnd(in: storage.string as NSString, from: start)
+        let slice = NSRange(location: start, length: end - start)
+        let anchor = willStyleSlice?(slice)
         storage.beginEditing()
-        highlight(storage, in: NSRange(location: start, length: end - start))
+        highlight(storage, in: slice)
         storage.endEditing()
+        didStyleSlice?(anchor)
         progressiveCursor = end
         // A timer (not a queue block) so events are handled between slices.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) { [weak self, weak storage] in
             guard let self, let storage else { return }
             self.highlightNextSlice(storage, generation: generation)
         }
+    }
+
+    /// Ranges past the progressive pass that were styled early because they scrolled into view.
+    private var styledAhead = IndexSet()
+
+    /// Called when the editor scrolls: if what's on screen (plus a screen either side) is
+    /// past where the progressive pass has reached, styles it now, before it's drawn, so
+    /// unstyled text is never shown.
+    func ensureStyled(_ storage: NSTextStorage, visible: NSRange) {
+        guard let cursor = progressiveCursor, storage.length > 0 else { return }
+        let ns = storage.string as NSString
+        let pad = max(visible.length, 2_000)
+        let low = max(0, visible.location - pad), high = min(ns.length, NSMaxRange(visible) + pad)
+        let lines = ns.lineRange(for: NSRange(location: low, length: high - low))
+        let start = max(lines.location, cursor)
+        guard NSMaxRange(lines) > start else { return }
+        let range = NSRange(location: start, length: NSMaxRange(lines) - start)
+        guard let span = Range(range), !styledAhead.contains(integersIn: span) else { return }
+        storage.beginEditing()
+        highlight(storage, in: range)
+        storage.endEditing()
+        styledAhead.insert(integersIn: span)
+    }
+
+    /// How many characters of `range` haven't been styled yet (0 once everything is styled).
+    func unstyledCount(in range: NSRange) -> Int {
+        guard let cursor = progressiveCursor else { return 0 }
+        let start = max(range.location, cursor)
+        guard NSMaxRange(range) > start, let span = Range(NSRange(location: start, length: NSMaxRange(range) - start)) else { return 0 }
+        return span.count - styledAhead.intersection(IndexSet(integersIn: span)).count
     }
 
     /// The end of a slice starting at `start`: just after a blank line about `sliceLength`

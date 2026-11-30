@@ -1,0 +1,118 @@
+# Performance audit: what users can notice
+
+Todd asked whether we gamed the speed numbers. This audit lists every performance change made
+on 2026-11-29 and says what a user could notice. Each claim was checked by running the real app on
+a 10 MB document. Changes that hurt the experience were reverted or fixed, even where that cost speed.
+The audit also turned up older bugs, which are listed separately.
+
+## How it was checked
+
+- **The document.** `audit-10mb.md` is the 10 MB benchmark document (57,050 blocks: paragraphs,
+  lists, tasks, tables, 4,906 code blocks, math and 10 Mermaid diagrams). Sentinel words
+  `AUDITSTART`, `AUDITMIDDLE` and `AUDITEND` sit at its start, middle and end.
+- **The harness.** `Hashmark/App/PerfAudit.swift` is compiled only into audit builds
+  (`HASHMARK_AUDIT`), never into shipping builds. `scripts/perf-audit.sh` runs it on a Release
+  build (split view unless noted). It does the following:
+  - **Jumps** the editor and preview to 100%, 50%, 75%, 25%, 90% and 50% the moment the window
+    appears, then watches for 2 s whether the editor's text moves on its own.
+  - **Scrolls** both from top to bottom while the document is still loading, then again after.
+    It saves a snapshot of the editor and the preview at every step.
+  - **Parks** the preview at the middle for 15 s and watches for jumps.
+  - **Records, per frame,** any unstyled editor text on screen, whether the preview's view is
+    blank, the document height and the status-bar word count.
+  - **Runs these checks** on the whole document: Find (typed into the find bar, then Find
+    Next), preview Find, word count, Export HTML, Export PDF, Print (to PDF), and what
+    accessibility (VoiceOver) can read.
+- **"Before"** is commit `7a61097`, the last commit before the performance work, with the same
+  harness added.
+- **Screenshots.** This Mac doesn't allow screen recording for the terminal, so the frames are
+  the app's own view snapshots (`cacheDisplay` for the editor, `WKWebView.takeSnapshot` for the
+  preview), not screen captures. A snapshot draws what the view would show. It can't show a
+  frame the compositor drops while you scroll.
+
+## Every performance change, and what a user could notice
+
+| # | Change | What a user could notice | Evidence | Outcome |
+| --- | --- | --- | --- | --- |
+| 1 | SwiftSoup 2.9.6 → 2.14.5 (fixes quadratic HTML building) | Nothing on screen. App ~4 MB larger. | Sanitizer and preview-security tests pass. The exported HTML contains the whole document. | Kept |
+| 2 | Code-block index in the editor (no rescans per keystroke) | Nothing | Matches the old scanner over 1.2 million random edits | Kept |
+| 3 | Line index (line numbers by binary search) | Nothing | Matches the old line count over 400,000 random edits | Kept |
+| 4 | Large files (> 256 KB) styled in the background, first 64 KB at once | **Before the fix:** unstyled text if you jumped past the background pass in the first seconds, and the text you were reading could move about a line as text above it was styled (measured in split view; Live mode changes line heights more). | Jumps at 0.2–3.4 s: no unstyled text on screen in any frame, split view or Live mode. Editor parked mid-document during styling: first visible character unchanged in 15 of 15 samples (an earlier run without the fix drifted 41 characters). | **Fixed:** what's on screen (plus a screen either side) is styled before it's drawn, and the view is anchored while text above is styled |
+| 5 | Word count of large files (> 200K characters) on a background thread | **Before the fix:** "0 words" for ~0.5 s after opening | The status bar now reads "Counting words…", then 1,407,030, which matches a fresh count of the whole text | **Fixed** |
+| 6 | One render at a time (edits made meanwhile are rendered together) | While typing in a huge document, the preview updates less often | — | Kept |
+| 7 | Files of 512 KB or more show their opening (~96 KB) in the preview first | For ~11 s at 10 MB (longer while the Mac is busy; ~2–3 s at 1 MB) the preview holds only the beginning: its scrollbar is short; in split view the preview can't follow the editor past the beginning (editor at 47% = section 7,000, preview at section 71); preview Find finds only the beginning. Print and Export aren't affected: they render the whole document first. | `after-scroll-during-load.jpg` | Kept, with a note at the end of the opening: "Showing the beginning of this document — the rest is still rendering…". Next step: fill in the rest progressively so this gap shrinks. |
+| 8 | `content-visibility: auto` on very large previews | **Preview Find for the last word took 129 s (12.9 s without it).** Off-screen heights were estimates, so the scrollbar shifted. | Same run with it overridden off | **Reverted** |
+| 9 | Replacement for 8: on very large previews (> 2M characters of HTML), code blocks and tables scroll sideways only while the pointer is over them | Long code lines and wide tables are clipped until you point at them, then scroll as before. With "Show scroll bars: Always", a scroll bar appears on hover. Nothing changes on normal-sized files. | No freeze when the page arrives (it was 1.3–2.4 s); memory 482 MB (was 1.2 GB) | Kept, disclosed |
+| 10 | Highlight cache 8M → 32M characters | Up to ~30 MB more memory, only for huge documents | — | Kept |
+| 11 | Empty toolbar first, real toolbar after the first frame | **Toolbar buttons popped in a few frames after the window** | — | **Reverted** (costs ~30–50 ms per window) |
+| 12 | Sidebar created when first shown | Nothing (it's hidden until shown) | 10 MB with the sidebar open: no extra stall (longest 146 ms, same as without) | Kept |
+| 13 | Preview web view created right after the first frame; the spare one after the first window instead of at launch | Cold launch: the preview pane stays empty a moment longer (it was always empty until WebKit loaded), and the app freezes ~130 ms right after the window appears while WebKit starts | `scripts/measure-large.sh` | Kept. The 130 ms freeze breaks the 100 ms bar and is on the fix list. |
+| 14 | highlight.js and KaTeX loaded on demand (approved) | The first document with code or math shows its preview ~15–20 ms later; 7.4 MB less memory otherwise | `scripts/measure-lazy.sh` | Kept |
+| 15 | First frame sent to the screen before setup continues (`CATransaction.flush`) | Nothing | — | Kept |
+| 16 | Finished diagrams replace their placeholders in place (was: re-render the whole document) | Nothing bad. Before, a 10 MB document was rendered and replaced a second time (~20 s of WebKit work, with stalls up to 1.6 s). | Preview parked mid-document for 15 s while diagrams finished: top line and position unchanged | Kept |
+| 17 | Print and Export render in the background | No freeze (was 3.7 s at 10 MB), but nothing shows progress while a huge document renders | — | Kept. Progress indicator still to do. |
+| 18 | Timing and audit instrumentation | Nothing. Trace code runs only with `HASHMARK_TRACE_OPEN=1`, the harness only in audit builds. While tracing, App Nap is turned off so the freeze probe's timer is accurate; a window you're looking at isn't napped anyway, so this doesn't flatter the numbers. | Code | n/a |
+
+### Other bugs the audit found (older than today's changes)
+
+| Problem | Effect | Fix |
+| --- | --- | --- |
+| WebKit's inline predictions stayed on in the preview. With a selection in the page (after any preview Find), WebKit re-checked them across the whole page on every update. | Re-render after a preview Find: 5.8 s instead of 1.9 s at 1 MB; **about 15 minutes** at 10 MB (it also stalled Print) | Inline predictions are off in the preview (it isn't a text editor), and the selection is cleared before new content goes in: 0.9 s at 1 MB |
+| Live-mode decorations hashed only their width, so every checkbox had the same hash | Styling large files in Live mode was quadratic: **freezes of 12 s to 132 s** at 10 MB | Hash includes the decoration's kind and line: styling done in 4.8 s, longest stall 116 ms |
+| Diagram completion re-rendered the whole document | See row 16 | See row 16 |
+| Print and Export rendered on the main thread | 3.7 s freeze at 10 MB | See row 17 |
+| Edit ▸ Find does nothing when the preview has focus | No Find at all in preview-only mode | **Not fixed yet** |
+| Jumping deep into never-viewed text of a 10 MB file | 150–360 ms hitch while AppKit lays out text there (the audit's snapshot is included in that time) | Not fixed (AppKit text layout) |
+| The editor's total height is an estimate that grows as text is laid out (2.19M → 2.36M px over a scroll through 10 MB) | The editor's scroll bar thumb slowly changes size | Not fixed (AppKit non-contiguous layout, on since before today) |
+
+## Do Find, Export, Print, word count and VoiceOver work on the whole 10 MB file?
+
+Final build, 10 MB audit document:
+
+| Feature | Result |
+| --- | --- |
+| Find in the editor (typed into the find bar, then Find Next) | `AUDITSTART` found in 0.8 ms, `AUDITMIDDLE` in 83 ms, `AUDITEND` in 172 ms |
+| Find in the preview (WebKit find, split view) | `AUDITEND` found in 0.96–1.2 s |
+| Find in preview-only mode | **Not available:** the menu item reaches nothing (an older bug, above) |
+| Word count | Shows "Counting words…" for ~0.5 s, then 1,407,030, equal to a fresh count of the whole text |
+| Export HTML | Complete: 29 MB, contains start, middle and end. Rendered in the background: no freeze. |
+| Export PDF | Complete: 8,281 pages, 56 MB, contains start and end. **Takes ~24 minutes** at this size. |
+| Print | Same code path as Export PDF (printed to a PDF file). It was still printing at the 25-minute cap (38 MB written); expected to finish like Export PDF. |
+| VoiceOver, editor | The editor's accessibility value is all 10,000,220 characters, including the middle and end |
+| VoiceOver, preview | **Not proven.** Accessibility queries from this terminal return wrong data for every app (Finder too), and the in-app query couldn't reach WebKit's tree. Todd: open the file, turn on VoiceOver, put it in the preview and use VO-F to find `AUDITEND`. |
+
+## Before and after: scrolling a 10 MB file
+
+Each sheet shows the editor (top) above the preview (bottom), with the time since the window
+appeared. Labels in red mean unstyled text or a blank preview.
+
+- **Before** (`7a61097`): the window appeared 10.2 s after launch. The preview stayed **blank for
+  the whole 2.5-minute run**: the HTML sanitizer never finished.
+  - ![](perf-audit/before-scroll-during-load.jpg)
+  - ![](perf-audit/before-scroll-after-165s.jpg)
+- **After**, jumping the moment the window appeared (0.6 s after launch). The editor is styled in
+  every frame; the preview is blank only at 0.2 s, before WebKit has loaded, then shows the
+  opening.
+  - ![](perf-audit/after-jumps-right-after-open.jpg)
+- **After**, scrolling while the document loads. The preview holds the opening until the whole
+  document arrives (~18 s in this run, slowed by the audit's own snapshots; ~11 s otherwise); see row 7.
+  - ![](perf-audit/after-scroll-during-load.jpg)
+- **After**, scrolling once everything has loaded: no blank preview in any frame.
+  - ![](perf-audit/after-scroll-after-load.jpg)
+- **After**, Live mode, jumping right after opening: no unstyled text on screen.
+  - ![](perf-audit/after-live-mode-jumps.jpg)
+
+## Where this leaves the speed bar
+
+Steve's revised bar, `scripts/measure-large.sh` (Release, worst of 2 warm opens):
+
+| | 10 KB | 1 MB | 10 MB | Bar |
+| --- | ---: | ---: | ---: | --- |
+| Warm: window + first editor screen | 155 ms | 209 ms | 491 ms | < 200 ms |
+| Warm: preview first screen | 170 ms | 270 ms | 572 ms | < 200 ms (< 500 ms at 10 MB) |
+| Cold: launch to a visible document | 269 ms | 316 ms | 597 ms | < 500 ms |
+| Longest freeze once a window is up | 127 ms | 116 ms | 144 ms | ≤ 100 ms |
+
+So 10 KB meets everything except the cold freeze, and 1 MB and 10 MB don't meet the bar yet. The
+remaining work: render only the visible part first at any size, keep big hand-offs to WebKit off
+the main thread, and start WebKit before a cold launch's first window appears.

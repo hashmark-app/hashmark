@@ -134,6 +134,9 @@
       editing = null;
       // See .mdr-large in preview.css.
       container.classList.toggle("mdr-large", html.length > 2000000);
+      // A selection left in the page (e.g. by Find) made replacing a large page very slow in WebKit.
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount) selection.removeAllRanges();
       container.innerHTML = html;
       if (anchor && anchor.line > 0) {
         const line = anchor.line > shift.after ? anchor.line + shift.delta : anchor.line;
@@ -151,6 +154,25 @@
         else pendingFocus = null;
       }
       return true;
+    },
+
+    // Finished diagrams replace their placeholders in place (items: [{key, html}], made by
+    // the app's sanitizer), so the rest of the page is left alone.
+    replaceDiagrams(items) {
+      let replaced = 0;
+      for (const item of items) {
+        const old = doc.querySelector('[data-diagram-key="' + item.key + '"]');
+        if (!old) continue;
+        const template = doc.createElement("template");
+        template.innerHTML = item.html;
+        const node = template.content.firstElementChild;
+        if (!node) continue;
+        const line = old.getAttribute("data-line");
+        if (line) node.setAttribute("data-line", line);
+        old.replaceWith(node);
+        replaced++;
+      }
+      return replaced;
     },
 
     // Scroll so that the given (fractional) source line is at the top.
