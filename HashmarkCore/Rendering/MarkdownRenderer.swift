@@ -54,6 +54,8 @@ public struct OutlineHeading: Equatable, Hashable {
 public enum MarkdownRenderer {
     private static let extensionNames = ["table", "strikethrough", "autolink", "tasklist"]
     private static let registerOnce: Void = { cmark_gfm_core_extensions_ensure_registered() }()
+    /// Registers the GFM extensions with cmark (once).
+    static var ensureExtensionsRegistered: Void { registerOnce }
 
     public static func render(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let preprocessed = MarkdownPreprocessor.process(markdown)
