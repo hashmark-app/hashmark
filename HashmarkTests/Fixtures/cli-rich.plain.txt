@@ -1,15 +1,11 @@
----
-title: Release notes
----
-
 # Hashmark 1.0
 
 A fast Markdown editor with a live preview, `inline code`, ~~old stuff~~ and a link to the site (https://example.com/hashmark).
 
 ## What’s new
 
-- [x] Find in the preview
-- [ ] The `hashmark` command
+[x] Find in the preview
+[ ] The `hashmark` command
 - Nested list:
   - one
   - two

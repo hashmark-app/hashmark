@@ -12,10 +12,13 @@ public enum TerminalRenderer {
         public var styled: Bool
         /// Wrap paragraphs at this many columns (nil: don't wrap).
         public var width: Int?
+        /// Show YAML front matter (dimmed when styled); hidden by default.
+        public var frontMatter: Bool
 
-        public init(styled: Bool, width: Int?) {
+        public init(styled: Bool, width: Int?, frontMatter: Bool = false) {
             self.styled = styled
             self.width = width
+            self.frontMatter = frontMatter
         }
     }
 
@@ -37,7 +40,7 @@ public enum TerminalRenderer {
 
         let writer = Writer(options: options)
         var lines: [String] = []
-        if let frontMatter {
+        if let frontMatter, options.frontMatter {
             lines += frontMatter.split(separator: "\n", omittingEmptySubsequences: false).map {
                 writer.line([Run(String($0), Style(dim: true))])
             }
@@ -48,7 +51,8 @@ public enum TerminalRenderer {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// YAML front matter (`---` … `---` at the very start), shown dimmed rather than parsed.
+    /// YAML front matter (`---` … `---` at the very start): left out, or with `--front-matter`
+    /// shown dimmed rather than parsed.
     static func splitFrontMatter(_ text: String) -> (String?, String) {
         guard text.hasPrefix("---\n") || text.hasPrefix("---\r\n") else { return (nil, text) }
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -169,19 +173,20 @@ public enum TerminalRenderer {
             var item = cmark_node_first_child(node)
             var first = true
             while let current = item {
-                var marker: String
+                let typeName = cmark_node_get_type_string(current).map { String(cString: $0) } ?? ""
+                let isTask = typeName == "tasklist"
+                let checkbox = !isTask ? "" : cmark_gfm_extensions_get_tasklist_item_checked(current)
+                    ? (styled ? "☑ " : "[x] ") : (styled ? "☐ " : "[ ] ")
+                let marker: String
                 if ordered {
-                    marker = "\(number). "
+                    marker = "\(number). " + checkbox
                     number += 1
+                } else if isTask {
+                    marker = checkbox // a task item shows its checkbox in place of the bullet
                 } else {
                     marker = styled ? (depth % 2 == 0 ? "• " : "◦ ") : "- "
                 }
-                let typeName = cmark_node_get_type_string(current).map { String(cString: $0) } ?? ""
-                if typeName == "tasklist" {
-                    let checked = cmark_gfm_extensions_get_tasklist_item_checked(current)
-                    marker += styled ? (checked ? "☑ " : "☐ ") : (checked ? "[x] " : "[ ] ")
-                }
-                let markerRun = Run(marker, Style(dim: !ordered && styled, color: nil))
+                let markerRun = Run(marker, Style(dim: !ordered && !isTask && styled, color: nil))
                 let indent = Run(String(repeating: " ", count: marker.count))
                 if !first && !tight { lines.append(line(prefix, trimTrailing: true)) }
                 lines += blocks(of: current, prefix: prefix + [indent], firstPrefix: (first ? firstPrefix : prefix) + [markerRun], tight: tight)

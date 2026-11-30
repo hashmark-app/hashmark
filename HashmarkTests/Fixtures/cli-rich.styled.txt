@@ -1,7 +1,3 @@
-[2m---[0m
-[2mtitle: Release notes[0m
-[2m---[0m
-
 [2m# [0m[1;4;38;5;213mHashmark 1.0[0m
 
 A [1mfast[0m Markdown editor with a [3mlive[0m preview, [38;5;216minline code[0m,
@@ -9,8 +5,8 @@ A [1mfast[0m Markdown editor with a [3mlive[0m preview, [38;5;216minline co
 
 [2m## [0m[1;38;5;117mWhat’s new[0m
 
-[2m• ☑ [0mFind in the preview
-[2m• ☐ [0mThe [38;5;216mhashmark[0m command
+☑ Find in the preview
+☐ The [38;5;216mhashmark[0m command
 [2m• [0mNested list:
   [2m◦ [0mone
   [2m◦ [0mtwo

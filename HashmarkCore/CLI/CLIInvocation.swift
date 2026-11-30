@@ -5,7 +5,7 @@ import Foundation
 ///
 ///     hashmark [--wait] [<file|folder> ...]   open in Hashmark (no files and piped input, or "-":
 ///                                             the input opens as a new, untitled document)
-///     hashmark cat [--color=auto|always|never] [--width N] [<file> | -]
+///     hashmark cat [--color=auto|always|never] [--width N] [--front-matter] [<file> | -]
 ///                                             print the document, rendered for the terminal
 ///     hashmark --help | --version
 public struct CLIInvocation: Equatable {
@@ -77,11 +77,14 @@ public struct CatRequest: Equatable {
     public var color: Color = .auto
     /// Wrap at this many columns (nil: the terminal's width, or no wrapping when piped).
     public var width: Int?
+    /// Show YAML front matter (hidden by default).
+    public var frontMatter = false
 
-    public init(path: String? = nil, color: Color = .auto, width: Int? = nil) {
+    public init(path: String? = nil, color: Color = .auto, width: Int? = nil, frontMatter: Bool = false) {
         self.path = path
         self.color = color
         self.width = width
+        self.frontMatter = frontMatter
     }
 
     static func parse(_ arguments: ArraySlice<String>, standardInputIsTerminal: Bool) throws -> CatRequest {
@@ -102,6 +105,7 @@ public struct CatRequest: Equatable {
                 guard let color = Color(rawValue: value) else { throw CLIError.invalidValue(option: "--color", value: value) }
                 request.color = color
             case "--no-color": request.color = .never
+            case "--front-matter": request.frontMatter = true
             case "--width":
                 guard let value = inlineValue ?? args.popFirst() else { throw CLIError.missingValue("--width") }
                 guard let width = Int(value), width >= 20 else { throw CLIError.invalidValue(option: "--width", value: value) }
@@ -162,6 +166,7 @@ public enum CLIHelp {
       --no-color                   Same as --color=never
       --width N                    Wrap at N columns (default: the terminal's width;
                                    no wrapping when piped)
+      --front-matter               Show YAML front matter (hidden by default)
 
     Examples:
       hashmark README.md

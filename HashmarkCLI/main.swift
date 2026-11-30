@@ -57,7 +57,7 @@ enum Cat {
         case .auto: styled = terminal && ProcessInfo.processInfo.environment["NO_COLOR"].map(\.isEmpty) ?? true
         }
         let width = request.width ?? (terminal ? terminalWidth() : nil)
-        FileHandle.standardOutput.write(Data(TerminalRenderer.render(text, options: .init(styled: styled, width: width)).utf8))
+        FileHandle.standardOutput.write(Data(TerminalRenderer.render(text, options: .init(styled: styled, width: width, frontMatter: request.frontMatter)).utf8))
         return ExitCode.ok
     }
 

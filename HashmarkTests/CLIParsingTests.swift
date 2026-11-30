@@ -33,6 +33,7 @@ final class CLIParsingTests: XCTestCase {
         XCTAssertEqual(try parse(["cat", "--no-color", "--width", "60", "a.md"]), .cat(CatRequest(path: "a.md", color: .never, width: 60)))
         XCTAssertEqual(try parse(["cat", "--width=100", "-"]), .cat(CatRequest(path: nil, width: 100)))
         XCTAssertEqual(try parse(["cat"], tty: false), .cat(CatRequest()))
+        XCTAssertEqual(try parse(["cat", "--front-matter", "a.md"]), .cat(CatRequest(path: "a.md", frontMatter: true)))
         XCTAssertEqual(try parse(["cat", "--help"]), .help)
         XCTAssertThrowsError(try parse(["cat"])) { XCTAssertEqual($0 as? CLIError, .catNeedsInput) }
         XCTAssertThrowsError(try parse(["cat", "a", "b"])) { XCTAssertEqual($0 as? CLIError, .tooManyFiles) }
