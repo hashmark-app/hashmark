@@ -122,7 +122,9 @@ enum FolderOpener {
         open(folder)
     }
 
-    static func open(_ folder: URL) {
+    /// Opens the folder's preferred document with the Files sidebar; `completion` gets the
+    /// document (nil if none was opened).
+    static func open(_ folder: URL, completion: ((NSDocument?) -> Void)? = nil) {
         var target = preferredDocument(in: folder)
         if target == nil {
             let alert = NSAlert()
@@ -130,20 +132,22 @@ enum FolderOpener {
             alert.informativeText = "Create a README.md there to get started?"
             alert.addButton(withTitle: "Create README.md")
             alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            guard alert.runModal() == .alertFirstButtonReturn else { completion?(nil); return }
             let readme = folder.appendingPathComponent("README.md")
             do {
                 try "# \(folder.lastPathComponent)\n\n".write(to: readme, atomically: true, encoding: .utf8)
             } catch {
                 NSApp.presentError(error)
+                completion?(nil)
                 return
             }
             target = readme
         }
-        guard let target else { return }
+        guard let target else { completion?(nil); return }
         NSDocumentController.shared.openDocument(withContentsOf: target, display: true) { document, _, error in
-            if let error { NSApp.presentError(error); return }
+            if let error { NSApp.presentError(error) }
             (document as? MarkdownDocument)?.mainController?.showFiles(nil)
+            completion?(document)
         }
     }
 }

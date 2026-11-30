@@ -44,6 +44,8 @@ enum MainMenu {
         add(menu, "About \(appName)", #selector(AppDelegate.showAbout(_:)))
         menu.addItem(.separator())
         add(menu, "Make \(appName) the Default Markdown App", #selector(AppDelegate.makeDefaultMarkdownApp(_:)))
+        add(menu, "Install Command Line Tool…", #selector(AppDelegate.installCommandLineTool(_:)))
+        add(menu, "Uninstall Command Line Tool…", #selector(AppDelegate.uninstallCommandLineTool(_:)))
         menu.addItem(.separator())
         let services = NSMenu(title: "Services")
         add(menu, "Services", nil).submenu = services

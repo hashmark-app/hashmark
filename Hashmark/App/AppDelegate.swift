@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         OpenTrace.mark("will finish launching")
+        CLIServer.shared.start() // the `hashmark` command can reach the app from here on
         LegacyMigration.run()
         OpenTrace.mark("migration")
         DiagramCache.shared.isRenderingAvailable = true
@@ -89,6 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         FolderOpener.chooseAndOpen()
     }
 
+    @objc func installCommandLineTool(_ sender: Any?) { CLIInstaller.install() }
+    @objc func uninstallCommandLineTool(_ sender: Any?) { CLIInstaller.uninstall() }
+
     @objc func makeDefaultMarkdownApp(_ sender: Any?) {
         DefaultAppPrompt.makeDefault()
     }
@@ -109,6 +113,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if menuItem.action == #selector(toggleVimMode(_:)) {
             menuItem.state = AppSettings.vimMode ? .on : .off
         }
+        if menuItem.action == #selector(installCommandLineTool(_:)) {
+            menuItem.title = CLIInstaller.isInstalled ? "Command Line Tool Installed" : "Install Command Line Tool…"
+            return !CLIInstaller.isInstalled
+        }
+        if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.linkIsHashmarks }
         return true
     }
 
@@ -126,4 +135,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
 final class DocumentController: NSDocumentController {
     override var defaultType: String? { "net.daringfireball.markdown" }
+
+    /// Files without a Markdown or text type (git's COMMIT_EDITMSG, a README with no extension)
+    /// open as Markdown instead of failing; `hashmark` and EDITOR hand the app such files.
+    override func typeForContents(of url: URL) throws -> String {
+        if let type = try? super.typeForContents(of: url), documentClass(forType: type) != nil { return type }
+        return "net.daringfireball.markdown"
+    }
+
+    /// A folder opens its README (or first Markdown file) with the Files sidebar.
+    override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
+                               completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue,
+           url.pathExtension.isEmpty || url.pathExtension.lowercased() != "textbundle" {
+            FolderOpener.open(url) { completionHandler($0, false, nil) }
+            return
+        }
+        super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
+    }
 }

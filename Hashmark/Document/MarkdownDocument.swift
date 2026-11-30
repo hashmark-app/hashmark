@@ -72,6 +72,15 @@ final class MarkdownDocument: NSDocument {
 
     // MARK: Reading & writing
 
+    /// Saving keeps a file's own name: COMMIT_EDITMSG, README or notes.txt opened as Markdown
+    /// stays as it is (NSDocument would add ".md", and git then couldn't find its message).
+    override func fileNameExtension(forType typeName: String, saveOperation: NSDocument.SaveOperationType) -> String? {
+        if let url = fileURL, saveOperation == .saveOperation || saveOperation == .autosaveInPlaceOperation {
+            return url.pathExtension.isEmpty ? nil : url.pathExtension
+        }
+        return super.fileNameExtension(forType: typeName, saveOperation: saveOperation)
+    }
+
     override func data(ofType typeName: String) throws -> Data {
         if Thread.isMainThread { mainController?.commitEditing() }
         let snapshot = text
@@ -163,6 +172,7 @@ final class MarkdownDocument: NSDocument {
     override func close() {
         if let old = printPDF { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
         super.close()
+        CLIServer.shared.documentDidClose(self) // `hashmark --wait` waiting on it
     }
 }
 
