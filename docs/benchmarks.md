@@ -214,3 +214,45 @@ something useful is on screen in under a second while the rest renders.
 
 The whole growth since the framework split is SwiftSoup 2.14.5: its prelinked object file is
 5.5 MB per architecture, up from 1.0 MB. The app is universal (arm64 + x86_64).
+
+### Size work, 2026-11-30 (`scripts/measure-size.sh`; sizes in MB = 10⁶ bytes, on disk)
+
+What the 16.33 MB Release app was made of before the cuts:
+
+| Part | MB | Notes |
+| --- | ---: | --- |
+| HashmarkCore binary | 7.39 | Universal; per arm64 slice (link map): SwiftSoup 2.70, our renderer 0.28, cmark-gfm 0.21 |
+| mermaid.min.js | 5.76 | Only loaded for documents with diagrams |
+| App binary | 1.97 | Universal; 0.96 per slice, almost all our code |
+| Icon (Assets.car) | 0.35 | |
+| Quick Look + thumbnail extensions | 0.30 | Small: they share HashmarkCore and its resources (no copies) |
+| katex.min.js | 0.27 | No KaTeX fonts are shipped: math is MathML, drawn with system fonts |
+| highlight.min.js | 0.13 | Core plus common languages already |
+| Emoji table, CSS, bridge, plists, signatures | ~0.16 | |
+| **Total** | **16.33** | 6.22 MB zipped |
+
+Cuts, one commit each, measured before and after (Release, universal):
+
+| Commit | On disk | Zipped | What it does to the user |
+| --- | ---: | ---: | --- |
+| Before | 16.33 MB | 6.22 MB | |
+| `dd0a93b` SwiftSoup's symbols no longer exported from HashmarkCore (lets dead stripping work) | 16.08 MB | 6.11 MB | Nothing |
+| `9b7f9fd` mermaid.min.js shipped LZFSE-compressed, decompressed in the background as a document with diagrams opens | 11.98 MB | 6.10 MB | Nothing: first diagram 334 ms after its web view (338 before) |
+| `0d04762` highlight.js and KaTeX shipped LZFSE-compressed | 11.71 MB | 6.11 MB | Nothing |
+
+Checked after the cuts: a window and two tabbed windows are pixel-identical to before
+(`perf-audit/window-*-size-cuts.png`, `perf-audit/tabs-*-size-cuts.png`; the window includes
+highlighted code, math and a Mermaid diagram in the preview); cold launch, interleaved with the
+build before the cuts, median of 10: 429 → 416 ms (10 KB), 441 → 418 ms (10 MB); the 12-cell
+table meets the bar with the spare window on and off.
+
+Measured but not done: Swift reflection metadata off saves 0.15 MB, but string interpolation of
+enum values relies on it.
+
+**Under 10 MB needs a decision** (not taken):
+
+| Option | App size | Cost |
+| --- | ---: | --- |
+| Apple silicon only (drop the x86_64 slice) | 7.03 MB (measured) | Intel Macs can no longer run Hashmark; a build setting |
+| Replace SwiftSoup: HTML generated from cmark's tree with the allowlist applied there | ~6.5 MB universal (estimated from the link map) | ~2 weeks; rewrites the sanitizer (the security boundary); also faster renders (`docs/perf-deep-dive.md`) |
+| Both | ~4 MB | Both |
