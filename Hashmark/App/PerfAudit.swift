@@ -497,7 +497,7 @@ enum PerfAudit {
             let ok = NSEqualRanges(c.textView.selectedRange(), ns.range(of: word))
             if ok || waited >= 100 {
                 var updated = find
-                updated[word] = ["found": ok, "ms": now() - t0]
+                updated[word] = ["found": ok, "ms": now() - t0, "selected": NSStringFromRange(c.textView.selectedRange())]
                 return editorFind(c, words: Array(words.dropFirst()), results: updated, then: next)
             }
             waited += 1

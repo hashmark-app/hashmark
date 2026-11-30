@@ -1415,9 +1415,25 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// Edit ▸ Find reaches this when the preview has focus (the editor, a text view, handles
     /// it itself when it has focus). The menu items' tags are the same in both enums.
     @objc func performFindPanelAction(_ sender: Any?) {
+        // From the editor's find bar (its field isn't inside the text view, so the action comes
+        // up the responder chain to here): it's the editor's search.
+        if editorHasFocus { return textView.performFindPanelAction(sender) }
         guard let tag = (sender as? NSValidatedUserInterfaceItem)?.tag,
               let action = NSTextFinder.Action(rawValue: tag) else { return }
         previewTextFinder().performAction(action)
+    }
+
+    /// Whether keyboard focus is in the editor or its find bar.
+    private var editorHasFocus: Bool {
+        guard let responder = window?.firstResponder else { return false }
+        var view: NSView? = responder as? NSView
+        // A text field being edited has the window's field editor as first responder.
+        if let editor = responder as? NSTextView, editor.isFieldEditor { view = editor.delegate as? NSView ?? editor }
+        while let v = view {
+            if v === editorScrollView { return true }
+            view = v.superview
+        }
+        return false
     }
 
     private func previewTextFinder() -> NSTextFinder {
@@ -1469,8 +1485,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off
             return true
         case #selector(performFindPanelAction(_:)):
+            if editorHasFocus { return textView.validateMenuItem(menuItem) }
             guard let action = NSTextFinder.Action(rawValue: menuItem.tag), viewMode.showsPreview else { return false }
-            return previewTextFinder().validateAction(action)
+            // Validating doesn't create the preview's text finder; showing the find bar does.
+            guard let previewFinder else { return action == .showFindInterface }
+            return previewFinder.validateAction(action)
         default:
             return responds(to: menuItem.action)
         }
