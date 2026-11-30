@@ -85,10 +85,44 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
 
     var isIdle: Bool { queue.isEmpty && inFlight == nil }
 
+    /// The decompressed script, prepared in the background as a document with diagrams opens.
+    private static let preparedLock = NSLock()
+    private static var prepared: String?
+    private static var preparing = false
+
+    /// Decompresses mermaid.min.js in the background if `text` has a Mermaid block, so the first
+    /// diagram doesn't wait for it (called as a document is read).
+    static func prepareScript(ifNeededFor text: String) {
+        guard text.contains("```mermaid") || text.contains("~~~mermaid") else { return }
+        let start = preparedLock.withLock { () -> Bool in
+            guard prepared == nil, !preparing else { return false }
+            preparing = true
+            return true
+        }
+        guard start else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let script = mermaidScript()
+            preparedLock.withLock { prepared = script; preparing = false }
+        }
+    }
+
+    /// The script: prepared already, or decompressed now.
+    private static func loadScript() -> String? {
+        if let script = preparedLock.withLock({ prepared }) { return script }
+        return mermaidScript()
+    }
+
+    /// mermaid.min.js, shipped LZFSE-compressed (1.7 MB instead of 5.8 MB; decompressing takes ~7 ms).
+    static func mermaidScript(in bundle: Bundle = .main) -> String? {
+        guard let url = bundle.url(forResource: "mermaid.min.js", withExtension: "lzfse"),
+              let compressed = try? Data(contentsOf: url),
+              let data = try? (compressed as NSData).decompressed(using: .lzfse) as Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     private func ensureWebView() {
         guard webView == nil, !queue.isEmpty else { return }
-        guard let url = Bundle.main.url(forResource: "mermaid.min", withExtension: "js"),
-              let script = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let script = Self.loadScript() else {
             failAll("Mermaid is not available")
             return
         }
@@ -163,7 +197,13 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         "data:image/svg+xml;base64," + Data(svg.utf8).base64EncodedString()
     }
 
+    private var hasDrawnOne = false
+
     private func complete(_ source: String, with entry: DiagramCache.Entry) {
+        if !hasDrawnOne {
+            hasDrawnOne = true
+            OpenTrace.mark("first diagram drawn")
+        }
         DiagramCache.shared.store(entry, for: source)
         inFlight = nil
         NotificationCenter.default.post(name: .diagramsRendered, object: self)

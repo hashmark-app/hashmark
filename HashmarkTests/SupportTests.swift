@@ -55,3 +55,14 @@ final class SupportTests: XCTestCase {
         XCTAssertEqual(feedback?.scheme, "mailto")
     }
 }
+
+/// Mermaid ships compressed: what the app decompresses is exactly the vendored script.
+final class CompressedMermaidTests: XCTestCase {
+    func testShippedMermaidIsTheVendoredScript() throws {
+        let shipped = try XCTUnwrap(MermaidRenderer.mermaidScript(), "mermaid.min.js.lzfse missing or unreadable")
+        let vendored = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Hashmark/Resources/Vendor/mermaid.min.js")
+        XCTAssertEqual(shipped, try String(contentsOf: vendored, encoding: .utf8))
+        XCTAssertNil(Bundle.main.url(forResource: "mermaid.min", withExtension: "js"), "the uncompressed copy isn't shipped")
+    }
+}

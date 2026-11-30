@@ -63,6 +63,19 @@ targets:
     platform: macOS
     sources:
       - path: Hashmark
+        # Shipped compressed (see "Compress Mermaid" below); the original stays in the repo.
+        excludes:
+          - "Resources/Vendor/mermaid.min.js"
+    postCompileScripts:
+      - name: Compress Mermaid
+        # mermaid.min.js (5.8 MB) goes into the app as LZFSE (1.7 MB); MermaidRenderer
+        # decompresses it (~7 ms) when the first diagram needs it.
+        script: |
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_0}" -o "${SCRIPT_OUTPUT_FILE_0}"
+        inputFiles:
+          - $(SRCROOT)/Hashmark/Resources/Vendor/mermaid.min.js
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/mermaid.min.js.lzfse
     dependencies:
       - target: HashmarkCore
         embed: true

@@ -97,6 +97,7 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark(String(format: "decoded (%.1f ms, %d bytes, main=%d)", (CFAbsoluteTimeGetCurrent() - t0) * 1000, bytes, Thread.isMainThread ? 1 : 0))
         text = decoded
         ScriptEngine.shared.prewarmInBackground(ifNeededFor: decoded)
+        MermaidRenderer.prepareScript(ifNeededFor: decoded)
         // Opening (no window yet): start rendering now, while the window is built.
         if windowControllers.isEmpty {
             earlyRender = StagedRender(source: decoded, options: DocumentWindowController.previewRenderOptions)
