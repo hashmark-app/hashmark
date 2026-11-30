@@ -51,6 +51,10 @@ targets:
         INSTALL_PATH: "@rpath"
         DYLIB_INSTALL_NAME_BASE: "@rpath"
         APPLICATION_EXTENSION_API_ONLY: NO
+        # SwiftSoup is linked into this framework statically; exporting its public API from the
+        # framework made the linker keep all of it. Unexported, dead stripping removes what the
+        # sanitizer never calls. ($$ is a literal $: Swift symbols start with $s.)
+        OTHER_LDFLAGS: ["$(inherited)", "-Wl,-unexported_symbol,_$$s9SwiftSoup*"]
       configs:
         Release:
           STRIP_STYLE: non-global
