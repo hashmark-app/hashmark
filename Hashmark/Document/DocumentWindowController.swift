@@ -173,7 +173,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         OpenTrace.mark("text view created")
 
         OpenTrace.mark("preview created")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+        let window = DocumentWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.minSize = NSSize(width: 480, height: 320)
@@ -1615,5 +1615,52 @@ private final class ProgressStrip: NSView {
 
     #if DEBUG || HASHMARK_AUDIT
     var fractionShown: Double { (subviews.first { $0 is NSProgressIndicator } as? NSProgressIndicator)?.doubleValue ?? -1 }
+    #endif
+}
+
+/// The document window.
+///
+/// Its key-view loop (the order Tab-style keyboard navigation moves focus between views) is
+/// worked out when keyboard navigation first needs it, not each time AppKit asks for it to
+/// be recalculated. AppKit asks every time a window joins a tab group, for every window in
+/// the group: ~14–22 ms per document opened, almost all of it for windows nobody tabs through.
+final class DocumentWindow: NSWindow {
+    private var keyViewLoopIsStale = false
+
+    override func recalculateKeyViewLoop() {
+        keyViewLoopIsStale = true
+    }
+
+    /// Works out the key-view loop now if it's out of date.
+    func updateKeyViewLoopIfNeeded() {
+        guard keyViewLoopIsStale else { return }
+        keyViewLoopIsStale = false
+        let t0 = CFAbsoluteTimeGetCurrent()
+        super.recalculateKeyViewLoop()
+        if OpenTrace.enabled { OpenTrace.mark(String(format: "key view loop %.1f ms", (CFAbsoluteTimeGetCurrent() - t0) * 1000)) }
+    }
+
+    override func selectNextKeyView(_ sender: Any?) {
+        updateKeyViewLoopIfNeeded()
+        super.selectNextKeyView(sender)
+    }
+
+    override func selectPreviousKeyView(_ sender: Any?) {
+        updateKeyViewLoopIfNeeded()
+        super.selectPreviousKeyView(sender)
+    }
+
+    override func selectKeyView(following view: NSView) {
+        updateKeyViewLoopIfNeeded()
+        super.selectKeyView(following: view)
+    }
+
+    override func selectKeyView(preceding view: NSView) {
+        updateKeyViewLoopIfNeeded()
+        super.selectKeyView(preceding: view)
+    }
+
+    #if DEBUG
+    var keyViewLoopIsStaleForTesting: Bool { keyViewLoopIsStale }
     #endif
 }

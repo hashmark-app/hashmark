@@ -74,6 +74,25 @@ final class WindowIntegrationTests: XCTestCase {
         return try? result?.get()
     }
 
+    /// The key-view loop is worked out when keyboard navigation first needs it: moving focus
+    /// with Control-Tab still goes from the editor to the next view, as with AppKit's own loop.
+    func testKeyViewLoopIsWorkedOutWhenNeeded() throws {
+        let (_, controller) = try open()
+        let window = try XCTUnwrap(controller.window as? DocumentWindow)
+        window.recalculateKeyViewLoop() // what AppKit does as a window joins a tab group
+        XCTAssertTrue(window.keyViewLoopIsStaleForTesting, "not computed on request")
+        XCTAssertTrue(window.makeFirstResponder(controller.textView))
+        window.selectKeyView(following: controller.textView)
+        XCTAssertFalse(window.keyViewLoopIsStaleForTesting, "computed when navigation needed it")
+        let moved = try XCTUnwrap(window.firstResponder as? NSView)
+        XCTAssertFalse(moved === controller.textView, "focus moved on from the editor")
+        // The same order AppKit's own recalculation gives.
+        let expected = controller.textView.nextValidKeyView
+        window.recalculateKeyViewLoop()
+        window.updateKeyViewLoopIfNeeded()
+        XCTAssertTrue(controller.textView.nextValidKeyView === expected)
+    }
+
     /// Edit ▸ Find with only the preview showing: Cmd-F opens the find bar over the preview,
     /// and Find Next selects (and so highlights) the match, including the document's last word.
     func testFindInPreviewOnlyMode() throws {
