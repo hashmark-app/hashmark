@@ -100,6 +100,14 @@ targets:
         embed: true
       - target: HashmarkThumbnail
         embed: true
+      # The `hashmark` command, in Contents/Helpers (Contents/MacOS would clash with
+      # "Hashmark" on a case-insensitive disk).
+      - target: HashmarkCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark
@@ -111,6 +119,28 @@ targets:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
+  HashmarkCLI:
+    # The `hashmark` command line tool (HashmarkCLI/main.swift; parsing and rendering are in
+    # HashmarkCore/CLI). Uses the app's HashmarkCore framework.
+    type: tool
+    platform: macOS
+    sources:
+      - path: HashmarkCLI
+    dependencies:
+      - target: HashmarkCore
+        embed: false
+    settings:
+      base:
+        PRODUCT_NAME: hashmark
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark.cli
+        LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks"]
+        SKIP_INSTALL: YES
+        # Signed like the app and its extensions (hardened runtime with library validation
+        # would refuse an ad-hoc-signed HashmarkCore).
+      configs:
+        Release:
+          # A command, not a hot path: built for size (the rendering is in HashmarkCore).
+          SWIFT_OPTIMIZATION_LEVEL: "-Osize"
   HashmarkQuickLook:
     type: app-extension
     platform: macOS
