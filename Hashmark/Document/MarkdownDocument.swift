@@ -20,7 +20,7 @@ final class MarkdownDocument: NSDocument {
 
     override func makeWindowControllers() {
         OpenTrace.mark("makeWindowControllers")
-        addWindowController(DocumentWindowController())
+        addWindowController(WindowPool.take())
         OpenTrace.mark("window controller created")
     }
 

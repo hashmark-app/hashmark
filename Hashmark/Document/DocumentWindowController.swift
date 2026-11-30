@@ -896,6 +896,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         ensureSidebarItem()
         OpenTrace.mark("setup finished")
         PreviewPool.prewarmSoon()
+        WindowPool.prewarmSoon()
     }
 
     /// The sidebar's split item, created (collapsed unless the sidebar is shown) on first use.
