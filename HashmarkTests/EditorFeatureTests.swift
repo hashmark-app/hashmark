@@ -233,13 +233,34 @@ final class EditorPasteTests: XCTestCase, MarkdownTextViewHost {
         XCTAssertEqual(hiddenText(storage), "")
     }
 
+    /// Hidden markup becomes null glyphs in Live mode; outside it, glyphs are AppKit's own.
+    func testHiddenMarkupGlyphsOnlyInLiveMode() {
+        let highlighter = MarkdownHighlighter(font: .monospacedSystemFont(ofSize: 13, weight: .regular))
+        textView.textStorage?.delegate = highlighter
+        highlighter.live = LiveStyler(bodyFont: .systemFont(ofSize: 15), monoFont: .monospacedSystemFont(ofSize: 13, weight: .regular))
+        let layoutManager = textView.layoutManager as! LiveLayoutManager
+        layoutManager.isLive = true
+        textView.string = "Intro **bold** end\n"
+        highlighter.highlightAll(textView.textStorage!)
+        layoutManager.ensureLayout(for: textView.textContainer!)
+        let star = layoutManager.glyphIndexForCharacter(at: 6)
+        XCTAssertEqual(layoutManager.propertyForGlyph(at: star), .null, "** hidden in Live mode")
+        XCTAssertNotEqual(layoutManager.propertyForGlyph(at: layoutManager.glyphIndexForCharacter(at: 8)), .null, "text shown")
+
+        layoutManager.isLive = false
+        layoutManager.invalidateGlyphs(forCharacterRange: NSRange(location: 0, length: textView.string.utf16.count), changeInLength: 0, actualCharacterRange: nil)
+        layoutManager.ensureLayout(for: textView.textContainer!)
+        XCTAssertNotEqual(layoutManager.propertyForGlyph(at: layoutManager.glyphIndexForCharacter(at: 6)), .null, "outside Live mode, AppKit's glyphs")
+    }
+
     func testLiveCheckboxClickTogglesTask() {
         let highlighter = MarkdownHighlighter(font: .monospacedSystemFont(ofSize: 13, weight: .regular))
         textView.textStorage?.delegate = highlighter
         highlighter.live = LiveStyler(bodyFont: .systemFont(ofSize: 15), monoFont: .monospacedSystemFont(ofSize: 13, weight: .regular))
+        let layoutManager = textView.layoutManager as! LiveLayoutManager
+        layoutManager.isLive = true
         textView.string = "Intro\n\n- [ ] task\n"
         highlighter.highlightAll(textView.textStorage!)
-        let layoutManager = textView.layoutManager as! LiveLayoutManager
         layoutManager.ensureLayout(for: textView.textContainer!)
         guard let rect = layoutManager.decorationRect(atCharacter: 7) else { return XCTFail("no checkbox") }
         let point = NSPoint(x: rect.midX + textView.textContainerOrigin.x, y: rect.midY + textView.textContainerOrigin.y)

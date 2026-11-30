@@ -796,6 +796,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// Live mode: proportional fonts, hidden syntax, a centered readable column.
     private func applyLiveStyling() {
+        (textView.layoutManager as? LiveLayoutManager)?.isLive = viewMode == .live
         let size = AppSettings.fontSize
         if viewMode == .live {
             let body = NSFont.systemFont(ofSize: size + 2)

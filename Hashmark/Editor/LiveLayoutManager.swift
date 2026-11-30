@@ -63,20 +63,33 @@ final class LiveLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     // MARK: Glyph generation
 
+    /// Live mode is on (set by the window): only then can the text have hidden characters or
+    /// decorations. Outside it, glyph generation is left entirely to AppKit.
+    var isLive = false
+
     func layoutManager(_ layoutManager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
                        properties props: UnsafePointer<NSLayoutManager.GlyphProperty>,
                        characterIndexes charIndexes: UnsafePointer<Int>, font aFont: NSFont,
                        forGlyphRange glyphRange: NSRange) -> Int {
-        guard let storage = textStorage, storage.length > 0 else { return 0 }
+        guard isLive, let storage = textStorage, storage.length > 0 else { return 0 }
+        // The two attributes are read once per run of each, not as a whole attribute
+        // dictionary for every glyph (that bridging cost up to 34 ms when a window opened).
         var modified: [NSLayoutManager.GlyphProperty]?
+        var decorationRun = NSRange(location: 0, length: 0), hiddenRun = NSRange(location: 0, length: 0)
+        var decorated = false, hidden = false
         for i in 0..<glyphRange.length {
             let index = charIndexes[i]
             guard index < storage.length else { continue }
-            let attributes = storage.attributes(at: index, effectiveRange: nil)
-            var property = props[i]
-            if attributes[.mdrDecoration] != nil {
+            if !NSLocationInRange(index, decorationRun) {
+                decorated = storage.attribute(.mdrDecoration, at: index, effectiveRange: &decorationRun) != nil
+            }
+            if !NSLocationInRange(index, hiddenRun) {
+                hidden = storage.attribute(.mdrHidden, at: index, effectiveRange: &hiddenRun) != nil
+            }
+            let property: NSLayoutManager.GlyphProperty
+            if decorated {
                 property = .controlCharacter
-            } else if attributes[.mdrHidden] != nil {
+            } else if hidden {
                 property = .null
             } else {
                 continue
