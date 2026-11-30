@@ -2,10 +2,10 @@ import Foundation
 
 /// Moves a heading's whole section (the heading and everything up to the next
 /// heading of the same or a higher level) to another place in the document.
-enum SectionMover {
+public enum SectionMover {
 
     /// UTF-16 offset of the start of each line (index 0 = line 1). LF, CR and CRLF end lines, like cmark.
-    static func lineStarts(_ text: NSString) -> [Int] {
+    public static func lineStarts(_ text: NSString) -> [Int] {
         var starts = [0]
         let n = text.length
         var i = 0
@@ -28,7 +28,7 @@ enum SectionMover {
     }
 
     /// Character range of `heading`'s section.
-    static func sectionRange(of heading: OutlineHeading, headings: [OutlineHeading], in text: NSString) -> NSRange {
+    public static func sectionRange(of heading: OutlineHeading, headings: [OutlineHeading], in text: NSString) -> NSRange {
         let starts = lineStarts(text)
         let start = offset(ofLine: heading.line, starts: starts, length: text.length)
         let next = headings.first { $0.line > heading.line && $0.level <= heading.level }
@@ -38,7 +38,7 @@ enum SectionMover {
 
     /// The edit that moves `heading`'s section so it starts where `target` starts
     /// (or to the end of the document when `target` is nil). Nil if it wouldn't move.
-    static func moveSection(_ heading: OutlineHeading, before target: OutlineHeading?, headings: [OutlineHeading],
+    public static func moveSection(_ heading: OutlineHeading, before target: OutlineHeading?, headings: [OutlineHeading],
                             in text: String) -> (range: NSRange, replacement: String)? {
         let ns = text as NSString
         let source = sectionRange(of: heading, headings: headings, in: ns)

@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 
 /// Decides what happens when the user activates a link in the preview.
 /// The preview itself never navigates anywhere.

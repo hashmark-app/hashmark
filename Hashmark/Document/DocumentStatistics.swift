@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 
 /// Word count and reading time for the status bar.
 struct DocumentStatistics: Equatable {

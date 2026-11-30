@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 
 /// What the Vim engine needs from the text view it drives.
 protocol VimHost: AnyObject {

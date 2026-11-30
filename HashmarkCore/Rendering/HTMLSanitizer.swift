@@ -12,11 +12,11 @@ import SwiftSoup
 /// exfiltrate data and load resources), forms, frames, embedded objects, media,
 /// SVG/MathML (foreign-content parser differentials), `<meta>`/`<base>`/`<link>`,
 /// `srcset`, `ping`, or any URL whose scheme is not explicitly allowed.
-enum HTMLSanitizer {
+public enum HTMLSanitizer {
 
     // MARK: Policy
 
-    static let allowedTags: Set<String> = [
+    public static let allowedTags: Set<String> = [
         "a", "abbr", "b", "bdi", "bdo", "blockquote", "br", "caption", "center", "cite", "code",
         "col", "colgroup", "dd", "del", "details", "dfn", "div", "dl", "dt", "em", "figcaption",
         "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "input", "ins", "kbd",
@@ -26,7 +26,7 @@ enum HTMLSanitizer {
     ]
 
     /// Elements removed together with everything inside them.
-    static let droppedWithContent: Set<String> = [
+    public static let droppedWithContent: Set<String> = [
         "script", "style", "template", "noscript", "iframe", "frame", "frameset", "object",
         "embed", "applet", "param", "audio", "video", "source", "track", "canvas", "svg", "math",
         "textarea", "select", "option", "optgroup", "datalist", "button", "title", "head", "meta",
@@ -34,32 +34,32 @@ enum HTMLSanitizer {
         "map", "area", "dialog", "slot", "search", "selectedcontent",
     ]
 
-    static let voidTags: Set<String> = ["br", "hr", "img", "input", "wbr", "col"]
+    public static let voidTags: Set<String> = ["br", "hr", "img", "input", "wbr", "col"]
 
-    static let blockTagsWithLine: Set<String> = [
+    public static let blockTagsWithLine: Set<String> = [
         "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "blockquote", "pre", "table",
         "hr", "div", "section", "tr", "dl", "details",
     ]
 
     /// Element ids reserved for the preview template; author content may not use them.
-    static let reservedIDPrefix = "mdr-"
+    public static let reservedIDPrefix = "mdr-"
 
     private static let maxDepth = 200
 
     // MARK: Entry point
 
-    static func sanitize(_ html: String, taskLines: Set<Int> = []) -> String {
+    public static func sanitize(_ html: String, taskLines: Set<Int> = []) -> String {
         sanitizeDocument(html, taskLines: taskLines).html
     }
 
-    struct Output {
-        var html: String
-        var headings: [OutlineHeading]
+    public struct Output {
+        public var html: String
+        public var headings: [OutlineHeading]
         /// Mermaid sources that have not been rendered yet.
-        var pendingDiagrams: [String]
+        public var pendingDiagrams: [String]
     }
 
-    static func sanitizeDocument(_ html: String, taskLines: Set<Int> = [],
+    public static func sanitizeDocument(_ html: String, taskLines: Set<Int> = [],
                                  preprocessed: PreprocessedMarkdown? = nil) -> Output {
         guard !html.isEmpty,
               let document = try? SwiftSoup.parseBodyFragment(limitNesting(html)),
@@ -93,7 +93,7 @@ enum HTMLSanitizer {
     /// Inside these, text is literal: no emoji shortcodes, no math.
     private static let codeTags: Set<String> = ["code", "pre", "kbd", "samp", "tt"]
 
-    static let maxParseDepth = 256
+    public static let maxParseDepth = 256
     private static let voidTagBytes: Set<[UInt8]> = Set([
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
         "track", "wbr", "keygen", "frame", "isindex", "basefont", "bgsound",
@@ -106,7 +106,7 @@ enum HTMLSanitizer {
     ///
     /// This is a cheap approximation of tag structure, not a security boundary:
     /// whatever it produces is still fully parsed and sanitized afterwards.
-    static func limitNesting(_ html: String, maxDepth: Int = maxParseDepth) -> String {
+    public static func limitNesting(_ html: String, maxDepth: Int = maxParseDepth) -> String {
         let bytes = Array(html.utf8)
         let count = bytes.count
         func isAlpha(_ b: UInt8) -> Bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) }
@@ -509,7 +509,7 @@ enum HTMLSanitizer {
 
     // MARK: GitHub alerts
 
-    static let alertTypes: Set<String> = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
+    public static let alertTypes: Set<String> = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
 
     /// `> [!NOTE]` on its own first line turns a blockquote into a GitHub alert.
     private static func alertType(of blockquote: Element, context: inout Context) -> String? {
@@ -556,10 +556,10 @@ enum HTMLSanitizer {
 
     // MARK: Video
 
-    static let videoExtensions = MediaTypes.video
+    public static let videoExtensions = MediaTypes.video
 
     /// A sanitized http(s) URL whose path ends in a video extension, or nil.
-    static func remoteVideoURL(_ raw: String) -> String? {
+    public static func remoteVideoURL(_ raw: String) -> String? {
         guard let url = sanitizeURL(raw, for: .link), let scheme = scheme(of: url),
               scheme == "http" || scheme == "https",
               let parsed = URL(string: url) ?? URL(string: url.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? ""),
@@ -581,7 +581,7 @@ enum HTMLSanitizer {
     }
 
     /// A relative path (resolved next to the document) ending in a video extension, or nil.
-    static func localVideoURL(_ raw: String) -> String? {
+    public static func localVideoURL(_ raw: String) -> String? {
         guard let url = sanitizeURL(raw, for: .image), scheme(of: url) == nil,
               !url.hasPrefix("#"), !url.hasPrefix("?"), !url.hasPrefix("//"),
               let path = url.split(separator: "?", maxSplits: 1).first?.split(separator: "#", maxSplits: 1).first,
@@ -592,7 +592,7 @@ enum HTMLSanitizer {
     /// The only video markup the preview ever contains: click-to-play, no autoplay,
     /// no poster. Remote (http/https) sources only load if the page's CSP allows
     /// it; local ones are served by the preview's scheme handler.
-    static func videoMarkup(_ url: String, local: Bool = false, loop: Bool = false, muted: Bool = false) -> String {
+    public static func videoMarkup(_ url: String, local: Bool = false, loop: Bool = false, muted: Bool = false) -> String {
         let src = escapeAttribute(url)
         var html = "<span class=\"mdr-video\(local ? " mdr-video-local" : "")\"><video src=\"\(src)\" controls preload=\"metadata\" playsinline"
         if loop { html += " loop" }
@@ -608,12 +608,12 @@ enum HTMLSanitizer {
 
     // MARK: URLs
 
-    enum URLKind { case link, image }
+    public enum URLKind { case link, image }
 
     /// Returns a safe version of `raw` or nil if the URL must not be emitted.
     /// Mirrors browser URL pre-processing so that what we check is what the
     /// browser would actually resolve.
-    static func sanitizeURL(_ raw: String, for kind: URLKind) -> String? {
+    public static func sanitizeURL(_ raw: String, for kind: URLKind) -> String? {
         // Browsers strip leading/trailing C0 controls + space, and remove tab/LF/CR anywhere.
         var scalars = Array(raw.unicodeScalars)
         while let first = scalars.first, first.value <= 0x20 { scalars.removeFirst() }
@@ -648,7 +648,7 @@ enum HTMLSanitizer {
     }
 
     /// The URL scheme per the WHATWG URL spec (`ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"`).
-    static func scheme(of url: String) -> String? {
+    public static func scheme(of url: String) -> String? {
         guard let colon = url.firstIndex(of: ":") else { return nil }
         let candidate = url[url.startIndex..<colon]
         guard let first = candidate.first, first.isASCII, first.isLetter else { return nil }
@@ -689,7 +689,7 @@ enum HTMLSanitizer {
     }
 
     /// GitHub-style heading anchor slug.
-    static func slugify(_ text: String) -> String {
+    public static func slugify(_ text: String) -> String {
         var slug = ""
         for scalar in text.lowercased().unicodeScalars {
             if CharacterSet.alphanumerics.contains(scalar) || scalar == "-" || scalar == "_" {
@@ -713,7 +713,7 @@ enum HTMLSanitizer {
         return candidate
     }
 
-    static func escapeText(_ text: String) -> String {
+    public static func escapeText(_ text: String) -> String {
         var out = ""
         out.reserveCapacity(text.utf8.count)
         for ch in text.unicodeScalars {
@@ -728,7 +728,7 @@ enum HTMLSanitizer {
         return out
     }
 
-    static func escapeAttribute(_ text: String) -> String {
+    public static func escapeAttribute(_ text: String) -> String {
         var out = ""
         out.reserveCapacity(text.utf8.count)
         for ch in text.unicodeScalars {

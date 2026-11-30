@@ -1,5 +1,6 @@
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// Live reload: append, in-place rewrite, atomic rename, delete + recreate, conflicts
 /// (keep mine / use disk + undo), Reduce Motion, cursor and scroll preservation, and

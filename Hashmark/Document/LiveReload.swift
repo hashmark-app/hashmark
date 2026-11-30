@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Reloads a document when another program changes its file: an editor (vim, VS Code),
 /// git, or an AI agent appending to it.

@@ -2,6 +2,7 @@ import AppKit
 import WebKit
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// End-to-end security tests against the real WKWebView preview.
 final class PreviewSecurityTests: XCTestCase {

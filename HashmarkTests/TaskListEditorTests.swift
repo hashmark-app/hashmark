@@ -1,5 +1,6 @@
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 final class TaskListEditorTests: XCTestCase {
 

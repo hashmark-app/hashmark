@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 extension NSAttributedString.Key {
     /// Characters drawn as nothing (Live mode hides markdown syntax).

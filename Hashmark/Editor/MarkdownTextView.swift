@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// What the editor needs from its window (for pasted/dropped media and links).
 protocol MarkdownTextViewHost: AnyObject {

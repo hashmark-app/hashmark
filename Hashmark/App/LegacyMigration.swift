@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 
 /// One-time import of settings from the app's previous name ("Markdown Reader",
 /// bundle id `com.toddw.MarkdownReader`): preferences such as Vim mode, remote

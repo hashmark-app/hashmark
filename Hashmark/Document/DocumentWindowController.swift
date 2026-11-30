@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 import UniformTypeIdentifiers
 
 enum ViewMode: Int, CaseIterable {

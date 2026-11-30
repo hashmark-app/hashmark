@@ -1,5 +1,6 @@
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// Code highlighting, math, diagrams, GitHub alerts, emoji, front matter, outline.
 final class ExtrasRenderingTests: XCTestCase {

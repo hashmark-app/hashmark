@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 import WebKit
 
 extension Notification.Name {
@@ -84,7 +85,7 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
 
     private func ensureWebView() {
         guard webView == nil, !queue.isEmpty else { return }
-        guard let url = ScriptEngine.resourceBundle.url(forResource: "mermaid.min", withExtension: "js"),
+        guard let url = Bundle.main.url(forResource: "mermaid.min", withExtension: "js"),
               let script = try? String(contentsOf: url, encoding: .utf8) else {
             failAll("Mermaid is not available")
             return

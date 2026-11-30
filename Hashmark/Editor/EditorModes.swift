@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 // MARK: - Focus mode, typewriter scrolling, insets
 

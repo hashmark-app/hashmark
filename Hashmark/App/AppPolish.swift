@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 import StoreKit
 import UniformTypeIdentifiers
 

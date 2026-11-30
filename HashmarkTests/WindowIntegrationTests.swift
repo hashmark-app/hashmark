@@ -2,6 +2,7 @@ import AppKit
 import WebKit
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// Real document windows: table editing through the preview bridge, outline navigation,
 /// Live mode, and snapshots of what the window shows (written to $HASHMARK_SNAPSHOTS).

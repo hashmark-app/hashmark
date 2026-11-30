@@ -1,21 +1,21 @@
 import Foundation
 
 /// Finds and flips GFM task list markers (`[ ]` ⇄ `[x]`) in markdown source.
-enum TaskListEditor {
+public enum TaskListEditor {
     /// Optional blockquote prefixes, indentation, a list marker, whitespace, then `[ ]`/`[x]`.
     private static let regex = try! NSRegularExpression(
         pattern: #"^((?:[ \t]*>)*[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+)\[([ xX])\]"#
     )
 
-    struct Edit: Equatable {
+    public struct Edit: Equatable {
         /// UTF-16 range in the source to replace (the single character inside the brackets).
-        let range: NSRange
-        let replacement: String
+        public let range: NSRange
+        public let replacement: String
     }
 
     /// The UTF-16 range of the given 1-based line (without its terminator).
     /// Lines are split exactly like cmark does: on LF, CR, or CRLF only.
-    static func rangeOfLine(_ line: Int, in text: NSString) -> NSRange? {
+    public static func rangeOfLine(_ line: Int, in text: NSString) -> NSRange? {
         guard line >= 1 else { return nil }
         let length = text.length
         var current = 1
@@ -35,7 +35,7 @@ enum TaskListEditor {
     }
 
     /// 1-based line number (cmark semantics) containing the UTF-16 offset.
-    static func lineNumber(atUTF16Offset offset: Int, in text: NSString) -> Int {
+    public static func lineNumber(atUTF16Offset offset: Int, in text: NSString) -> Int {
         var line = 1
         let end = min(max(offset, 0), text.length)
         for index in 0..<end {
@@ -51,7 +51,7 @@ enum TaskListEditor {
 
     /// Computes the edit that sets the task on `line` to `checked`.
     /// Returns nil if the line is not a task item.
-    static func edit(toSetTaskOnLine line: Int, checked: Bool, in text: String) -> Edit? {
+    public static func edit(toSetTaskOnLine line: Int, checked: Bool, in text: String) -> Edit? {
         let ns = text as NSString
         guard let lineRange = rangeOfLine(line, in: ns) else { return nil }
         let lineText = ns.substring(with: lineRange)
@@ -66,13 +66,13 @@ enum TaskListEditor {
     }
 
     /// Whether the task on `line` is currently checked (nil if not a task).
-    static func isChecked(line: Int, in text: String) -> Bool? {
+    public static func isChecked(line: Int, in text: String) -> Bool? {
         guard let edit = edit(toSetTaskOnLine: line, checked: true, in: text) else { return nil }
         let current = (text as NSString).substring(with: edit.range)
         return current.lowercased() == "x"
     }
 
-    static func apply(_ edit: Edit, to text: String) -> String {
+    public static func apply(_ edit: Edit, to text: String) -> String {
         (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
     }
 }

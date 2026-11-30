@@ -1,8 +1,8 @@
 import Foundation
 
 /// GitHub emoji shortcodes (`:rocket:` → 🚀), from github/gemoji.
-enum Emoji {
-    static let table: [String: String] = {
+public enum Emoji {
+    public static let table: [String: String] = {
         guard let url = ScriptEngine.resourceBundle.url(forResource: "emoji", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
@@ -12,7 +12,7 @@ enum Emoji {
     private static let pattern = try! NSRegularExpression(pattern: #":([a-z0-9_+\-]{1,60}):"#)
 
     /// Replaces known shortcodes; unknown ones (and things like `10:30:00`) are left alone.
-    static func replaceShortcodes(in text: String) -> String {
+    public static func replaceShortcodes(in text: String) -> String {
         guard text.contains(":") else { return text }
         let ns = text as NSString
         var result = ""

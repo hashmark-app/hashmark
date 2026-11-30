@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Opt-in timing of the document-open path (`HASHMARK_TRACE_OPEN=1`), used to keep
 /// opening under the 200 ms budget.

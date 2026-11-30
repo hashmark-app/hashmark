@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Styles markdown source for Live mode: rich formatting in a single editable pane.
 ///

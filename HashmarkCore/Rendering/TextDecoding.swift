@@ -1,8 +1,8 @@
 import Foundation
 
 /// Decodes a markdown file: UTF-8 (with or without BOM), else a detected encoding.
-enum TextDecoding {
-    static func decode(_ data: Data) throws -> String {
+public enum TextDecoding {
+    public static func decode(_ data: Data) throws -> String {
         if var string = String(data: data, encoding: .utf8) {
             if string.hasPrefix("\u{FEFF}") { string.removeFirst() }
             return string

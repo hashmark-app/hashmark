@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 
 /// A small thread-safe record of the last few texts written to disk.
 final class WriteLog: @unchecked Sendable {

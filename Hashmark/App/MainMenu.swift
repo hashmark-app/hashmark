@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 enum MainMenu {
     static func build() -> NSMenu {

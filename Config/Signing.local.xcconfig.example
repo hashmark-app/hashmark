@@ -1,0 +1,6 @@
+// Copy to Signing.local.xcconfig (git-ignored) to sign with your team.
+// Every binary in the app then carries the same Team ID, so the hardened runtime's
+// library validation accepts the embedded HashmarkCore.framework.
+DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_IDENTITY = Apple Development
+ENABLE_HARDENED_RUNTIME = YES

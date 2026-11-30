@@ -1,0 +1,16 @@
+// Code signing for every target.
+//
+// Default: ad-hoc signing, so anyone can build and run Hashmark without an Apple
+// developer account. Ad-hoc code has no Team ID, so the hardened runtime's library
+// validation would refuse the app's own embedded HashmarkCore.framework; the hardened
+// runtime is therefore enabled only when signing with a team (it is required for
+// notarization, which needs a team anyway).
+//
+// To sign with your team (and turn on the hardened runtime), copy
+// Signing.local.xcconfig.example to Signing.local.xcconfig (git-ignored) and edit it.
+CODE_SIGN_IDENTITY = -
+CODE_SIGN_STYLE = Manual
+DEVELOPMENT_TEAM =
+ENABLE_HARDENED_RUNTIME = NO
+
+#include? "Signing.local.xcconfig"

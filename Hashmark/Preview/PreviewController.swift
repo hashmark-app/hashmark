@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 import WebKit
 
 /// Owns the locked-down WKWebView that displays rendered markdown.

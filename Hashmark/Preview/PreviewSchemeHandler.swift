@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 import UniformTypeIdentifiers
 import WebKit
 

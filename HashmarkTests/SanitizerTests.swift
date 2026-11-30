@@ -1,5 +1,6 @@
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// XSS / injection vectors rendered through the full markdown pipeline.
 final class SanitizerTests: XCTestCase {

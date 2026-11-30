@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 import QuickLookUI
 import UniformTypeIdentifiers
 

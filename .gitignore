@@ -48,3 +48,6 @@ credentials.json
 *.swp
 *~
 .claude/settings.local.json
+
+# Personal signing settings (team ID, identity)
+Config/Signing.local.xcconfig

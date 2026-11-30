@@ -6,17 +6,17 @@ import UniformTypeIdentifiers
 /// Same renderer, sanitizer and stylesheet as the app; the page's CSP only allows
 /// images that are attached to the preview (`cid:`) or inline `data:` images, so a
 /// Quick Look preview never touches the network.
-enum QuickLookHTML {
-    struct Attachment {
-        let data: Data
-        let contentType: UTType
+public enum QuickLookHTML {
+    public struct Attachment {
+        public let data: Data
+        public let contentType: UTType
     }
 
-    static let maxAttachments = 50
-    static let maxAttachmentBytes = 20 * 1024 * 1024
+    public static let maxAttachments = 50
+    public static let maxAttachmentBytes = 20 * 1024 * 1024
 
     /// - Parameter inlineImages: embed local images as `data:` URLs (thumbnails) instead of `cid:` attachments.
-    static func build(markdown: String, title: String, directory: URL?,
+    public static func build(markdown: String, title: String, directory: URL?,
                       inlineImages: Bool = false) -> (html: String, attachments: [String: Attachment]) {
         var body = MarkdownRenderer.render(markdown).html
         var attachments: [String: Attachment] = [:]
@@ -30,7 +30,7 @@ enum QuickLookHTML {
     private static let imageSource = try! NSRegularExpression(pattern: #"(<img\b[^>]*?\ssrc=")([^"]*)(")"#)
 
     /// Relative images next to the document become attachments referenced as `cid:`.
-    static func attachImages(in html: String, directory: URL, attachments: inout [String: Attachment], inline: Bool = false) -> String {
+    public static func attachImages(in html: String, directory: URL, attachments: inout [String: Attachment], inline: Bool = false) -> String {
         let ns = html as NSString
         var result = ""
         var last = 0
@@ -66,9 +66,9 @@ enum QuickLookHTML {
 }
 
 /// Finder thumbnails: the start of the document drawn as a page.
-enum MarkdownThumbnail {
+public enum MarkdownThumbnail {
     /// A plain, styled rendition of the first lines (no network, no HTML engine).
-    static func attributedText(for markdown: String, scale: CGFloat = 1, maxLines: Int = 60) -> NSAttributedString {
+    public static func attributedText(for markdown: String, scale: CGFloat = 1, maxLines: Int = 60) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: 11 * scale)
         let mono = NSFont.monospacedSystemFont(ofSize: 9.5 * scale, weight: .regular)
@@ -129,7 +129,7 @@ enum MarkdownThumbnail {
     }
 
     /// Draws a white page with the document's opening text into the current context.
-    static func draw(_ markdown: String, in rect: NSRect) {
+    public static func draw(_ markdown: String, in rect: NSRect) {
         NSColor.white.setFill()
         rect.fill()
         NSColor(white: 0.82, alpha: 1).setStroke()

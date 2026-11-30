@@ -4,32 +4,32 @@ import Foundation
 ///
 /// Every transform preserves the number of lines, so cmark's source positions
 /// (used for task checkboxes, scroll sync and the outline) stay correct.
-struct PreprocessedMarkdown {
+public struct PreprocessedMarkdown {
     /// Markdown handed to cmark.
-    var source: String
+    public var source: String
     /// YAML front matter (without the `---` fences), if the document starts with one.
-    var frontMatter: String?
+    public var frontMatter: String?
     /// Math found in the source, by placeholder index.
-    var math: [MathSpan] = []
+    public var math: [MathSpan] = []
     /// Random per-render token that makes placeholders unguessable by the document.
-    var nonce: String
+    public var nonce: String
 
-    struct MathSpan: Equatable {
-        let tex: String
-        let display: Bool
+    public struct MathSpan: Equatable {
+        public let tex: String
+        public let display: Bool
     }
 
     /// `mdrm<nonce>x<index>z` stands for `math[index]`.
-    var mathTokenPrefix: String { "mdrm\(nonce)x" }
+    public var mathTokenPrefix: String { "mdrm\(nonce)x" }
     /// `mdrc<nonce>z` marks a continuation line of multi-line display math; removed on output.
-    var continuationToken: String { "mdrc\(nonce)z" }
+    public var continuationToken: String { "mdrc\(nonce)z" }
 }
 
-enum MarkdownPreprocessor {
-    static let maxMathSpans = 2_000
-    static let maxTeXLength = 10_000
+public enum MarkdownPreprocessor {
+    public static let maxMathSpans = 2_000
+    public static let maxTeXLength = 10_000
 
-    static func process(_ markdown: String, nonce: String = makeNonce()) -> PreprocessedMarkdown {
+    public static func process(_ markdown: String, nonce: String = makeNonce()) -> PreprocessedMarkdown {
         var result = PreprocessedMarkdown(source: markdown, nonce: nonce)
         var lines = splitLines(markdown)
         extractFrontMatter(&lines, into: &result)
@@ -38,19 +38,19 @@ enum MarkdownPreprocessor {
         return result
     }
 
-    static func makeNonce() -> String {
+    public static func makeNonce() -> String {
         String((0..<10).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! })
     }
 
     // MARK: Lines
 
-    struct Line {
-        var text: String
-        var terminator: String
+    public struct Line {
+        public var text: String
+        public var terminator: String
     }
 
     /// Splits like cmark: LF, CR and CRLF all end a line.
-    static func splitLines(_ text: String) -> [Line] {
+    public static func splitLines(_ text: String) -> [Line] {
         var lines: [Line] = []
         var current = ""
         var iterator = text.unicodeScalars.makeIterator()

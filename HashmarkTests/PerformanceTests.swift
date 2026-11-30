@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// Open-time budget: a document must be on screen, editable, in under 200 ms,
 /// and the rendered preview shortly after. Treated as a release blocker.

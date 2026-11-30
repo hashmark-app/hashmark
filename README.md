@@ -69,6 +69,12 @@ xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -configuration Release -
 open build/DerivedData/Build/Products/Release/Hashmark.app
 ```
 
+### Signing
+
+Builds are ad-hoc signed by default (`Config/Signing.xcconfig`), so no developer account is needed. To sign with your team and turn on the hardened runtime (required for notarization), copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` (git-ignored) and set your team. The hardened runtime is off for ad-hoc builds because library validation only loads the embedded `HashmarkCore.framework` when everything has the same Team ID.
+
+Release builds are stripped (symbols go to the `.dSYM`). The app is about 11 MB, or about 4.4 MB zipped.
+
 ## Tests
 
 ```sh
@@ -100,8 +106,8 @@ Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` f
 
 | Path | Purpose |
 | --- | --- |
-| `Hashmark/Rendering/` | Preprocessor (front matter, math), cmark-gfm renderer, sanitizer, highlight.js and KaTeX engine, emoji, task-list and table editing, Quick Look rendering |
-| `Hashmark/Preview/` | Locked-down WKWebView, CSP template, `md-preview:` scheme handler, Mermaid renderer, themes, preview pool |
+| `HashmarkCore/` | **Shared framework**, embedded once and used by the app and both Quick Look extensions: preprocessor (front matter, math), cmark-gfm renderer, sanitizer, highlight.js and KaTeX engine, emoji, task-list and table editing, rich-paste conversion, CSP template, themes, stylesheet, Quick Look rendering |
+| `Hashmark/Preview/` | Locked-down WKWebView, `md-preview:` scheme handler, Mermaid renderer, preview pool |
 | `Hashmark/Editor/` | Editor text view, highlighting, Live mode (styler and layout manager), smart paste and drop, Vim engine |
 | `Hashmark/Document/` | NSDocument, window controller, sidebar, Open Quickly, command palette, statistics |
 | `Hashmark/App/` | App delegate, menus, settings migration, first-run prompts, open-time tracing |

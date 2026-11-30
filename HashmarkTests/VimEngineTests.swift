@@ -1,5 +1,6 @@
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 /// In-memory VimHost: behaves like the text view (insert-mode typing goes through `type`).
 final class FakeVimHost: VimHost {

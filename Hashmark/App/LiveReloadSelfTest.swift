@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import HashmarkCore
 import WebKit
 
 /// In-process verification of live reload (Debug builds only), independent of XCTest:

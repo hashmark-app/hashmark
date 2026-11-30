@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Lightweight regex-based syntax highlighting for the markdown source editor.
 final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {

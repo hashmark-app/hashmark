@@ -1,17 +1,17 @@
 import Foundation
 
 /// A stylesheet layered on top of the base preview CSS.
-struct PreviewTheme: Equatable {
-    let id: String
-    let name: String
-    let css: String
+public struct PreviewTheme: Equatable {
+    public let id: String
+    public let name: String
+    public let css: String
 }
 
 /// Built-in preview themes plus user themes (`.css` files in the Themes folder).
-enum PreviewThemes {
-    static let defaultID = "github"
+public enum PreviewThemes {
+    public static let defaultID = "github"
 
-    static let builtIn: [PreviewTheme] = [
+    public static let builtIn: [PreviewTheme] = [
         PreviewTheme(id: "github", name: "GitHub", css: ""),
         PreviewTheme(id: "academic", name: "Academic", css: """
         body { font: 18px/1.7 "Iowan Old Style", "Charter", "Palatino", Georgia, serif; }
@@ -47,15 +47,15 @@ enum PreviewThemes {
     ]
 
     /// `~/Library/Application Support/<App>/Themes`
-    static var themesFolder: URL {
+    public static var themesFolder: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Hashmark"
         return base.appendingPathComponent(appName, isDirectory: true).appendingPathComponent("Themes", isDirectory: true)
     }
 
-    static let maxCustomThemeBytes = 512 * 1024
+    public static let maxCustomThemeBytes = 512 * 1024
 
-    static func customThemes() -> [PreviewTheme] {
+    public static func customThemes() -> [PreviewTheme] {
         let files = (try? FileManager.default.contentsOfDirectory(at: themesFolder, includingPropertiesForKeys: [.fileSizeKey],
                                                                  options: [.skipsHiddenFiles])) ?? []
         return files.filter { $0.pathExtension.lowercased() == "css" }
@@ -68,19 +68,19 @@ enum PreviewThemes {
             }
     }
 
-    static func theme(id: String) -> PreviewTheme {
+    public static func theme(id: String) -> PreviewTheme {
         if let theme = builtIn.first(where: { $0.id == id }) { return theme }
         if id.hasPrefix("custom:"), let theme = customThemes().first(where: { $0.id == id }) { return theme }
         return builtIn[0]
     }
 
     /// Makes CSS safe to place inside a `<style>` element: it can never close the element.
-    static func embeddable(_ css: String) -> String {
+    public static func embeddable(_ css: String) -> String {
         css.replacingOccurrences(of: "<", with: "\\3c ")
     }
 
     /// Creates the folder with an example theme the first time it's opened.
-    static func prepareThemesFolder() -> URL {
+    public static func prepareThemesFolder() -> URL {
         let folder = themesFolder
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let example = folder.appendingPathComponent("Example.css.txt")

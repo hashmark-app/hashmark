@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Left sidebar with two tabs: the document outline (click to jump, drag to
 /// reorder sections) and the files in the document's folder.

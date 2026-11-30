@@ -3,6 +3,7 @@ import AVFoundation
 import Network
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 extension XCTestCase {
     /// Spins the run loop until `condition` is true or the timeout passes.

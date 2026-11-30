@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Finds markdown files near the open documents, by name and by content.
 enum QuickOpenIndex {

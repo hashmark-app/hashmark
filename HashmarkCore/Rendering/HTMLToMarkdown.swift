@@ -3,16 +3,16 @@ import SwiftSoup
 
 /// Converts rich text from the clipboard (HTML from browsers and Notes, RTF from
 /// TextEdit/Pages/Word) into clean markdown.
-enum HTMLToMarkdown {
-    static let maxDepth = 80
-    static let maxInputBytes = 4 * 1024 * 1024
+public enum HTMLToMarkdown {
+    public static let maxDepth = 80
+    public static let maxInputBytes = 4 * 1024 * 1024
 
     /// Tags that make clipboard HTML worth converting. Code editors put plain
     /// `<div><span style=…>` HTML on the clipboard; that pastes as plain text instead.
-    static let structuralTags: Set<String> = ["h1", "h2", "h3", "h4", "h5", "h6", "a", "strong", "b", "em", "i", "li",
+    public static let structuralTags: Set<String> = ["h1", "h2", "h3", "h4", "h5", "h6", "a", "strong", "b", "em", "i", "li",
                                               "table", "blockquote", "img", "del", "s", "strike", "hr"]
 
-    static func isRich(_ html: String) -> Bool {
+    public static func isRich(_ html: String) -> Bool {
         guard html.utf8.count <= maxInputBytes,
               let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else { return false }
         for tag in structuralTags where ((try? body.getElementsByTag(tag).size()) ?? 0) > 0 {
@@ -22,7 +22,7 @@ enum HTMLToMarkdown {
         return false
     }
 
-    static func convert(_ html: String) -> String? {
+    public static func convert(_ html: String) -> String? {
         guard html.utf8.count <= maxInputBytes,
               let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else { return nil }
         var converter = Converter()
@@ -183,7 +183,7 @@ enum HTMLToMarkdown {
                 row.children().array().filter { ["td", "th"].contains($0.tagNameNormal()) }
                     .map { collapse((try? $0.text()) ?? "") }
             }.filter { !$0.isEmpty }
-            return rows.isEmpty ? "" : MediaImporter.tableMarkdown(rows)
+            return rows.isEmpty ? "" : MarkdownTable.markdown(rows)
         }
 
         func wholeText(_ element: Element) -> String {
@@ -221,7 +221,7 @@ enum HTMLToMarkdown {
     // MARK: RTF
 
     /// RTF (TextEdit, Pages, Word) → markdown: bold, italic, links, headings (larger text) and lists.
-    static func convert(rtf data: Data) -> String? {
+    public static func convert(rtf data: Data) -> String? {
         guard data.count <= maxInputBytes,
               let attributed = NSAttributedString(rtf: data, documentAttributes: nil), attributed.length > 0,
               !isMostlyMonospaced(attributed) else { return nil } // code from an IDE: paste as text

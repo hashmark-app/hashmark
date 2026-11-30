@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {

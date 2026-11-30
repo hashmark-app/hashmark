@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 final class DocumentTests: XCTestCase {
 

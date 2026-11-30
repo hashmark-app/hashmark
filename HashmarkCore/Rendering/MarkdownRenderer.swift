@@ -3,30 +3,38 @@ import cmark_gfm
 import cmark_gfm_extensions
 
 /// Result of rendering a markdown document.
-struct RenderedMarkdown: Equatable {
+public struct RenderedMarkdown: Equatable {
     /// Sanitized HTML fragment, safe to insert into the preview document body.
-    let html: String
+    public let html: String
     /// 1-based source line numbers of every GFM task list item (`- [ ] …`).
-    let taskLines: Set<Int>
+    public let taskLines: Set<Int>
     /// Headings in document order (for the outline sidebar).
-    var headings: [OutlineHeading] = []
+    public var headings: [OutlineHeading] = []
     /// Mermaid diagrams that still need rendering (see `MermaidRenderer`).
-    var pendingDiagrams: [String] = []
+    public var pendingDiagrams: [String] = []
 }
 
 /// Choices that change what the rendered page shows.
-struct RenderOptions: Equatable {
+public struct RenderOptions: Equatable {
     /// YAML front matter is metadata: hidden unless the user asks to see it (View ▸ Show Front Matter).
-    var showFrontMatter = false
+    public var showFrontMatter = false
+    public init(showFrontMatter: Bool = false) { self.showFrontMatter = showFrontMatter }
 }
 
-struct OutlineHeading: Equatable, Hashable {
-    let level: Int
-    let title: String
+public struct OutlineHeading: Equatable, Hashable {
+    public let level: Int
+    public let title: String
     /// 1-based source line.
-    let line: Int
+    public let line: Int
     /// The heading's HTML id (anchor), if any.
-    let anchor: String
+    public let anchor: String
+
+    public init(level: Int, title: String, line: Int, anchor: String) {
+        self.level = level
+        self.title = title
+        self.line = line
+        self.anchor = anchor
+    }
 }
 
 /// Converts GitHub Flavored Markdown into sanitized HTML.
@@ -35,11 +43,11 @@ struct OutlineHeading: Equatable, Hashable {
 /// produces raw HTML with `data-sourcepos` attributes, then `HTMLSanitizer`
 /// re-parses it with an HTML5 parser and rebuilds it from an allowlist.
 /// Nothing produced by cmark is ever inserted into the page unsanitized.
-enum MarkdownRenderer {
+public enum MarkdownRenderer {
     private static let extensionNames = ["table", "strikethrough", "autolink", "tasklist"]
     private static let registerOnce: Void = { cmark_gfm_core_extensions_ensure_registered() }()
 
-    static func render(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
+    public static func render(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let preprocessed = MarkdownPreprocessor.process(markdown)
         let (rawHTML, taskLines) = renderUnsanitized(preprocessed.source)
         let output = HTMLSanitizer.sanitizeDocument(rawHTML, taskLines: taskLines, preprocessed: preprocessed)
@@ -51,7 +59,7 @@ enum MarkdownRenderer {
     }
 
     /// GitHub shows YAML front matter as a table (simple `key: value` lines) or as code.
-    static func frontMatterHTML(_ yaml: String) -> String {
+    public static func frontMatterHTML(_ yaml: String) -> String {
         let lines = yaml.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         let pairs: [(String, String)] = lines.compactMap { line in
@@ -77,10 +85,10 @@ enum MarkdownRenderer {
 
     /// Stack size for render threads. Hostile documents can nest very deeply; GCD
     /// worker threads only have 512 KB, so rendering runs on dedicated threads.
-    static let renderStackSize = 64 * 1024 * 1024
+    public static let renderStackSize = 64 * 1024 * 1024
 
     /// Renders on a background thread with a large stack; `completion` runs on that thread.
-    static func renderInBackground(_ markdown: String, options: RenderOptions = RenderOptions(),
+    public static func renderInBackground(_ markdown: String, options: RenderOptions = RenderOptions(),
                                    completion: @escaping (RenderedMarkdown) -> Void) {
         let thread = Thread { completion(render(markdown, options: options)) }
         thread.stackSize = renderStackSize
@@ -90,7 +98,7 @@ enum MarkdownRenderer {
     }
 
     /// Renders synchronously, but on a large-stack thread.
-    static func renderSafely(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
+    public static func renderSafely(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let semaphore = DispatchSemaphore(value: 0)
         var result = RenderedMarkdown(html: "", taskLines: [])
         renderInBackground(markdown, options: options) { rendered in
@@ -103,7 +111,7 @@ enum MarkdownRenderer {
 
     /// Raw cmark-gfm output. Contains any HTML the author wrote, unfiltered —
     /// must never be displayed without going through `HTMLSanitizer`.
-    static func renderUnsanitized(_ markdown: String) -> (html: String, taskLines: Set<Int>) {
+    public static func renderUnsanitized(_ markdown: String) -> (html: String, taskLines: Set<Int>) {
         _ = registerOnce
         // UNSAFE keeps the author's raw HTML so the sanitizer can apply a precise
         // allowlist (instead of cmark dropping all of it). SOURCEPOS lets us map

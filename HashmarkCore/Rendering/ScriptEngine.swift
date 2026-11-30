@@ -8,10 +8,10 @@ import SwiftSoup
 /// The context has no DOM, no network and no access to the app: it only turns
 /// strings into strings. Its output is still treated as untrusted and is
 /// validated (code) or rebuilt from an allowlist (math) before use.
-final class ScriptEngine {
-    static let shared = ScriptEngine()
+public final class ScriptEngine {
+    public static let shared = ScriptEngine()
 
-    static let maxHighlightLength = 100_000
+    public static let maxHighlightLength = 100_000
 
     private let lock = NSLock()
     private var context: JSContext?
@@ -26,7 +26,7 @@ final class ScriptEngine {
     }
 
     /// Resource bundle: the app, or the Quick Look extension that embeds the same files.
-    static var resourceBundle: Bundle {
+    public static var resourceBundle: Bundle {
         Bundle(for: ScriptEngine.self)
     }
 
@@ -62,7 +62,7 @@ final class ScriptEngine {
 
     /// Syntax-highlighted HTML for `code`, containing only `<span class="hljs-…">`
     /// and escaped text, or nil (unknown language, too large, or invalid output).
-    func highlight(_ code: String, language: String) -> String? {
+    public func highlight(_ code: String, language: String) -> String? {
         let language = language.lowercased()
         guard !code.isEmpty, code.utf16.count <= Self.maxHighlightLength,
               language.range(of: #"^[a-z0-9_+#.-]{1,40}$"#, options: .regularExpression) != nil else { return nil }
@@ -84,7 +84,7 @@ final class ScriptEngine {
     }
 
     /// Loads highlight.js and KaTeX on a background thread (rendering waits on the lock if it's still loading).
-    func prewarmInBackground() {
+    public func prewarmInBackground() {
         let thread = Thread { [self] in
             lock.lock()
             _ = loadedContext()
@@ -97,7 +97,7 @@ final class ScriptEngine {
         thread.start()
     }
 
-    func supportsLanguage(_ language: String) -> Bool {
+    public func supportsLanguage(_ language: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         _ = loadedContext()
@@ -108,7 +108,7 @@ final class ScriptEngine {
     /// `<span class="hljs-…">…</span>` (or `language-…` for embedded languages)
     /// and entity-escaped text — and re-emits them.
     /// Anything else rejects the whole block (it then renders unhighlighted).
-    static func validateHighlightHTML(_ html: String) -> String? {
+    public static func validateHighlightHTML(_ html: String) -> String? {
         var out = ""
         out.reserveCapacity(html.utf8.count)
         var depth = 0
@@ -151,7 +151,7 @@ final class ScriptEngine {
     // MARK: Math
 
     /// Sanitized MathML for `tex`, or an escaped error marker.
-    func renderMath(_ tex: String, display: Bool) -> String {
+    public func renderMath(_ tex: String, display: Bool) -> String {
         let key = "\(display ? "D" : "I")\u{0}\(tex)" as NSString
         lock.lock()
         defer { lock.unlock() }
@@ -182,7 +182,7 @@ final class ScriptEngine {
         return html
     }
 
-    static func mathError(_ tex: String, display: Bool, message: String) -> String {
+    public static func mathError(_ tex: String, display: Bool, message: String) -> String {
         let source = display ? "$$" + tex + "$$" : "$" + tex + "$"
         return "<code class=\"mdr-math-error\" title=\"\(HTMLSanitizer.escapeAttribute(String(message.prefix(300))))\">"
             + HTMLSanitizer.escapeText(source) + "</code>"
@@ -190,15 +190,15 @@ final class ScriptEngine {
 }
 
 /// Rebuilds KaTeX's MathML output from a strict allowlist.
-enum MathMLSanitizer {
-    static let allowedTags: Set<String> = [
+public enum MathMLSanitizer {
+    public static let allowedTags: Set<String> = [
         "math", "semantics", "mrow", "mi", "mn", "mo", "ms", "mtext", "mspace", "msub", "msup",
         "msubsup", "munder", "mover", "munderover", "mfrac", "msqrt", "mroot", "mstyle", "mpadded",
         "mphantom", "menclose", "mtable", "mtr", "mtd", "mlabeledtr", "mmultiscripts", "mprescripts",
         "none", "merror",
     ]
-    static let droppedWithContent: Set<String> = ["annotation", "annotation-xml", "maction", "script", "style"]
-    static let allowedAttributes: Set<String> = [
+    public static let droppedWithContent: Set<String> = ["annotation", "annotation-xml", "maction", "script", "style"]
+    public static let allowedAttributes: Set<String> = [
         "display", "mathvariant", "displaystyle", "scriptlevel", "stretchy", "fence", "separator",
         "lspace", "rspace", "minsize", "maxsize", "movablelimits", "accent", "accentunder", "largeop",
         "symmetric", "columnalign", "rowalign", "columnspacing", "rowspacing", "columnlines", "rowlines",
@@ -207,7 +207,7 @@ enum MathMLSanitizer {
         "columnspan", "rowspan", "linebreak",
     ]
 
-    static func sanitize(_ katexHTML: String, display: Bool) -> String? {
+    public static func sanitize(_ katexHTML: String, display: Bool) -> String? {
         guard let document = try? SwiftSoup.parse(katexHTML, "", Parser.xmlParser()),
               let math = try? document.getElementsByTag("math").first() else { return nil }
         var out = ""

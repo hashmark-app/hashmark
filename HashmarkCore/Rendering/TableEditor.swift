@@ -4,21 +4,21 @@ import Foundation
 ///
 /// Rows are numbered like the preview: 0 is the header, 1… are body rows
 /// (the `| --- |` delimiter line is skipped).
-enum TableEditor {
-    enum Alignment: Equatable { case none, left, center, right }
+public enum TableEditor {
+    public enum Alignment: Equatable { case none, left, center, right }
 
-    struct Table: Equatable {
+    public struct Table: Equatable {
         /// UTF-16 range of the table's lines (including the final line break, if any).
-        var range: NSRange
-        var rows: [[String]]
-        var alignments: [Alignment]
-        var lineEnding: String
+        public var range: NSRange
+        public var rows: [[String]]
+        public var alignments: [Alignment]
+        public var lineEnding: String
     }
 
-    static let maxCellLength = 10_000
+    public static let maxCellLength = 10_000
 
     /// The table whose first line is `line` (1-based).
-    static func table(atLine line: Int, in text: String) -> Table? {
+    public static func table(atLine line: Int, in text: String) -> Table? {
         let ns = text as NSString
         let starts = SectionMover.lineStarts(ns)
         guard line >= 1, line - 1 < starts.count else { return nil }
@@ -55,7 +55,7 @@ enum TableEditor {
     }
 
     /// Splits a table row into trimmed cells, honouring `\|` escapes and pipes inside code spans.
-    static func cells(of line: String) -> [String] {
+    public static func cells(of line: String) -> [String] {
         var text = Substring(line.trimmingCharacters(in: .whitespaces))
         if text.hasPrefix("|") { text = text.dropFirst() }
         var cells: [String] = []
@@ -86,7 +86,7 @@ enum TableEditor {
     }
 
     /// Re-serializes a table with every column padded to the same width.
-    static func format(_ table: Table) -> String {
+    public static func format(_ table: Table) -> String {
         let columns = max(table.rows.map(\.count).max() ?? 0, table.alignments.count)
         let rows = table.rows.map { row in (0..<columns).map { $0 < row.count ? row[$0] : "" } }
         let alignments = (0..<columns).map { $0 < table.alignments.count ? table.alignments[$0] : .none }
@@ -117,7 +117,7 @@ enum TableEditor {
     }
 
     /// Markdown source of one cell, or nil if there is no such cell.
-    static func cellSource(line: Int, row: Int, column: Int, in text: String) -> String? {
+    public static func cellSource(line: Int, row: Int, column: Int, in text: String) -> String? {
         guard let table = table(atLine: line, in: text), table.rows.indices.contains(row), column >= 0,
               column < max(table.rows[0].count, table.alignments.count) else { return nil }
         let cells = table.rows[row]
@@ -125,7 +125,7 @@ enum TableEditor {
     }
 
     /// The edit that sets one cell (and re-aligns the table).
-    static func setCell(line: Int, row: Int, column: Int, to value: String, in text: String) -> (range: NSRange, replacement: String)? {
+    public static func setCell(line: Int, row: Int, column: Int, to value: String, in text: String) -> (range: NSRange, replacement: String)? {
         guard var table = table(atLine: line, in: text), table.rows.indices.contains(row), column >= 0,
               column < max(table.rows[0].count, table.alignments.count), value.count <= maxCellLength else { return nil }
         let cell = value.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
@@ -137,7 +137,7 @@ enum TableEditor {
     }
 
     /// The edit that appends an empty row.
-    static func addRow(line: Int, in text: String) -> (range: NSRange, replacement: String)? {
+    public static func addRow(line: Int, in text: String) -> (range: NSRange, replacement: String)? {
         guard var table = table(atLine: line, in: text) else { return nil }
         table.rows.append(Array(repeating: "", count: max(table.rows[0].count, table.alignments.count)))
         return replacement(for: table, in: text)

@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 final class MarkdownDocument: NSDocument {
     /// The document's markdown source. The window's text view is the live copy

@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import Hashmark
+@testable import HashmarkCore
 
 final class StatisticsAndSectionTests: XCTestCase {
 

@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Feedback and problem reports. Nothing is ever sent automatically: every option
 /// opens a pre-filled email or GitHub page that the user reviews and sends themselves.

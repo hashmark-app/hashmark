@@ -1,4 +1,5 @@
 import AppKit
+import HashmarkCore
 
 /// Keeps one preview web view loaded ahead of time, so opening a document never
 /// waits for WebKit to start a web content process.

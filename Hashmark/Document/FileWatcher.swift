@@ -1,4 +1,5 @@
 import Foundation
+import HashmarkCore
 
 /// Watches one file for changes made by other programs, within milliseconds.
 ///

@@ -2,12 +2,12 @@ import Foundation
 
 /// Builds the HTML shell the preview content is inserted into, and its
 /// Content-Security-Policy.
-enum PreviewTemplate {
-    static let scheme = "md-preview"
-    static let host = "local"
+public enum PreviewTemplate {
+    public static let scheme = "md-preview"
+    public static let host = "local"
 
-    static let stylesheet: String = loadResource("preview", "css")
-    static let bridgeScript: String = loadResource("preview-bridge", "js")
+    public static let stylesheet: String = loadResource("preview", "css")
+    public static let bridgeScript: String = loadResource("preview-bridge", "js")
 
     private static func loadResource(_ name: String, _ ext: String) -> String {
         guard let url = ScriptEngine.resourceBundle.url(forResource: name, withExtension: ext),
@@ -22,7 +22,7 @@ enum PreviewTemplate {
     /// No script, no frames, no plugins, no forms, no network except images:
     /// local images through our scheme handler, inline data: images, and remote
     /// images only when the user has explicitly opted in.
-    static func contentSecurityPolicy(allowRemoteImages: Bool, forExport: Bool = false, quickLook: Bool = false) -> String {
+    public static func contentSecurityPolicy(allowRemoteImages: Bool, forExport: Bool = false, quickLook: Bool = false) -> String {
         // Exported HTML is a standalone page: images may come from anywhere, like any web page,
         // but scripts, frames, forms etc. stay forbidden.
         var imageSources = forExport ? ["*", "data:", "file:"] : ["\(scheme):", "data:"]
@@ -50,7 +50,7 @@ enum PreviewTemplate {
         ].joined(separator: "; ")
     }
 
-    static func html(allowRemoteImages: Bool, body: String = "", title: String = "", forExport: Bool = false,
+    public static func html(allowRemoteImages: Bool, body: String = "", title: String = "", forExport: Bool = false,
                      quickLook: Bool = false, themeCSS: String = "") -> String {
         let csp = contentSecurityPolicy(allowRemoteImages: allowRemoteImages, forExport: forExport, quickLook: quickLook)
         return """
