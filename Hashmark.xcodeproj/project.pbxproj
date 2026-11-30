@@ -56,7 +56,6 @@
 		703BC62328164646F1E4B64E /* LiveLayoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F00A81C90AB0FFA725A656 /* LiveLayoutManager.swift */; };
 		717462D62EC6CA738FDA3F7A /* DocumentStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50462A4B9C8676EE8252685 /* DocumentStatistics.swift */; };
 		72C937433727CDFB6563B811 /* HashmarkCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB38F6CBA1C5103DC5498874 /* HashmarkCore.framework */; };
-		73BEAD6AE1549C9D544B2F29 /* highlight.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 577D55321CA1D78BDE45DC84 /* highlight.min.js */; };
 		741C802D27A08F6AFC4D7B9A /* MarkdownTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A565053DECC75CDB47473514 /* MarkdownTextView.swift */; };
 		7836128062C063D6F509C898 /* mermaid.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9D75F7FD96810279D0F41693 /* mermaid.LICENSE.txt */; };
 		7D5D299311F2D21E4927F5A3 /* PreviewThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90CDAE91BDB25ADCD63A6537 /* PreviewThemes.swift */; };
@@ -98,7 +97,6 @@
 		DEE41EFBAEE9821951FE5902 /* LineIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340F647112736B2EE7896EAC /* LineIndex.swift */; };
 		DFCB130B7AD2EA4D2FF18D6F /* VimEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516B919144F9E1B3E411733B /* VimEngine.swift */; };
 		E410F0E1FA3F367C0AA27C49 /* preview-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4FBAF77CCF98BDCB0ADC05AB /* preview-bridge.js */; };
-		E8437779F02F7BA174A2A839 /* katex.min.js in Resources */ = {isa = PBXBuildFile; fileRef = E5E99928D6E47414D49E1AAD /* katex.min.js */; };
 		F346A4C065B0EFB38EFF4A7E /* TableEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3834B999250A2B6CC13FDEF4 /* TableEditor.swift */; };
 		F3DEA8097C6F4B9DCD63C762 /* MediaTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B69C8980F31E4D0559A82AA /* MediaTypes.swift */; };
 		F41CF0C0F6EC6587A557EB44 /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81E03ED1D523A03F95ED88C9 /* MainMenu.swift */; };
@@ -234,7 +232,6 @@
 		53A70F5EAB559EABB6E64901 /* StagedOpenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedOpenTests.swift; sourceTree = "<group>"; };
 		53CBE1F9843BEADC41F5A974 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		55D65788900C94DCB256388D /* MarkdownRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
-		577D55321CA1D78BDE45DC84 /* highlight.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = highlight.min.js; sourceTree = "<group>"; };
 		589EE995DE8F248085F1E6D4 /* VideoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTests.swift; sourceTree = "<group>"; };
 		58D23D09D87E5D658E4A7FD7 /* Hashmark.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hashmark.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		62CE96E7B9E730D6998DC89F /* WindowIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowIntegrationTests.swift; sourceTree = "<group>"; };
@@ -292,7 +289,6 @@
 		D092342FA4083BCEAF1F4C84 /* OpenTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenTrace.swift; sourceTree = "<group>"; };
 		DC4656975DD87B9E722AD065 /* PreviewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewController.swift; sourceTree = "<group>"; };
 		DDA7A4025C070EC8616E3082 /* LiveReload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveReload.swift; sourceTree = "<group>"; };
-		E5E99928D6E47414D49E1AAD /* katex.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = katex.min.js; sourceTree = "<group>"; };
 		E6B328D5601AC94C81BB1C8E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6DE9308E228B70AB6655E28 /* AppPolish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPolish.swift; sourceTree = "<group>"; };
 		EBE876D07DF348025DC54D9E /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
@@ -570,9 +566,7 @@
 			children = (
 				B67AA268A1C3A1C21569C491 /* emoji.json */,
 				36546B6CD148D346AC68BB8D /* highlight.LICENSE.txt */,
-				577D55321CA1D78BDE45DC84 /* highlight.min.js */,
 				7C03BCE6AEF61DBC87BB9082 /* katex.LICENSE.txt */,
-				E5E99928D6E47414D49E1AAD /* katex.min.js */,
 			);
 			path = Vendor;
 			sourceTree = "<group>";
@@ -760,6 +754,7 @@
 			buildConfigurationList = E283FCFF8B290891DB6FBE6A /* Build configuration list for PBXNativeTarget "HashmarkCore" */;
 			buildPhases = (
 				52B27EF773F35F8E92D7FC46 /* Sources */,
+				665D336B309D667547014CF5 /* Compress scripts */,
 				C99823B67C6D50839DB90D3D /* Resources */,
 				F948543DEC1B6625787FA230 /* Frameworks */,
 			);
@@ -863,9 +858,7 @@
 			files = (
 				1589E6B1311F050AA39D5E54 /* emoji.json in Resources */,
 				B567A7DCFBE64759A9C4D8A8 /* highlight.LICENSE.txt in Resources */,
-				73BEAD6AE1549C9D544B2F29 /* highlight.min.js in Resources */,
 				0DE7ECD103A3F4ACB879050E /* katex.LICENSE.txt in Resources */,
-				E8437779F02F7BA174A2A839 /* katex.min.js in Resources */,
 				E410F0E1FA3F367C0AA27C49 /* preview-bridge.js in Resources */,
 				40383862D3A895D5D4BC659A /* preview.css in Resources */,
 			);
@@ -893,6 +886,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "compression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_0}\" -o \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+		};
+		665D336B309D667547014CF5 /* Compress scripts */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/HashmarkCore/Resources/Vendor/highlight.min.js",
+				"$(SRCROOT)/HashmarkCore/Resources/Vendor/katex.min.js",
+			);
+			name = "Compress scripts";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/highlight.min.js.lzfse",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/katex.min.js.lzfse",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "compression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_0}\" -o \"${SCRIPT_OUTPUT_FILE_0}\"\ncompression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_1}\" -o \"${SCRIPT_OUTPUT_FILE_1}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

@@ -65,4 +65,14 @@ final class CompressedMermaidTests: XCTestCase {
         XCTAssertEqual(shipped, try String(contentsOf: vendored, encoding: .utf8))
         XCTAssertNil(Bundle.main.url(forResource: "mermaid.min", withExtension: "js"), "the uncompressed copy isn't shipped")
     }
+
+    /// highlight.js and KaTeX ship compressed too: what loads is exactly the vendored scripts.
+    func testShippedHighlightAndKaTeXAreTheVendoredScripts() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for name in ["highlight.min.js", "katex.min.js"] {
+            let (shipped, _) = try XCTUnwrap(ScriptEngine.script(name), "\(name).lzfse missing or unreadable")
+            XCTAssertEqual(shipped, try String(contentsOf: root.appendingPathComponent("HashmarkCore/Resources/Vendor/\(name)"), encoding: .utf8))
+            XCTAssertNil(ScriptEngine.resourceBundle.url(forResource: name, withExtension: nil), "the uncompressed copy isn't shipped")
+        }
+    }
 }

@@ -33,6 +33,16 @@ public final class ScriptEngine {
         Bundle(for: ScriptEngine.self)
     }
 
+    /// A bundled script and its URL. highlight.js and KaTeX ship LZFSE-compressed (a build step
+    /// writes `name.lzfse`; decompressing takes a few ms, on the thread that loads them).
+    static func script(_ name: String) -> (String, URL)? {
+        guard let url = resourceBundle.url(forResource: name, withExtension: "lzfse"),
+              let compressed = try? Data(contentsOf: url),
+              let data = try? (compressed as NSData).decompressed(using: .lzfse) as Data,
+              let source = String(data: data, encoding: .utf8) else { return nil }
+        return (source, url)
+    }
+
     private func loadedContext() -> JSContext? {
         if let context { return context }
         if loadFailed { return nil }
@@ -40,9 +50,8 @@ public final class ScriptEngine {
         context.name = "Hashmark.ScriptEngine"
         var failed = false
         context.exceptionHandler = { _, _ in failed = true }
-        for name in ["highlight.min", "katex.min"] {
-            guard let url = Self.resourceBundle.url(forResource: name, withExtension: "js"),
-                  let source = try? String(contentsOf: url, encoding: .utf8) else {
+        for name in ["highlight.min.js", "katex.min.js"] {
+            guard let (source, url) = Self.script(name) else {
                 loadFailed = true
                 return nil
             }
@@ -206,8 +215,7 @@ public final class ScriptEngine {
         guard mathContextCount < Self.maxExtraMathContexts else { mathPoolLock.unlock(); return nil }
         mathContextCount += 1
         mathPoolLock.unlock()
-        guard let context = JSContext(), let url = Self.resourceBundle.url(forResource: "katex.min", withExtension: "js"),
-              let source = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        guard let context = JSContext(), let (source, url) = Self.script("katex.min.js") else { return nil }
         context.name = "Hashmark.ScriptEngine.math"
         context.evaluateScript(source, withSourceURL: url)
         guard context.objectForKeyedSubscript("katex")?.isUndefined == false else { return nil }

@@ -32,6 +32,23 @@ targets:
     platform: macOS
     sources:
       - path: HashmarkCore
+        # Shipped compressed (see "Compress scripts" below); the originals stay in the repo.
+        excludes:
+          - "Resources/Vendor/highlight.min.js"
+          - "Resources/Vendor/katex.min.js"
+    postCompileScripts:
+      - name: Compress scripts
+        # highlight.js and KaTeX go into the framework as LZFSE; ScriptEngine decompresses them
+        # when it loads them (in the background, as a document that needs them opens).
+        script: |
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_0}" -o "${SCRIPT_OUTPUT_FILE_0}"
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_1}" -o "${SCRIPT_OUTPUT_FILE_1}"
+        inputFiles:
+          - $(SRCROOT)/HashmarkCore/Resources/Vendor/highlight.min.js
+          - $(SRCROOT)/HashmarkCore/Resources/Vendor/katex.min.js
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/highlight.min.js.lzfse
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/katex.min.js.lzfse
     dependencies:
       - package: cmark-gfm
         product: cmark-gfm
