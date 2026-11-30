@@ -103,6 +103,113 @@ final class WindowIntegrationTests: XCTestCase {
         XCTAssertTrue(controller.textView.nextValidKeyView === expected)
     }
 
+    // MARK: Find and Replace from the find bar (regression tests for 2409014)
+
+    /// Sends an Edit ▸ Find menu item (tag = the action) as the menu would: to the first object in
+    /// the window's responder chain that handles it, if that object enables it. (Walked by hand:
+    /// under the test runner the app isn't active, so no window is key.)
+    private func findMenu(_ action: NSTextFinder.Action, in window: NSWindow) -> Bool {
+        let item = NSMenuItem(title: "Find", action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: "")
+        item.tag = action.rawValue
+        var responder: NSResponder? = window.firstResponder
+        while let r = responder, !r.responds(to: item.action) { responder = r.nextResponder }
+        guard let target = responder else { return false }
+        if let validator = target as? NSMenuItemValidation, !validator.validateMenuItem(item) { return false }
+        return target.tryToPerform(item.action!, with: item)
+    }
+
+    private func editableFields(in view: NSView) -> [NSTextField] {
+        var fields: [NSTextField] = []
+        if let field = view as? NSTextField, field.isEditable { fields.append(field) }
+        for sub in view.subviews { fields += editableFields(in: sub) }
+        return fields
+    }
+
+    /// Types `text` into a find bar field as a user would (focus it, replace its contents).
+    private func type(_ text: String, into field: NSTextField, in window: NSWindow) {
+        window.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+        field.currentEditor()?.insertText(text)
+    }
+
+    /// Return in a field: the field editor's insertNewline, as a key press does. (Sending the
+    /// field's action instead doesn't search, even in a plain AppKit text view.)
+    private func pressReturn(in field: NSTextField) {
+        field.currentEditor()?.insertNewline(nil)
+    }
+
+    /// A document long enough that the word is far from the start, opened in split view and
+    /// fully loaded (preview whole, editor styled), with the editor focused.
+    private func openLongDocument(lastWord: String) throws -> (DocumentWindowController, NSWindow) {
+        var text = Self.sample
+        for i in 1...600 { text += "Paragraph \(i) with some filler text to make the document long.\n\n" }
+        text += "Near the end is \(lastWord) and then the end.\n"
+        let (_, controller) = try open(text, mode: .split)
+        XCTAssertTrue(spin(until: { controller.hasShownRender }, timeout: 30))
+        spin(for: 1.0) // the whole document in, styling and setup after the first frame done
+        let window = try XCTUnwrap(controller.window)
+        XCTAssertTrue(window.makeFirstResponder(controller.textView))
+        return (controller, window)
+    }
+
+    /// Edit ▸ Find in the editor, type a word, Find Next with Return in the find field: the word
+    /// is selected in the editor.
+    func testEditorFindNextWithReturnSelectsTheWord() throws {
+        let (controller, window) = try openLongDocument(lastWord: "QUOKKAEND")
+        XCTAssertTrue(findMenu(.showFindInterface, in: window), "Edit ▸ Find reaches the editor")
+        let bar = try XCTUnwrap(controller.textView.enclosingScrollView?.findBarView, "no find bar in the editor")
+        let field = try XCTUnwrap(editableFields(in: bar).first)
+        type("QUOKKAEND", into: field, in: window)
+        pressReturn(in: field)
+        let expected = (controller.textView.string as NSString).range(of: "QUOKKAEND")
+        XCTAssertTrue(spin(until: { NSEqualRanges(controller.textView.selectedRange(), expected) }, timeout: 5),
+                      "selected \(NSStringFromRange(controller.textView.selectedRange())), expected \(NSStringFromRange(expected))")
+    }
+
+    /// The same with Edit ▸ Find ▸ Find Next (⌘G) while the find field has focus: the menu item
+    /// travels up the responder chain from the field, which isn't inside the text view.
+    func testEditorFindNextFromMenuWhileFindFieldHasFocusSelectsTheWord() throws {
+        let (controller, window) = try openLongDocument(lastWord: "WOMBATEND")
+        XCTAssertTrue(findMenu(.showFindInterface, in: window))
+        let bar = try XCTUnwrap(controller.textView.enclosingScrollView?.findBarView)
+        let field = try XCTUnwrap(editableFields(in: bar).first)
+        type("WOMBATEND", into: field, in: window)
+        XCTAssertTrue(findMenu(.nextMatch, in: window), "Find Next reaches something with the find field focused")
+        let expected = (controller.textView.string as NSString).range(of: "WOMBATEND")
+        XCTAssertTrue(spin(until: { NSEqualRanges(controller.textView.selectedRange(), expected) }, timeout: 5),
+                      "selected \(NSStringFromRange(controller.textView.selectedRange())), expected \(NSStringFromRange(expected))")
+    }
+
+    /// Edit ▸ Find and Replace in the editor: Replace All with the replace bar replaces the word
+    /// in the editor's text (and so in the document).
+    func testEditorReplaceAllFromTheReplaceBar() throws {
+        let (controller, window) = try openLongDocument(lastWord: "KOALAEND")
+        XCTAssertTrue(findMenu(.showReplaceInterface, in: window), "Edit ▸ Find and Replace reaches the editor")
+        let bar = try XCTUnwrap(controller.textView.enclosingScrollView?.findBarView)
+        let fields = editableFields(in: bar)
+        XCTAssertGreaterThanOrEqual(fields.count, 2, "find and replace fields")
+        guard fields.count >= 2 else { return }
+        type("KOALAEND", into: fields[0], in: window)
+        type("PLATYPUS", into: fields[1], in: window)
+        XCTAssertTrue(findMenu(.replaceAll, in: window), "Replace All reaches the editor")
+        XCTAssertTrue(spin(until: { controller.textView.string.contains("is PLATYPUS and") }, timeout: 5), "replaced")
+        XCTAssertFalse(controller.textView.string.contains("KOALAEND"))
+    }
+
+    /// Preview Find with Return in the preview's find field (split view, preview focused).
+    func testPreviewFindNextWithReturnSelectsTheWord() throws {
+        let (controller, window) = try openLongDocument(lastWord: "EMUEND")
+        XCTAssertTrue(window.makeFirstResponder(controller.preview.webView))
+        XCTAssertTrue(findMenu(.showFindInterface, in: window), "Edit ▸ Find reaches the preview")
+        let bar = try XCTUnwrap(controller.previewFindBarForTesting, "no find bar over the preview")
+        let field = try XCTUnwrap(editableFields(in: bar).first)
+        type("EMUEND", into: field, in: window)
+        pressReturn(in: field)
+        XCTAssertTrue(spin(until: {
+            (self.bridge(controller, "return String(window.getSelection())") as? String) == "EMUEND"
+        }, timeout: 10), "the word is selected in the preview")
+    }
+
     /// Edit ▸ Find with only the preview showing: Cmd-F opens the find bar over the preview,
     /// and Find Next selects (and so highlights) the match, including the document's last word.
     func testFindInPreviewOnlyMode() throws {

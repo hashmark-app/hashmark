@@ -474,7 +474,8 @@ enum PerfAudit {
         c.window?.makeFirstResponder(c.textView)
         c.textView.setSelectedRange(NSRange(location: 0, length: 0))
         // As a user does it: Cmd-F shows the find bar, type the word into its search field,
-        // then Find Next (Cmd-G).
+        // then Return (the field editor's insertNewline, as a key press sends it; asking the
+        // text view for Find Next directly while the field has focus doesn't search).
         func action(_ a: NSTextFinder.Action) { let item = NSMenuItem(); item.tag = a.rawValue; c.textView.performTextFinderAction(item) }
         func editableField(in view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.isEditable { return field }
@@ -491,7 +492,7 @@ enum PerfAudit {
         field.currentEditor()?.selectAll(nil)
         field.currentEditor()?.insertText(word)
         let t0 = now()
-        action(.nextMatch)
+        field.currentEditor()?.insertNewline(nil)
         var waited = 0
         func check() {
             let ok = NSEqualRanges(c.textView.selectedRange(), ns.range(of: word))
