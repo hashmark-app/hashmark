@@ -104,6 +104,9 @@ enum PerfAudit {
                 withTimeout(120, "previewFindEnd", { done in previewMenuFind(c, done: done) }, then: { finish() })
             }
         }
+        if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "window-png" {
+            return windowPictures(c)
+        }
         if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "math" {
             return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) { mathCheck(c) }
         }
@@ -318,6 +321,32 @@ enum PerfAudit {
                 }
                 frames.append(frame)
                 done()
+            }
+        }
+    }
+
+    /// HASHMARK_AUDIT_MODE=window-png: pictures of the window (title bar, toolbar, content) as
+    /// drawn by AppKit, alone and then with a second document open as a tab (window.png, tabs.png).
+    private static func windowPictures(_ c: DocumentWindowController) {
+        func save(_ window: NSWindow?, _ name: String) {
+            guard let frame = window?.contentView?.superview,
+                  let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+            frame.cacheDisplay(in: frame.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: outDir!.appendingPathComponent(name))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            save(c.window, "window.png")
+            let file = c.markdownDocument!.fileURL!
+            let copy = file.deletingLastPathComponent().appendingPathComponent("Second " + file.lastPathComponent)
+            try? FileManager.default.removeItem(at: copy)
+            try? FileManager.default.copyItem(at: file, to: copy)
+            NSDocumentController.shared.openDocument(withContentsOf: copy, display: true) { document, _, _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                    let window = (document as? MarkdownDocument)?.mainController?.window
+                    results["tabbedWindows"] = window?.tabbedWindows?.count ?? 1
+                    save(window, "tabs.png")
+                    finish()
+                }
             }
         }
     }
