@@ -87,8 +87,11 @@ xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -derivedDataPath build/D
 # Open-time budget (release blocker: a warm open must take under 200 ms)
 scripts/measure-open.sh
 
-# Very large documents (release blocker: a 10 MB document opens in under 2 s, no main-thread stall over 250 ms)
+# Opening documents of any size (release blocker; the bars are listed at the top of the script)
 scripts/measure-large.sh
+
+# Export as PDF and Print of a 10 MB document (release blocker: export under 30 s with progress shown)
+scripts/measure-export.sh
 
 # Live-reload latency in the Release app (another process writes the file; every reload must take under 150 ms)
 scripts/measure-reload.py

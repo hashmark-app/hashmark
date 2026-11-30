@@ -104,6 +104,45 @@ enum PerfAudit {
                 withTimeout(120, "previewFindEnd", { done in previewMenuFind(c, done: done) }, then: { finish() })
             }
         }
+        if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "print" {
+            return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) { printCheck(c) { finish() } }
+        }
+        if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "export-pdf" {
+            return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) {
+                withTimeout(printTimeout, "exportPDF", { done in
+                    let pdfURL = outDir!.appendingPathComponent("export.pdf")
+                    // HASHMARK_AUDIT_PDF_PAGES=first-last: only those pages.
+                    if let range = ProcessInfo.processInfo.environment["HASHMARK_AUDIT_PDF_PAGES"]?.split(separator: "-").compactMap({ Int($0) }),
+                       range.count == 2, let info = c.markdownDocument?.printInfo {
+                        info.dictionary()[NSPrintInfo.AttributeKey.firstPage] = range[0]
+                        info.dictionary()[NSPrintInfo.AttributeKey.lastPage] = range[1]
+                        info.dictionary()[NSPrintInfo.AttributeKey.allPages] = false
+                    }
+                    let t0 = now()
+                    // What the user sees meanwhile: the progress bar in the status bar, every 0.5 s.
+                    var samples: [[String: Any]] = []
+                    var exporting = true
+                    func sample() {
+                        guard exporting else { return }
+                        let strip = findView(in: c.window?.contentView) { $0.accessibilityIdentifier() == "exportProgress" }
+                        let bar = strip.flatMap { findView(in: $0) { $0 is NSProgressIndicator } } as? NSProgressIndicator
+                        samples.append(["s": ((now() - t0) / 100).rounded() / 10, "shown": strip != nil && strip?.isHiddenOrHasHiddenAncestor == false,
+                                        "fraction": ((bar?.doubleValue ?? -1) * 100).rounded() / 100])
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { sample() }
+                    }
+                    sample()
+                    c.exportPDF(to: pdfURL) { ok in
+                        exporting = false
+                        let leftShown = findView(in: c.window?.contentView) { $0.accessibilityIdentifier() == "exportProgress" } != nil
+                        var summary = pdfSummary(pdfURL, ok: ok, ms: now() - t0)
+                        summary["progressSamples"] = samples
+                        summary["progressStillShownAfter"] = leftShown
+                        results["exportPDF"] = summary
+                        log(String(format: "export PDF done in %.1f s", (now() - t0) / 1000)); done()
+                    }
+                }, then: { finish() })
+            }
+        }
         if let c = controller(), c.window?.isVisible == true, ProcessInfo.processInfo.environment["HASHMARK_AUDIT_MODE"] == "editor-find" {
             return waitUntilLoaded(c, deadline: Date().addingTimeInterval(120)) {
                 editorFind(c, words: ["AUDITSTART", "AUDITMIDDLE", "AUDITEND", "AUDITMIDDLE"], results: [:]) { find in
@@ -489,27 +528,35 @@ enum PerfAudit {
                     log("export PDF done"); done()
                 }
             }, then: {
-                withTimeout(printTimeout, "print", { done in
-                    // Print: the document's print operation (File ▸ Print), saved to PDF.
-                    let printURL = outDir!.appendingPathComponent("print.pdf")
-                    let t0 = now()
-                    c.flushRender {
-                        guard let doc = c.markdownDocument, let window = c.window,
-                              let operation = try? doc.printOperation(withSettings: [.jobDisposition: NSPrintInfo.JobDisposition.save,
-                                                                                    .jobSavingURL: printURL]) else {
-                            results["print"] = ["ok": false]; return done()
-                        }
-                        operation.showsPrintPanel = false
-                        operation.showsProgressPanel = false
-                        PrintDelegate.shared.completion = { ok in
-                            results["print"] = pdfSummary(printURL, ok: ok, ms: now() - t0); done()
-                        }
-                        operation.runModal(for: window, delegate: PrintDelegate.shared,
-                                           didRun: #selector(PrintDelegate.didRun(_:success:contextInfo:)), contextInfo: nil)
-                    }
-                }, then: { accessibilityLast(c) })
+                printCheck(c) { accessibilityLast(c) }
             })
         })
+    }
+
+    /// Print: File ▸ Print's code path (minus the print panel), printed to a PDF file.
+    private static func printCheck(_ c: DocumentWindowController, then next: @escaping () -> Void) {
+        withTimeout(printTimeout, "print", { done in
+            let printURL = outDir!.appendingPathComponent("print.pdf")
+            let t0 = now()
+            c.markdownDocument?.preparePrint {
+                results["printPreparedMs"] = now() - t0
+                guard let doc = c.markdownDocument, let window = c.window,
+                      let operation = try? doc.printOperation(withSettings: [.jobDisposition: NSPrintInfo.JobDisposition.save,
+                                                                            .jobSavingURL: printURL]) else {
+                    results["print"] = ["ok": false]; return done()
+                }
+                operation.showsPrintPanel = false
+                operation.showsProgressPanel = false
+                PrintDelegate.shared.completion = { ok in
+                    DispatchQueue.main.async {
+                        results["print"] = pdfSummary(printURL, ok: ok, ms: now() - t0)
+                        log(String(format: "print done in %.1f s", (now() - t0) / 1000)); done()
+                    }
+                }
+                operation.runModal(for: window, delegate: PrintDelegate.shared,
+                                   didRun: #selector(PrintDelegate.didRun(_:success:contextInfo:)), contextInfo: nil)
+            }
+        }, then: next)
     }
 
     /// Last, because it turns on WebKit's accessibility tree for the page (as VoiceOver does):
@@ -526,6 +573,13 @@ enum PerfAudit {
                 log("re-render with accessibility on done"); done()
             }
         }, then: { finish() })
+    }
+
+    private static func findView(in view: NSView?, where match: (NSView) -> Bool) -> NSView? {
+        guard let view else { return nil }
+        if match(view) { return view }
+        for sub in view.subviews { if let found = findView(in: sub, where: match) { return found } }
+        return nil
     }
 
     private static func pdfSummary(_ url: URL, ok: Bool, ms: Double) -> [String: Any] {

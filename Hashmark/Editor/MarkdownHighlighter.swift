@@ -65,9 +65,13 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
     ]
 
     private var fontKey: NSAttributedString.Key { .font }
+    /// Changes whenever the text changes: tells whether a render is of the current text
+    /// without comparing megabytes of text.
+    private(set) var textGeneration = 0
 
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
                      range editedRange: NSRange, changeInLength delta: Int) {
+        if editedMask.contains(.editedCharacters) { textGeneration &+= 1 }
         guard editedMask.contains(.editedCharacters), !isHighlighting else { return }
         codeBlocks.update(afterEditing: editedRange, changeInLength: delta, in: textStorage.string as NSString)
         lines.update(afterEditing: editedRange, changeInLength: delta, in: textStorage.string as NSString)

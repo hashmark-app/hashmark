@@ -140,6 +140,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private var isSyncingScroll = false
     private var lastRenderHadPendingDiagrams = false
     private(set) var lastRendered: RenderedMarkdown?
+    /// The last whole-document render and what it was rendered from: export reuses it when
+    /// the text hasn't changed since, instead of rendering a large document again.
+    private var lastFullRender: (textGeneration: Int, options: RenderOptions, rendered: RenderedMarkdown)?
     private weak var modeControl: NSSegmentedControl?
 
     private let statusBar = NSView()
@@ -420,6 +423,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         renderInFlight = true
         let generation = renderGeneration
         let source = textView.string
+        let textGeneration = highlighter.textGeneration
         let options = renderOptions
         // A very large document shows its opening first, then the whole document when it's ready.
         if !hasShownRender, let opening = MarkdownRenderer.openingPart(of: source) {
@@ -435,6 +439,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.renderInFlight = false
+                self.lastFullRender = (textGeneration, options, rendered)
                 if generation == self.renderGeneration { self.show(rendered) }
                 if self.renderQueued {
                     self.renderQueued = false
@@ -514,19 +519,21 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         renderGeneration += 1
         let generation = renderGeneration
         let options = renderOptions
+        let source = textView.string
+        let textGeneration = highlighter.textGeneration
         _ = preview
         let finish: (RenderedMarkdown) -> Void = { [weak self] rendered in
             guard let self else { return }
+            self.lastFullRender = (textGeneration, options, rendered)
             if generation == self.renderGeneration { self.renderGeneration += 1 }
             self.show(rendered, onShown: completion)
         }
-        MarkdownRenderer.renderInBackground(textView.string, options: options) { [weak self] rendered in
+        MarkdownRenderer.renderInBackground(source, options: options) { [weak self] rendered in
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard !rendered.pendingDiagrams.isEmpty else { return finish(rendered) }
-                MermaidRenderer.shared.render(rendered.pendingDiagrams) { [weak self] in
-                    guard let self else { return }
-                    MarkdownRenderer.renderInBackground(self.textView.string, options: options) { rendered in
+                MermaidRenderer.shared.render(rendered.pendingDiagrams) {
+                    MarkdownRenderer.renderInBackground(source, options: options) { rendered in
                         DispatchQueue.main.async { finish(rendered) }
                     }
                 }
@@ -1155,27 +1162,93 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
     }
 
-    private var exportCompletion: ((Bool) -> Void)?
-
-    func exportPDF(to url: URL, completion: @escaping (Bool) -> Void) {
-        flushRender { [weak self] in
-            guard let self, let window = self.window, let document = self.markdownDocument else { return completion(false) }
-            let info = document.printInfo.copy() as! NSPrintInfo
-            info.jobDisposition = .save
-            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = url
-            let operation = self.preview.makePrintOperation(printInfo: info)
-            operation.showsPrintPanel = false
-            operation.showsProgressPanel = false
-            operation.jobTitle = document.displayName
-            self.exportCompletion = completion
-            operation.runModal(for: window, delegate: self,
-                               didRun: #selector(self.printOperationDidRun(_:success:contextInfo:)), contextInfo: nil)
+    /// The whole document's HTML as the preview shows it once everything is drawn (diagrams
+    /// included), for export and print: the last render when the text hasn't changed since,
+    /// otherwise rendered now in the background.
+    func renderForExport(_ completion: @escaping (String) -> Void) {
+        let options = renderOptions
+        let resolve: (RenderedMarkdown) -> Void = { rendered in
+            let finish = {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let html = HTMLSanitizer.resolvingDiagrams(in: rendered.html, sources: rendered.pendingDiagrams)
+                    DispatchQueue.main.async { completion(html) }
+                }
+            }
+            let unfinished = rendered.pendingDiagrams.filter { HTMLSanitizer.diagramMarkup(for: $0) == nil }
+            if unfinished.isEmpty { finish() } else { MermaidRenderer.shared.render(unfinished) { finish() } }
+        }
+        if let last = lastFullRender, last.options == options, last.textGeneration == highlighter.textGeneration {
+            return resolve(last.rendered)
+        }
+        MarkdownRenderer.renderInBackground(textView.string, options: options) { rendered in
+            DispatchQueue.main.async { resolve(rendered) }
         }
     }
 
-    @objc private func printOperationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
-        exportCompletion?(success)
-        exportCompletion = nil
+    /// Exports the whole document to a PDF file, showing progress in the status bar (with Cancel).
+    func exportPDF(to url: URL, completion: @escaping (Bool) -> Void) {
+        makePDF(to: url, message: "Exporting “\(url.lastPathComponent)”…", completion: completion)
+    }
+
+    /// Whether File ▸ Print prints from a PDF made in parts (as for export) rather than from
+    /// the preview in one WebKit job: when the document is too large to print quickly in one.
+    var printsFromPDF: Bool {
+        let htmlBytes = lastFullRender?.rendered.html.utf8.count ?? (textView.string as NSString).length * 3
+        return htmlBytes > PDFExporter.partBytes
+    }
+
+    func makePDF(to url: URL, message: String, completion: @escaping (Bool) -> Void) {
+        OpenTrace.mark("export PDF: start")
+        let progress = Progress(totalUnitCount: 100)
+        var exporter: PDFExporter?
+        var cancelled = false, ended = false
+        var strip: NSView?
+        let end: (Bool) -> Void = { ok in
+            guard !ended else { return }
+            ended = true
+            strip?.removeFromSuperview()
+            completion(ok)
+        }
+        strip = showProgress(title: message, progress: progress) {
+            cancelled = true
+            exporter?.cancel()
+            end(false)
+        }
+        OpenTrace.mark("export PDF: progress shown")
+        // Preparing the HTML is the first tenth of the work shown.
+        defer { OpenTrace.mark("export PDF: render requested") }
+        renderForExport { [weak self] html in
+            OpenTrace.mark("export PDF: HTML ready")
+            guard let self, !cancelled, let document = self.markdownDocument else { return end(false) }
+            progress.completedUnitCount = 10
+            PDFExporter.make(html: html, title: document.displayName, directory: self.documentDirectoryURL,
+                             printInfo: document.printInfo) { pdf in
+                guard !cancelled else { return }
+                progress.addChild(pdf.progress, withPendingUnitCount: 90)
+                exporter = pdf
+                pdf.run(to: url) { result in
+                    if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
+                        self.presentError(error)
+                    }
+                    if case .success = result { end(true) } else { end(false) }
+                }
+            }
+        }
+    }
+
+    /// Progress of a long task (with Cancel) in the window's status bar. (A sheet would block
+    /// the window, and presenting one froze it for ~300 ms.)
+    private func showProgress(title: String, progress: Progress, cancel: @escaping () -> Void) -> NSView {
+        let strip = ProgressStrip(title: title, progress: progress, cancel: cancel)
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor),
+            strip.topAnchor.constraint(equalTo: statusBar.topAnchor),
+            strip.bottomAnchor.constraint(equalTo: statusBar.bottomAnchor),
+        ])
+        return strip
     }
 
     @objc func exportHTML(_ sender: Any?) {
@@ -1375,4 +1448,67 @@ extension NSToolbarItem.Identifier {
     static let remoteImages = NSToolbarItem.Identifier("remoteImages")
     static let print = NSToolbarItem.Identifier("print")
     static let exportPDF = NSToolbarItem.Identifier("exportPDF")
+}
+
+/// A long task's progress in the status bar: what's happening, a progress bar and Cancel.
+private final class ProgressStrip: NSView {
+    private let onCancel: () -> Void
+    private var timer: Timer?
+
+    init(title: String, progress: Progress, cancel: @escaping () -> Void) {
+        onCancel = cancel
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingMiddle
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let bar = NSProgressIndicator()
+        bar.isIndeterminate = false
+        bar.controlSize = .small
+        bar.minValue = 0
+        bar.maxValue = 1
+        let button = NSButton(title: "Cancel", target: nil, action: nil)
+        button.controlSize = .small
+        button.bezelStyle = .inline
+        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        button.setAccessibilityIdentifier("cancelExport")
+        setAccessibilityIdentifier("exportProgress")
+        for view in [label, bar, button] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            bar.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 10),
+            bar.centerYAnchor.constraint(equalTo: centerYAnchor),
+            bar.widthAnchor.constraint(equalToConstant: 160),
+            button.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 10),
+            button.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
+            button.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        button.target = self
+        button.action = #selector(cancel(_:))
+        bar.doubleValue = progress.fractionCompleted
+        // Polled: cheap, and it doesn't depend on which thread updates the progress.
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            bar.doubleValue = progress.fractionCompleted
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override func removeFromSuperview() {
+        timer?.invalidate()
+        super.removeFromSuperview()
+    }
+
+    @objc private func cancel(_ sender: Any?) { onCancel() }
+
+    #if DEBUG || HASHMARK_AUDIT
+    var fractionShown: Double { (subviews.first { $0 is NSProgressIndicator } as? NSProgressIndicator)?.doubleValue ?? -1 }
+    #endif
 }

@@ -50,7 +50,8 @@ The audit also turned up older bugs, which are listed separately.
 | 14 | highlight.js and KaTeX loaded on demand (approved) | The first document with code or math shows its preview ~15–20 ms later; 7.4 MB less memory otherwise | `scripts/measure-lazy.sh` | Kept |
 | 15 | First frame sent to the screen before setup continues (`CATransaction.flush`) | Nothing | — | Kept |
 | 16 | Finished diagrams replace their placeholders in place (was: re-render the whole document) | Nothing bad. Before, a 10 MB document was rendered and replaced a second time (~20 s of WebKit work, with stalls up to 1.6 s). | Preview parked mid-document for 15 s while diagrams finished: top line and position unchanged | Kept |
-| 17 | Print and Export render in the background | No freeze (was 3.7 s at 10 MB), but nothing shows progress while a huge document renders | — | Kept. Progress indicator still to do. |
+| 17 | Print and Export render in the background | No freeze (was 3.7 s at 10 MB) | — | Kept |
+| 19 | Export as PDF, and Print of a large document, printed in parts (`PDFExporter`, added 2026-11-30): documents over ~300 KB of HTML are split before section headings into parts that a few hidden web views print at once, and the pages are joined into one PDF | **A new page starts at each part's first heading** (every ~85 pages): the 10 MB document has 8,312 pages instead of 8,281. Links in the PDF still work. Progress shows in the status bar, with Cancel. Smaller documents print exactly as before. | `scripts/measure-export.sh`: 10 MB export 21.9 s (was ~24 min), Print 37.7 s (was still printing at 25 min). `PDFExportTests` | Kept, disclosed |
 | 18 | Timing and audit instrumentation | Nothing. Trace code runs only with `HASHMARK_TRACE_OPEN=1`, the harness only in audit builds. While tracing, App Nap is turned off so the freeze probe's timer is accurate; a window you're looking at isn't napped anyway, so this doesn't flatter the numbers. | Code | n/a |
 
 ### Other bugs the audit found (older than today's changes)
@@ -76,8 +77,8 @@ Final build, 10 MB audit document:
 | Find in preview-only mode | Edit ▸ Find opens the find bar over the preview; typing `AUDITEND` and Find Next selects it in 1.1 s, no main-thread stall (`HASHMARK_AUDIT_MODE=preview-find`, `VIEW_MODE=2`) |
 | Word count | Shows "Counting words…" for ~0.5 s, then 1,407,030, equal to a fresh count of the whole text |
 | Export HTML | Complete: 29 MB, contains start, middle and end. Rendered in the background: no freeze. |
-| Export PDF | Complete: 8,281 pages, 56 MB, contains start and end. **Takes ~24 minutes** at this size. |
-| Print | Same code path as Export PDF (printed to a PDF file). It was still printing at the 25-minute cap (38 MB written); expected to finish like Export PDF. |
+| Export PDF | Complete: 8,312 pages, 61 MB, contains start and end, in **21.9 s** with progress in the status bar (was ~24 minutes, no progress; see row 19) |
+| Print | Complete (printed to a PDF file): 8,312 pages in 37.7 s, the window responsive throughout (was still printing at the 25-minute cap) |
 | VoiceOver, editor | The editor's accessibility value is all 10,000,220 characters, including the middle and end |
 | VoiceOver, preview | **Not proven.** Accessibility queries from this terminal return wrong data for every app (Finder too), and the in-app query couldn't reach WebKit's tree. Todd: open the file, turn on VoiceOver, put it in the preview and use VO-F to find `AUDITEND`. |
 

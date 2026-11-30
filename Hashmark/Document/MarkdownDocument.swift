@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import HashmarkCore
 
 final class MarkdownDocument: NSDocument {
@@ -64,21 +65,52 @@ final class MarkdownDocument: NSDocument {
 
     // MARK: Printing
 
+    /// For a large document, the PDF it prints from (made in parts, as Export as PDF makes it).
+    private var printPDF: URL?
+
     override func printOperation(withSettings printSettings: [NSPrintInfo.AttributeKey: Any]) throws -> NSPrintOperation {
         guard let controller = mainController else { throw CocoaError(.featureUnsupported) }
         let info = printInfo.copy() as! NSPrintInfo
         info.dictionary().addEntries(from: printSettings)
+        if let url = printPDF, let pdf = PDFDocument(url: url),
+           let operation = pdf.printOperation(for: info, scalingMode: .pageScaleNone, autoRotate: false) {
+            operation.jobTitle = displayName
+            // Thousands of pages take a while to spool: keep the window responsive meanwhile.
+            operation.canSpawnSeparateThread = true
+            return operation
+        }
         let operation = controller.preview.makePrintOperation(printInfo: info)
         operation.jobTitle = displayName
         return operation
     }
 
     override func printDocument(_ sender: Any?) {
-        guard let controller = mainController else { return super.printDocument(sender) }
-        // Make sure the preview shows the latest text before printing it.
-        controller.flushRender { [weak self] in
-            guard let self else { return }
-            self.print(withSettings: [:], showPrintPanel: true, delegate: nil, didPrint: nil, contextInfo: nil)
+        preparePrint { [weak self] in
+            self?.print(withSettings: [:], showPrintPanel: true, delegate: nil, didPrint: nil, contextInfo: nil)
         }
+    }
+
+    /// Gets what `printOperation(withSettings:)` prints ready, then calls `ready` (not if cancelled).
+    /// A normal document: the preview, showing the latest text. A large one: WebKit takes
+    /// minutes to print a very large page in one job (24 minutes for 10 MB), so it's first
+    /// made into a PDF in parts, with progress in the status bar; the print panel follows.
+    func preparePrint(_ ready: @escaping () -> Void) {
+        guard let controller = mainController else { return ready() }
+        if let old = printPDF { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
+        printPDF = nil
+        guard controller.printsFromPDF else { return controller.flushRender(ready) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Hashmark-Print-\(UUID().uuidString)")
+        let url = folder.appendingPathComponent(((displayName as NSString).deletingPathExtension) + ".pdf")
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { presentError(error); return }
+        controller.makePDF(to: url, message: "Preparing “\(displayName)” for printing…") { [weak self] ok in
+            guard let self, ok else { return }
+            self.printPDF = url
+            ready()
+        }
+    }
+
+    override func close() {
+        if let old = printPDF { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
+        super.close()
     }
 }

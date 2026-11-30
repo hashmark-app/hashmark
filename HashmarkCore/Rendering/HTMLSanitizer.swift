@@ -515,6 +515,35 @@ public enum HTMLSanitizer {
         }
     }
 
+    /// The HTML with each finished diagram in place of its pending placeholder, as the preview
+    /// shows it once the diagrams are drawn: for exporting and printing. Diagrams that aren't
+    /// finished keep their placeholder (their source as code).
+    public static func resolvingDiagrams(in html: String, sources: [String]) -> String {
+        var markup: [String: String] = [:]
+        for source in sources {
+            if let finished = diagramMarkup(for: source) { markup[diagramKey(source)] = finished }
+        }
+        guard !markup.isEmpty else { return html }
+        let open = "<pre class=\"mdr-diagram-pending\""
+        var out = ""
+        out.reserveCapacity(html.utf8.count)
+        var rest = html[...]
+        while let start = rest.range(of: open), let end = rest.range(of: "</pre>", range: start.upperBound..<rest.endIndex) {
+            out += rest[..<start.lowerBound]
+            let placeholder = rest[start.lowerBound..<end.upperBound]
+            if let keyStart = placeholder.range(of: "data-diagram-key=\"")?.upperBound,
+               let keyEnd = placeholder[keyStart...].firstIndex(of: "\""),
+               let finished = markup[String(placeholder[keyStart..<keyEnd])] {
+                out += finished
+            } else {
+                out += placeholder
+            }
+            rest = rest[end.upperBound...]
+        }
+        out += rest
+        return out
+    }
+
     /// Identifies a pending diagram's placeholder in the page (FNV-1a of its source), so the
     /// finished diagram can replace it in place instead of re-rendering the whole document.
     public static func diagramKey(_ source: String) -> String {
