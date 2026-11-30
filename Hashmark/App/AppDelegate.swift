@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         OpenTrace.mark("migration")
         DiagramCache.shared.isRenderingAvailable = true
         // highlight.js and KaTeX load on demand, as a document that needs them opens
-        // (MarkdownDocument.read); the preview web view is warmed up after the first window.
+        // (MarkdownDocument.read).
         NSApp.mainMenu = MainMenu.build()
         if isUITesting {
             UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
@@ -43,6 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             UserDefaults.standard.set(env["MDR_THEME"] ?? "github", forKey: "PreviewTheme")
             UserDefaults.standard.set(env["MDR_FRONT_MATTER"] == "1", forKey: "ShowFrontMatter")
         }
+        // Start WebKit now, before a document's window: its web content process launches while
+        // the window is built, and the window doesn't freeze creating it after it appears.
+        PreviewPool.prewarm()
+        OpenTrace.mark("preview prewarmed")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

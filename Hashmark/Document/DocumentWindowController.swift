@@ -275,6 +275,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let preview = PreviewPool.take(directory: documentDirectoryURL)
         isPreviewLoaded = true
         preview.onToggleTask = { [weak self] line, checked in self?.setTask(line: line, checked: checked) }
+        // The preview's first content counts as shown once it's in a window on screen.
+        preview.onFirstContent = { [weak self] in
+            guard let self else { return }
+            self.previewContentInserted = true
+            if self.windowShown { OpenTrace.mark("preview content shown") }
+            if let setup = self.setupAfterPreviewContent {
+                self.setupAfterPreviewContent = nil
+                DispatchQueue.main.async(execute: setup)
+            }
+        }
         preview.onOpenDocument = Self.open
         preview.onTableMessage = { [weak self] message in self?.handleTable(message) }
         (preview.webView as? PreviewWebView)?.onDropFiles = { [weak self] files in
@@ -361,10 +371,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         // Highlight once, below, rather than also on the edit that inserts the text.
         highlighter.suspended = true
         highlighter.onFullyHighlighted = { OpenTrace.mark("editor fully highlighted") }
-        textView.string = markdownDocument.text
+        if let storage = markdownDocument.takeEarlyTextStorage(), let layoutManager = textView.layoutManager,
+           storage.length == (markdownDocument.text as NSString).length {
+            // A large document's text, already in a storage built in the background.
+            let base = textView.typingAttributes
+            let full = NSRange(location: 0, length: storage.length)
+            if storage.length > 0, !(storage.attributes(at: 0, effectiveRange: nil) as NSDictionary).isEqual(to: base) {
+                storage.setAttributes(base, range: full)
+            }
+            textView.textStorage?.delegate = nil
+            layoutManager.replaceTextStorage(storage)
+            storage.delegate = highlighter
+        } else {
+            textView.string = markdownDocument.text
+        }
         highlighter.suspended = false
         OpenTrace.mark("text set")
-        highlighter.highlightAll(textView.textStorage!)
+        highlighter.highlightAll(textView.textStorage!, indexes: markdownDocument.takeEarlyIndexes())
         OpenTrace.mark("highlighted")
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         OpenTrace.mark("selection set")
@@ -422,30 +445,67 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         renderInFlight = true
         let generation = renderGeneration
-        let source = textView.string
         let textGeneration = highlighter.textGeneration
         let options = renderOptions
-        // A very large document shows its opening first, then the whole document when it's ready.
-        if !hasShownRender, let opening = MarkdownRenderer.openingPart(of: source) {
-            MarkdownRenderer.renderInBackground(opening, options: options) { [weak self] rendered in
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, generation == self.renderGeneration, !self.hasShownRender else { return }
-                    OpenTrace.mark("opening rendered")
-                    self.show(rendered, partial: true)
-                }
+        guard !hasShownRender else {
+            MarkdownRenderer.renderInBackground(textView.string, options: options) { [weak self] rendered in
+                DispatchQueue.main.async { self?.wholeRenderFinished(rendered, generation: generation, textGeneration: textGeneration, options: options) }
             }
+            return
         }
-        MarkdownRenderer.renderInBackground(source, options: options) { [weak self] rendered in
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.renderInFlight = false
-                self.lastFullRender = (textGeneration, options, rendered)
-                if generation == self.renderGeneration { self.show(rendered) }
-                if self.renderQueued {
-                    self.renderQueued = false
-                    self.startRender()
-                }
-            }
+        // The window's first render comes in stages (first screen, the opening of a very large
+        // document, the whole document): the one started when the file was read, if it's of
+        // this text, otherwise one started now. Nothing is scanned or rendered here.
+        let early = markdownDocument?.takeEarlyRender()
+        let staged = early.flatMap { $0.options == options ? $0 : nil } ?? StagedRender(source: textView.string, options: options)
+        stagedRender = staged
+        deliveredStageLevel = -1
+        staged.observe { [weak self] stage in self?.receive(stage, from: staged, generation: generation, textGeneration: textGeneration) }
+    }
+
+    /// The window's first render, in stages (see `startRender`).
+    private var stagedRender: StagedRender?
+    private var deliveredStageLevel = -1
+    /// Parts of the first render (first screen, opening) ready to show, by stage level.
+    private var readyParts: [Int: RenderedMarkdown] = [:]
+    private var shownPartLevel = -1
+    private var partPushInFlight = false
+
+    private func receive(_ stage: StagedRender.Stage, from staged: StagedRender, generation: Int, textGeneration: Int) {
+        guard staged === stagedRender, stage.level > deliveredStageLevel else { return }
+        if stage.isWhole {
+            deliveredStageLevel = stage.level
+            stagedRender = nil
+            readyParts = [:]
+            return wholeRenderFinished(stage.rendered, generation: generation, textGeneration: textGeneration, options: staged.options)
+        }
+        guard generation == renderGeneration, !hasShownRender else { return }
+        OpenTrace.mark(stage.level == 0 ? "first screen rendered" : "opening rendered")
+        readyParts[stage.level] = stage.rendered
+        advancePreview()
+    }
+
+    /// Until the whole document is shown: puts the smallest ready part in the preview first (the
+    /// first screen, quick for WebKit to lay out), then, once it's in, the furthest one.
+    private func advancePreview() {
+        guard !hasShownRender, isPreviewLoaded, !partPushInFlight else { return }
+        let candidates = readyParts.keys.filter { $0 > shownPartLevel }
+        guard let level = shownPartLevel < 0 ? candidates.min() : candidates.max(), let rendered = readyParts[level] else { return }
+        shownPartLevel = level
+        partPushInFlight = true
+        show(rendered, partial: true) { [weak self] in
+            self?.partPushInFlight = false
+            self?.advancePreview()
+        }
+    }
+
+    private func wholeRenderFinished(_ rendered: RenderedMarkdown, generation: Int, textGeneration: Int, options: RenderOptions) {
+        renderInFlight = false
+        lastFullRender = (textGeneration, options, rendered)
+        if generation == renderGeneration { show(rendered) }
+        if renderQueued {
+            renderQueued = false
+            startRender()
         }
     }
 
@@ -465,7 +525,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         if partial {
             // Only a stand-in until the whole document is ready: no diagrams, no reload state,
             // and a note at its end so a short page doesn't look like the whole document.
-            preview.setHTML(rendered.html + Self.openingNote)
+            preview.setHTML(rendered.html + Self.openingNote, shown: onShown)
             sidebar.update(headings: rendered.headings)
             return
         }
@@ -761,6 +821,19 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     override func showWindow(_ sender: Any?) {
         OpenTrace.mark("showWindow")
+        // A warmed-up preview is attached before the window appears and given the first part
+        // of the first render that's ready, so WebKit lays it out while AppKit puts up the
+        // window. (Without a spare, WebKit starts after the first frame.)
+        if PreviewPool.hasSpare, !isPreviewLoaded {
+            _ = preview
+            if let rendered = pendingFullRender {
+                pendingFullRender = nil
+                show(rendered)
+            } else {
+                advancePreview()
+            }
+            OpenTrace.mark("preview attached before window")
+        }
         super.showWindow(sender)
         OpenTrace.mark("super.showWindow")
         if viewMode == .split { balanceSplitIfNeeded() }
@@ -771,17 +844,28 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         // anything else is set up.
         CATransaction.flush()
         OpenTrace.mark("window shown")
+        windowShown = true
+        if previewContentInserted { OpenTrace.mark("preview content shown") }
+        stagedRender?.startWhole()
         if !Self.offeredDefaultApp {
             Self.offeredDefaultApp = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in DefaultAppPrompt.askIfNeeded(in: self?.window) }
         }
-        // The text is on screen; now bring up the preview (immediately if a warmed-up
-        // one is waiting, otherwise right after this so WebKit's startup doesn't delay the window).
-        if PreviewPool.hasSpare { _ = preview }
-        DispatchQueue.main.async { [weak self] in self?.finishSetupAfterFirstFrame() }
+        // Without a warmed-up preview, WebKit starts right after this, so its startup doesn't
+        // delay the window. With one, the preview's first content (on its way) goes first;
+        // the rest of the setup (the hidden sidebar) follows it.
+        if isPreviewLoaded, partPushInFlight || !previewContentInserted {
+            setupAfterPreviewContent = { [weak self] in self?.finishSetupAfterFirstFrame() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.finishSetupAfterFirstFrame() }
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.finishSetupAfterFirstFrame() }
+        }
     }
 
     private var didFinishSetup = false
+    private var windowShown = false
+    private var previewContentInserted = false
+    private var setupAfterPreviewContent: (() -> Void)?
     static let openingNote = "<p class=\"mdr-opening-note\">Showing the beginning of this document — the rest is still rendering…</p>"
     /// A whole-document render that finished before the preview existed.
     private var pendingFullRender: RenderedMarkdown?
@@ -795,8 +879,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         if let rendered = pendingFullRender {
             pendingFullRender = nil
             show(rendered)
-        } else if let rendered = lastRendered {
-            preview.setHTML(rendered.html + Self.openingNote) // the opening of a very large document
+        } else {
+            advancePreview() // parts of a large document rendered before the preview existed
         }
         ensureSidebarItem()
         OpenTrace.mark("setup finished")
@@ -1258,9 +1342,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         panel.nameFieldStringValue = baseName + ".html"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            // Render (with diagrams) in the background, then build and write the file there too.
-            self.flushRender { [weak self] in
-                guard let self, let body = self.lastRendered?.html else { return }
+            // The whole document's HTML (reused if the text hasn't changed, otherwise rendered in
+            // the background), then the file is built and written in the background too.
+            self.renderForExport { [weak self] body in
+                guard let self else { return }
                 let title = self.markdownDocument?.displayName ?? ""
                 let css = PreviewThemes.theme(id: AppSettings.previewThemeID).css
                 DispatchQueue.global(qos: .userInitiated).async {

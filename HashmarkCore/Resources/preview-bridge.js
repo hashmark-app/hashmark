@@ -116,6 +116,7 @@
     if (editing && event.target === editing.cell) commit();
   }, true);
 
+  let pending = null; // pieces of a large page being handed over (receivePart)
   const api = {
     // shift (optional, for external reloads): { after, delta } — source lines after `after`
     // moved by `delta`; the block at the top of the view stays at the top.
@@ -154,6 +155,20 @@
         else pendingFocus = null;
       }
       return true;
+    },
+
+    // A very large page arrives in pieces (so handing it over never holds up the app): each
+    // piece is kept until the last one, then the page is updated with them joined.
+    receivePart(id, index, part) {
+      if (!pending || pending.id !== id) pending = { id, parts: [] };
+      pending.parts[index] = part;
+      return true;
+    },
+    updateFromParts(id, count, shift) {
+      if (!pending || pending.id !== id || pending.parts.length !== count) { pending = null; return false; }
+      const html = pending.parts.join("");
+      pending = null;
+      return api.update(html, shift);
     },
 
     // Finished diagrams replace their placeholders in place (items: [{key, html}], made by

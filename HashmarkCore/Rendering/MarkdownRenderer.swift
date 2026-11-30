@@ -111,12 +111,20 @@ public enum MarkdownRenderer {
     public static func openingPart(of markdown: String, length: Int = openingLength,
                                    threshold: Int = openingThreshold) -> String? {
         guard markdown.utf8.count >= threshold else { return nil }
+        return openingParts(of: markdown, lengths: [length]).first
+    }
+
+    /// Several openings in one pass over the text (see `openingPart`), shortest first: one for
+    /// each length that ends before the document does.
+    public static func openingParts(of markdown: String, lengths: [Int]) -> [String] {
+        let lengths = lengths.sorted()
+        guard let shortest = lengths.first else { return [] }
         var text = markdown
         text.makeContiguousUTF8()
-        return text.utf8.withContiguousStorageIfAvailable { bytes -> String? in
+        return text.utf8.withContiguousStorageIfAvailable { bytes -> [String] in
             let n = bytes.count
             var fenceChar: UInt8 = 0, fenceCount = 0, inMath = false
-            var cut = -1
+            var cuts: [Int] = []
             var definitions: [Range<Int>] = []
             var definitionBytes = 0
             var lineStart = 0
@@ -126,8 +134,6 @@ public enum MarkdownRenderer {
                 var i = lineStart
                 while i < lineEnd, i - lineStart < 3, bytes[i] == 0x20 { i += 1 }
                 let first: UInt8 = i < lineEnd ? bytes[i] : 0
-                var blank = true
-                for k in lineStart..<lineEnd where bytes[k] != 0x20 && bytes[k] != 0x09 && bytes[k] != 0x0D { blank = false; break }
                 if first == 0x60 || first == 0x7E {
                     var j = i
                     while j < lineEnd, bytes[j] == first { j += 1 }
@@ -146,10 +152,12 @@ public enum MarkdownRenderer {
                     var k = i + 2
                     while k + 1 < lineEnd { if bytes[k] == 0x24 && bytes[k + 1] == 0x24 { closesOnSameLine = true; break }; k += 1 }
                     if !closesOnSameLine { inMath.toggle() }
-                } else if fenceChar == 0, !inMath {
-                    if cut < 0, blank, lineStart >= length {
-                        cut = lineStart
-                    } else if cut >= 0, first == 0x5B, i + 1 < lineEnd, bytes[i + 1] != 0x5E, definitionBytes < 64 * 1024 {
+                } else if fenceChar == 0, !inMath, lineStart >= shortest {
+                    var blank = true
+                    for k in lineStart..<lineEnd where bytes[k] != 0x20 && bytes[k] != 0x09 && bytes[k] != 0x0D { blank = false; break }
+                    if blank, cuts.count < lengths.count, lineStart >= lengths[cuts.count] {
+                        cuts.append(lineStart)
+                    } else if !cuts.isEmpty, first == 0x5B, i + 1 < lineEnd, bytes[i + 1] != 0x5E, definitionBytes < 64 * 1024 {
                         // "[label]: destination" (footnotes, "[^x]:", are left out).
                         var k = i + 1
                         while k < lineEnd, bytes[k] != 0x5D { k += 1 }
@@ -161,16 +169,19 @@ public enum MarkdownRenderer {
                 }
                 lineStart = lineEnd + 1
             }
-            guard cut > 0 else { return nil }
-            var opening = String(decoding: UnsafeBufferPointer(rebasing: bytes[0..<cut]), as: UTF8.self)
-            if !definitions.isEmpty {
-                opening += "\n"
-                for range in definitions {
-                    opening += String(decoding: UnsafeBufferPointer(rebasing: bytes[range]), as: UTF8.self) + "\n"
+            return cuts.filter { $0 > 0 }.map { cut in
+                var opening = String(decoding: UnsafeBufferPointer(rebasing: bytes[0..<cut]), as: UTF8.self)
+                // Definitions after the cut (ones before it are in the opening already).
+                let after = definitions.filter { $0.lowerBound >= cut }
+                if !after.isEmpty {
+                    opening += "\n"
+                    for range in after {
+                        opening += String(decoding: UnsafeBufferPointer(rebasing: bytes[range]), as: UTF8.self) + "\n"
+                    }
                 }
+                return opening
             }
-            return opening
-        } ?? nil
+        } ?? []
     }
 
     /// Renders synchronously, but on a large-stack thread.

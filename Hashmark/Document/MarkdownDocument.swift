@@ -24,14 +24,49 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark("window controller created")
     }
 
+    /// The render started when the file was read, for the window's first render (`takeEarlyRender`).
+    private var earlyRender: StagedRender?
+
+    /// The editor's indexes of the text as read, built in the background (see `takeEarlyIndexes`).
+    private var earlyIndexes: EditorIndexes?
+
+    /// The editor's code-block and line indexes of the text as read, if they're built by now
+    /// and it's still the document's text; taken once.
+    func takeEarlyIndexes() -> (CodeBlockIndex, LineIndex)? {
+        defer { earlyIndexes = nil }
+        return earlyIndexes?.ready
+    }
+
+    /// A large document's text, put into a text storage in the background (see `takeEarlyTextStorage`).
+    private var earlyTextStorage: EarlyTextStorage?
+
+    /// The editor's text storage holding the text as read, with the editor's base attributes,
+    /// if it's built by now and it's still the document's text; taken once.
+    func takeEarlyTextStorage() -> NSTextStorage? {
+        defer { earlyTextStorage = nil }
+        return earlyTextStorage?.ready
+    }
+
+    /// The render of the text as read, if it's still the document's text; taken once.
+    func takeEarlyRender() -> StagedRender? {
+        defer { earlyRender = nil }
+        return earlyRender
+    }
+
     /// Called by the editor; change counting is handled by the undo manager.
     func editorDidChangeText(_ newText: String) {
         text = newText
+        earlyRender = nil
+        earlyIndexes = nil
+        earlyTextStorage = nil
     }
 
     /// Replaces the whole text programmatically (e.g. sample document).
     func setInitialText(_ newText: String) {
         text = newText
+        earlyRender = nil
+        earlyIndexes = nil
+        earlyTextStorage = nil
         mainController?.documentTextWasReplaced()
     }
 
@@ -48,11 +83,26 @@ final class MarkdownDocument: NSDocument {
     /// the cursor, asks about conflicts) instead of NSDocument's silent revert.
     override func presentedItemDidChange() {}
 
+    /// Reads the file in one go. (NSDocument maps it into memory, and touching a freshly copied
+    /// 10 MB file page by page took ~20 ms; one read takes ~4 ms.)
+    override func read(from url: URL, ofType typeName: String) throws {
+        try read(from: Data(contentsOf: url), ofType: typeName)
+    }
+
     override func read(from data: Data, ofType typeName: String) throws {
         OpenTrace.mark("read")
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let bytes = data.count
         let decoded = try Self.decode(data)
+        OpenTrace.mark(String(format: "decoded (%.1f ms, %d bytes, main=%d)", (CFAbsoluteTimeGetCurrent() - t0) * 1000, bytes, Thread.isMainThread ? 1 : 0))
         text = decoded
         ScriptEngine.shared.prewarmInBackground(ifNeededFor: decoded)
+        // Opening (no window yet): start rendering now, while the window is built.
+        if windowControllers.isEmpty {
+            earlyRender = StagedRender(source: decoded, options: RenderOptions(showFrontMatter: AppSettings.showFrontMatter))
+            earlyIndexes = EditorIndexes(text: decoded)
+            if bytes >= EarlyTextStorage.threshold { earlyTextStorage = EarlyTextStorage(text: decoded) }
+        }
         if Thread.isMainThread {
             // Revert / external change: refresh the open window.
             mainController?.documentTextWasReplaced()
@@ -113,4 +163,45 @@ final class MarkdownDocument: NSDocument {
         if let old = printPDF { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
         super.close()
     }
+}
+
+/// The editor's code-block and line indexes of a document's text, built in the background as
+/// soon as the file is read, so a very large document's window doesn't wait for them.
+final class EditorIndexes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: (CodeBlockIndex, LineIndex)?
+
+    init(text: String) {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let ns = text as NSString
+            let built = (CodeBlockIndex(scanning: ns), LineIndex(scanning: ns))
+            lock.withLock { value = built }
+        }
+    }
+
+    /// The indexes, if they're built yet.
+    var ready: (CodeBlockIndex, LineIndex)? { lock.withLock { value } }
+}
+
+/// A large document's text in a text storage, built in the background as soon as the file is
+/// read: putting megabytes into the editor's own storage took the window ~3 ms per MB. The
+/// window swaps this one in instead.
+final class EarlyTextStorage: @unchecked Sendable {
+    /// Smaller documents go straight into the editor (swapping a storage in has a fixed cost
+    /// of ~15 ms, more than putting a few MB in directly).
+    static let threshold = 4_000_000
+    private let lock = NSLock()
+    private var value: NSTextStorage?
+
+    init(text: String) {
+        // The editor's base attributes for the window's view mode (as `applyLiveStyling` sets them).
+        let size = AppSettings.fontSize
+        let font = ViewMode.stored == .live ? NSFont.systemFont(ofSize: size + 2) : NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let storage = NSTextStorage(string: text, attributes: [.font: font, .foregroundColor: NSColor.textColor])
+            lock.withLock { value = storage }
+        }
+    }
+
+    var ready: NSTextStorage? { lock.withLock { value } }
 }

@@ -157,23 +157,66 @@ final class PreviewController: NSObject {
         }
     }
 
+    /// Pages larger than this are handed to WebKit in pieces of about `pieceBytes`: converting
+    /// a 29 MB page for one call held up the main thread for ~140 ms.
+    static let piecewiseThreshold = 4_000_000
+    static let pieceBytes = 1_000_000
+    private var pushID = 0
+
     private func push(_ html: String, shift: (after: Int, delta: Int)? = nil, completion: (() -> Void)? = nil) {
-        var arguments: [String: Any] = ["html": html, "shift": NSNull()]
-        if let shift { arguments["shift"] = ["after": shift.after, "delta": shift.delta] }
-        webView.callAsyncJavaScript("return window.__mdr.update(html, shift);", arguments: arguments,
-                                    in: nil, in: world) { [weak self] _ in
-            if let self, self.webView.isHidden { self.webView.isHidden = false }
-            if let self, !self.hasShownContent, !html.isEmpty {
-                OpenTrace.mark("preview content shown")
-                self.hasShownContent = true
-                self.onFirstContent?()
-            }
-            if let line = self?.pendingScrollLine {
-                self?.pendingScrollLine = nil
-                self?.scrollToSourceLine(line)
-            }
-            completion?()
+        let shiftArgument: Any = shift.map { ["after": $0.after, "delta": $0.delta] } ?? NSNull()
+        pushID += 1
+        guard html.utf8.count > Self.piecewiseThreshold else {
+            webView.callAsyncJavaScript("return window.__mdr.update(html, shift);", arguments: ["html": html, "shift": shiftArgument],
+                                        in: nil, in: world) { [weak self] _ in self?.pushed(html, completion: completion) }
+            return
         }
+        // One piece per call, each sent when the last has arrived, so other work runs in between.
+        let id = pushID
+        let pieces = Self.pieces(of: html, size: Self.pieceBytes)
+        func send(_ index: Int) {
+            guard id == pushID else { completion?(); return } // superseded by a newer page, which shows instead
+            guard index < pieces.count else {
+                webView.callAsyncJavaScript("return window.__mdr.updateFromParts(id, count, shift);",
+                                            arguments: ["id": id, "count": pieces.count, "shift": shiftArgument],
+                                            in: nil, in: world) { [weak self] _ in self?.pushed(html, completion: completion) }
+                return
+            }
+            webView.callAsyncJavaScript("return window.__mdr.receivePart(id, index, part);",
+                                        arguments: ["id": id, "index": index, "part": String(pieces[index])],
+                                        in: nil, in: world) { _ in send(index + 1) }
+        }
+        send(0)
+    }
+
+    /// Splits text into pieces of about `size` UTF-8 bytes, each ending at a line break (so no
+    /// character is split).
+    static func pieces(of text: String, size: Int) -> [Substring] {
+        var pieces: [Substring] = []
+        let utf8 = text.utf8
+        var start = utf8.startIndex
+        while start < utf8.endIndex {
+            var end = utf8.index(start, offsetBy: size, limitedBy: utf8.endIndex) ?? utf8.endIndex
+            while end < utf8.endIndex, utf8[end] != 0x0A { end = utf8.index(after: end) }
+            if end < utf8.endIndex { end = utf8.index(after: end) }
+            pieces.append(text[start..<end])
+            start = end
+        }
+        return pieces
+    }
+
+    private func pushed(_ html: String, completion: (() -> Void)?) {
+        if webView.isHidden { webView.isHidden = false }
+        if !hasShownContent, !html.isEmpty {
+            OpenTrace.mark("preview content inserted")
+            hasShownContent = true
+            onFirstContent?()
+        }
+        if let line = pendingScrollLine {
+            pendingScrollLine = nil
+            scrollToSourceLine(line)
+        }
+        completion?()
     }
 
     /// Finished diagrams put in place since the HTML was last set; reapplied if the page is

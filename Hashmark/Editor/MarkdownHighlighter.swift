@@ -112,9 +112,15 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
     /// Highlights the whole text. A very large text gets its first part right away and the
     /// rest in short slices on later run-loop turns, so a huge document appears at once
     /// and the editor never stops responding while it's styled.
-    func highlightAll(_ textStorage: NSTextStorage) {
-        codeBlocks = CodeBlockIndex(scanning: textStorage.string as NSString)
-        lines = LineIndex(scanning: textStorage.string as NSString)
+    /// - Parameter indexes: the text's code-block and line indexes if already built (in the
+    ///   background, when the file was read); otherwise they're built here.
+    func highlightAll(_ textStorage: NSTextStorage, indexes: (CodeBlockIndex, LineIndex)? = nil) {
+        if let indexes, indexes.1.textLength == textStorage.length {
+            (codeBlocks, lines) = indexes
+        } else {
+            codeBlocks = CodeBlockIndex(scanning: textStorage.string as NSString)
+            lines = LineIndex(scanning: textStorage.string as NSString)
+        }
         styledAhead = IndexSet()
         progressiveGeneration += 1
         guard textStorage.length > progressiveThreshold else {

@@ -418,15 +418,17 @@ enum PerfAudit {
         withTimeout(300, "exportHTML", { done in
             let t0 = now()
             #if HASHMARK_AUDIT_V2
-            c.flushRender {
-                let body = c.lastRendered?.html ?? ""
+            c.renderForExport { body in
                 DispatchQueue.global().async {
                     let data = DocumentWindowController.exportHTMLData(body: body, title: "audit", themeCSS: "")
+                    let ms = now() - t0
+                    // The audit's own checks, off the main thread so they don't show up as app stalls.
                     let html = String(decoding: data, as: UTF8.self)
+                    let summary: [String: Any] = ["ms": ms, "bytes": html.utf8.count,
+                                                  "containsStart": html.contains("AUDITSTART"), "containsMiddle": html.contains("AUDITMIDDLE"),
+                                                  "containsEnd": html.contains("AUDITEND")]
                     DispatchQueue.main.async {
-                        results["exportHTML"] = ["ms": now() - t0, "bytes": html.utf8.count,
-                                                 "containsStart": html.contains("AUDITSTART"), "containsMiddle": html.contains("AUDITMIDDLE"),
-                                                 "containsEnd": html.contains("AUDITEND")]
+                        results["exportHTML"] = summary
                         log("export HTML done"); done()
                     }
                 }

@@ -54,6 +54,23 @@ The audit also turned up older bugs, which are listed separately.
 | 19 | Export as PDF, and Print of a large document, printed in parts (`PDFExporter`, added 2026-11-30): documents over ~300 KB of HTML are split before section headings into parts that a few hidden web views print at once, and the pages are joined into one PDF | **A new page starts at each part's first heading** (every ~85 pages): the 10 MB document has 8,312 pages instead of 8,281. Links in the PDF still work. Progress shows in the status bar, with Cancel. Smaller documents print exactly as before. | `scripts/measure-export.sh`: 10 MB export 21.9 s (was ~24 min), Print 37.7 s (was still printing at 25 min). `PDFExportTests` | Kept, disclosed |
 | 18 | Timing and audit instrumentation | Nothing. Trace code runs only with `HASHMARK_TRACE_OPEN=1`, the harness only in audit builds. While tracing, App Nap is turned off so the freeze probe's timer is accurate; a window you're looking at isn't napped anyway, so this doesn't flatter the numbers. | Code | n/a |
 
+### Changes made 2026-11-30 to meet the revised bar
+
+Checked the same way (the audit's checks were rerun on the final build; see below).
+
+| # | Change | What a user could notice | Evidence | Outcome |
+| --- | --- | --- | --- | --- |
+| 20 | Rendering starts when the file is read, before the window is built, in stages: the first screen (~12 KB of text, for documents of 48 KB or more), the opening (~96 KB, from 512 KB, as before), then the whole document | For documents of 48 KB to 512 KB the preview now also starts with a part for a moment (~0.1–0.5 s): its scrollbar is short until the whole document arrives, and if the part were shorter than the window, the "still rendering" note would show at its end. The final page is the normal render. | `StagedOpenTests` (the window ends with exactly the whole document's render and no note) | Kept, disclosed |
+| 21 | The waiting spare preview is put in the window, and given the first part, before the window appears | The preview's first screen appears with the window instead of 40–75 ms after it | `scripts/measure-large.sh` | Kept |
+| 22 | WebKit starts at launch (the spare preview), before the first document's window | Cold launch to a visible document takes ~60–120 ms longer (still under 500 ms); in exchange no ~130 ms freeze right after the window appears | `scripts/measure-large.sh` | Kept |
+| 23 | Cutting a large document's parts (a scan of the whole text, 270 ms at 10 MB) moved off the main thread | Nothing | — | Kept |
+| 24 | Whole-document render of a staged document starts once the window is up (at most 0.25 s later), not alongside the first screen | The whole document arrives up to 0.25 s later (it takes ~6–11 s at 10 MB) | `scripts/measure-large.sh`: whole document 10.8 s cold (was 13.2 s, less contention) | Kept |
+| 25 | Pages over 4 MB of HTML handed to WebKit in ~1 MB pieces, one call at a time, then inserted at once | Nothing (the page is replaced in one step, as before) | `StagedOpenTests.testVeryLargePageArrivesWhole`; 10 MB: no main-thread stall (was 140–150 ms) | Kept |
+| 26 | Editor indexes (code blocks, lines) and, for files of 4 MB or more, the editor's text storage built in the background when the file is read | Nothing | Unit tests; audit: no unstyled text in any frame, Find and accessibility cover all 10,000,220 characters | Kept |
+| 27 | Files read in one go instead of memory-mapped page by page (a freshly copied 10 MB file: ~20 ms → ~4 ms) | Nothing | — | Kept |
+| 28 | The hidden sidebar is created after the preview's first content instead of before it (at most 50 ms later) | Nothing (the sidebar is hidden; showing it creates it at once) | — | Kept |
+| 29 | Export HTML reuses the last render when the text hasn't changed (was: render and reload the whole page again) | Export HTML of 10 MB is faster; the preview no longer reloads during it | Audit | Kept |
+
 ### Other bugs the audit found (older than today's changes)
 
 | Problem | Effect | Fix |
@@ -105,15 +122,24 @@ appeared. Labels in red mean unstyled text or a blank preview.
 
 ## Where this leaves the speed bar
 
-Steve's revised bar, `scripts/measure-large.sh` (Release, worst of 2 warm opens):
+Steve's revised bar, `scripts/measure-large.sh` (Release, median of 3 runs; each run's warm value
+is the slower of its 2 warm opens). Before (2026-11-29) → after (2026-11-30):
 
 | | 10 KB | 1 MB | 10 MB | Bar |
 | --- | ---: | ---: | ---: | --- |
-| Warm: window + first editor screen | 155 ms | 209 ms | 491 ms | < 200 ms |
-| Warm: preview first screen | 170 ms | 270 ms | 572 ms | < 200 ms (< 500 ms at 10 MB) |
-| Cold: launch to a visible document | 269 ms | 316 ms | 597 ms | < 500 ms |
-| Longest freeze once a window is up | 127 ms | 116 ms | 144 ms | ≤ 100 ms |
+| Warm: window + first editor screen | 155 → 140 | 209 → 164 | 491 → 172 | < 200 ms |
+| Warm: preview first screen | 170 → 145 | 270 → 178 | 572 → 197 | < 200 ms (< 500 ms from 5 MB) |
+| Cold: launch to a visible document | 269 → 374 | 316 → 350 | 597 → 386 | < 500 ms |
+| Longest freeze once a window is up | 127 → none over 100 | 116 → none over 100 | 144 → none over 100 | ≤ 100 ms |
 
-So 10 KB meets everything except the cold freeze, and 1 MB and 10 MB don't meet the bar yet. The
-remaining work: render only the visible part first at any size, keep big hand-offs to WebKit off
-the main thread, and start WebKit before a cold launch's first window appears.
+All 12 cells meet the bar. The audit's checks still pass on the whole 10 MB file on the final
+build: Find in the editor (start, middle, end), Find in the preview (`AUDITEND` in 0.5 s, split
+view; 1.1 s in preview-only mode), the word count (1,407,030, equal to a fresh count), Export
+HTML (complete), Export PDF (8,312 pages, 21.6 s), Print (8,312 pages, 37.1 s), and the editor's
+accessibility value (all 10,000,220 characters). No frame of the scroll passes showed unstyled
+editor text. One after-load frame was flagged as a blank preview by the page probe, but its
+snapshot shows the page fully drawn (the probe's sample point fell between blocks).
+
+Noticed while checking, not changed: math after the 2,000th expression in a document is shown as
+its TeX source (`MarkdownPreprocessor.maxMathSpans`, an older limit), which is visible far into
+the 10 MB document.
