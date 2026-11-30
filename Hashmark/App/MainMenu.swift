@@ -164,6 +164,7 @@ enum MainMenu {
         add(menu, "Preview Theme", nil).submenu = themes
         menu.addItem(.separator())
         add(menu, "Load Remote Images & Video", #selector(DocumentWindowController.toggleRemoteImages(_:)))
+        add(menu, "Show Front Matter", #selector(DocumentWindowController.toggleFrontMatter(_:)))
         menu.addItem(.separator())
         add(menu, "Make Text Bigger", #selector(DocumentWindowController.makeTextBigger(_:)), "+")
         add(menu, "Make Text Smaller", #selector(DocumentWindowController.makeTextSmaller(_:)), "-")

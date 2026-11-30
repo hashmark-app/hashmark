@@ -14,6 +14,12 @@ struct RenderedMarkdown: Equatable {
     var pendingDiagrams: [String] = []
 }
 
+/// Choices that change what the rendered page shows.
+struct RenderOptions: Equatable {
+    /// YAML front matter is metadata: hidden unless the user asks to see it (View ▸ Show Front Matter).
+    var showFrontMatter = false
+}
+
 struct OutlineHeading: Equatable, Hashable {
     let level: Int
     let title: String
@@ -33,11 +39,13 @@ enum MarkdownRenderer {
     private static let extensionNames = ["table", "strikethrough", "autolink", "tasklist"]
     private static let registerOnce: Void = { cmark_gfm_core_extensions_ensure_registered() }()
 
-    static func render(_ markdown: String) -> RenderedMarkdown {
+    static func render(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let preprocessed = MarkdownPreprocessor.process(markdown)
         let (rawHTML, taskLines) = renderUnsanitized(preprocessed.source)
         let output = HTMLSanitizer.sanitizeDocument(rawHTML, taskLines: taskLines, preprocessed: preprocessed)
-        let frontMatter = preprocessed.frontMatter.map(frontMatterHTML) ?? ""
+        // Front matter lines are always blanked before parsing (so they never render as
+        // markdown); the table is only added when the user wants to see it.
+        let frontMatter = options.showFrontMatter ? (preprocessed.frontMatter.map(frontMatterHTML) ?? "") : ""
         return RenderedMarkdown(html: frontMatter + output.html, taskLines: taskLines,
                                 headings: output.headings, pendingDiagrams: output.pendingDiagrams)
     }
@@ -72,8 +80,9 @@ enum MarkdownRenderer {
     static let renderStackSize = 64 * 1024 * 1024
 
     /// Renders on a background thread with a large stack; `completion` runs on that thread.
-    static func renderInBackground(_ markdown: String, completion: @escaping (RenderedMarkdown) -> Void) {
-        let thread = Thread { completion(render(markdown)) }
+    static func renderInBackground(_ markdown: String, options: RenderOptions = RenderOptions(),
+                                   completion: @escaping (RenderedMarkdown) -> Void) {
+        let thread = Thread { completion(render(markdown, options: options)) }
         thread.stackSize = renderStackSize
         thread.qualityOfService = .userInitiated
         thread.name = "Hashmark.render"
@@ -81,10 +90,10 @@ enum MarkdownRenderer {
     }
 
     /// Renders synchronously, but on a large-stack thread.
-    static func renderSafely(_ markdown: String) -> RenderedMarkdown {
+    static func renderSafely(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
         let semaphore = DispatchSemaphore(value: 0)
         var result = RenderedMarkdown(html: "", taskLines: [])
-        renderInBackground(markdown) { rendered in
+        renderInBackground(markdown, options: options) { rendered in
             result = rendered
             semaphore.signal()
         }

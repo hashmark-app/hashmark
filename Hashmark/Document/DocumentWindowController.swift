@@ -36,6 +36,7 @@ extension Notification.Name {
     static let vimSettingChanged = Notification.Name("MDRVimSettingChanged")
     static let editorSettingsChanged = Notification.Name("MDREditorSettingsChanged")
     static let previewThemeChanged = Notification.Name("MDRPreviewThemeChanged")
+    static let renderSettingsChanged = Notification.Name("MDRRenderSettingsChanged")
 }
 
 enum AppSettings {
@@ -74,6 +75,14 @@ enum AppSettings {
     static var showSidebar: Bool {
         get { UserDefaults.standard.bool(forKey: "ShowSidebar") }
         set { UserDefaults.standard.set(newValue, forKey: "ShowSidebar") }
+    }
+
+    static var showFrontMatter: Bool {
+        get { UserDefaults.standard.bool(forKey: "ShowFrontMatter") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "ShowFrontMatter")
+            NotificationCenter.default.post(name: .renderSettingsChanged, object: nil)
+        }
     }
 
     static var previewThemeID: String {
@@ -231,6 +240,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         center.addObserver(self, selector: #selector(editorSettingsChanged(_:)), name: .editorSettingsChanged, object: nil)
         center.addObserver(self, selector: #selector(previewThemeChanged(_:)), name: .previewThemeChanged, object: nil)
         center.addObserver(self, selector: #selector(diagramsRendered(_:)), name: .diagramsRendered, object: nil)
+        center.addObserver(self, selector: #selector(renderSettingsChanged(_:)), name: .renderSettingsChanged, object: nil)
         textView.vimState.onStateChange = { [weak self] in self?.updateStatusBar() }
         applyVimSetting()
         applyEditorSettings()
@@ -369,13 +379,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     // MARK: Rendering
 
+    private var renderOptions: RenderOptions { RenderOptions(showFrontMatter: AppSettings.showFrontMatter) }
+
     private func scheduleRender(immediately: Bool) {
         renderWorkItem?.cancel()
         renderGeneration += 1
         let generation = renderGeneration
         if immediately {
             // Opening a document: start rendering right now, while the window is still being built.
-            MarkdownRenderer.renderInBackground(textView.string) { [weak self] rendered in
+            MarkdownRenderer.renderInBackground(textView.string, options: renderOptions) { [weak self] rendered in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, generation == self.renderGeneration else { return }
                     self.show(rendered)
@@ -386,7 +398,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let item = DispatchWorkItem { [weak self] in
             guard let self, generation == self.renderGeneration else { return }
             let source = self.textView.string
-            MarkdownRenderer.renderInBackground(source) { [weak self] rendered in
+            MarkdownRenderer.renderInBackground(source, options: renderOptions) { [weak self] rendered in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, generation == self.renderGeneration else { return }
                     self.show(rendered)
@@ -416,6 +428,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         if lastRenderHadPendingDiagrams { MermaidRenderer.shared.render(rendered.pendingDiagrams) }
     }
 
+    @objc private func renderSettingsChanged(_ note: Notification) { scheduleRender(immediately: true) }
+
+    @objc func toggleFrontMatter(_ sender: Any?) { AppSettings.showFrontMatter.toggle() }
+
     @objc private func diagramsRendered(_ note: Notification) {
         if lastRenderHadPendingDiagrams { scheduleRender(immediately: true) }
     }
@@ -426,7 +442,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         renderWorkItem?.cancel()
         renderGeneration += 1
         let generation = renderGeneration
-        let rendered = MarkdownRenderer.renderSafely(textView.string)
+        let rendered = MarkdownRenderer.renderSafely(textView.string, options: renderOptions)
         guard !rendered.pendingDiagrams.isEmpty else {
             show(rendered)
             preview.whenContentIsCurrent(completion)
@@ -435,7 +451,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         MermaidRenderer.shared.render(rendered.pendingDiagrams) { [weak self] in
             guard let self else { return }
             if generation == self.renderGeneration { self.renderGeneration += 1 }
-            self.show(MarkdownRenderer.renderSafely(self.textView.string))
+            self.show(MarkdownRenderer.renderSafely(self.textView.string, options: self.renderOptions))
             self.preview.whenContentIsCurrent(completion)
         }
     }
@@ -1002,7 +1018,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func exportHTMLData() -> Data {
         let html = PreviewTemplate.html(allowRemoteImages: true,
-                                        body: MarkdownRenderer.renderSafely(textView.string).html,
+                                        body: MarkdownRenderer.renderSafely(textView.string, options: renderOptions).html,
                                         title: markdownDocument?.displayName ?? "",
                                         forExport: true,
                                         themeCSS: PreviewThemes.theme(id: AppSettings.previewThemeID).css)
@@ -1026,6 +1042,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             return true
         case #selector(toggleFocusMode(_:)):
             menuItem.state = AppSettings.focusMode ? .on : .off
+            return true
+        case #selector(toggleFrontMatter(_:)):
+            menuItem.state = AppSettings.showFrontMatter ? .on : .off
             return true
         case #selector(toggleTypewriterMode(_:)):
             menuItem.state = AppSettings.typewriterMode ? .on : .off

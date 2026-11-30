@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             UserDefaults.standard.set(env["MDR_FOCUS"] == "1", forKey: "FocusMode")
             UserDefaults.standard.set(env["MDR_TYPEWRITER"] == "1", forKey: "TypewriterMode")
             UserDefaults.standard.set(env["MDR_THEME"] ?? "github", forKey: "PreviewTheme")
+            UserDefaults.standard.set(env["MDR_FRONT_MATTER"] == "1", forKey: "ShowFrontMatter")
         }
     }
 

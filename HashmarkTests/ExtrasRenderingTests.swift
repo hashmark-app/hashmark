@@ -131,16 +131,26 @@ final class ExtrasRenderingTests: XCTestCase {
     // MARK: Front matter
 
     func testFrontMatterTable() {
-        let rendered = MarkdownRenderer.render("---\ntitle: \"Hello\"\ntags: a, b\n---\n# Doc\n")
+        let rendered = MarkdownRenderer.render("---\ntitle: \"Hello\"\ntags: a, b\n---\n# Doc\n", options: RenderOptions(showFrontMatter: true))
         XCTAssertTrue(rendered.html.hasPrefix(#"<table class="mdr-front-matter" data-line="1"><thead><tr><th>title</th><th>tags</th></tr></thead><tbody><tr><td>Hello</td><td>a, b</td></tr>"#), rendered.html)
         XCTAssertFalse(rendered.html.contains("<hr"), rendered.html)
         XCTAssertEqual(rendered.headings, [OutlineHeading(level: 1, title: "Doc", line: 5, anchor: "doc")])
     }
 
     func testComplexFrontMatterBecomesCodeAndHTMLIsEscaped() {
-        let out = html("---\nlist:\n  - <script>x</script>\n---\nBody\n")
+        let out = MarkdownRenderer.render("---\nlist:\n  - <script>x</script>\n---\nBody\n", options: RenderOptions(showFrontMatter: true)).html
         XCTAssertTrue(out.hasPrefix(#"<pre class="mdr-front-matter""#), out)
         XCTAssertFalse(out.contains("<script"), out)
+    }
+
+    func testFrontMatterHiddenByDefault() {
+        let rendered = MarkdownRenderer.render("---\ntitle: Hello\n---\n# Doc\n\n- [ ] task\n")
+        XCTAssertTrue(rendered.html.hasPrefix(#"<h1 data-line="4" id="doc">Doc</h1>"#), "the H1 comes first: \(rendered.html)")
+        XCTAssertFalse(rendered.html.contains("title"))
+        XCTAssertEqual(rendered.taskLines, [6], "line numbers still match the source")
+        let (quickLook, _) = QuickLookHTML.build(markdown: "---\ntitle: Hello\n---\n# Doc\n", title: "t", directory: nil)
+        XCTAssertFalse(quickLook.contains(#"<table class="mdr-front-matter""#))
+        XCTAssertFalse(quickLook.contains("Hello"))
     }
 
     func testThematicBreakIsNotFrontMatter() {
