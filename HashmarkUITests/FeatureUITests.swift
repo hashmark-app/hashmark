@@ -90,7 +90,12 @@ final class FeatureUITests: XCTestCase {
         XCTAssertTrue(preview.staticTexts["Guide"].waitForExistence(timeout: 10))
         XCTAssertTrue(preview.staticTexts.containing(NSPredicate(format: "value CONTAINS 'Tip'")).firstMatch.waitForExistence(timeout: 10),
                       "GitHub alert title")
-        waitFor("Mermaid diagram rendered as an image", timeout: 20) { preview.images["Diagram"].exists }
+        // WebKit exposes an <img> of an SVG with text as a group, labelled with its alt text and
+        // holding the diagram's own text: the diagram is drawn when that has its node labels.
+        let diagram = preview.descendants(matching: .any).matching(NSPredicate(format: "label == 'Diagram'")).firstMatch
+        waitFor("Mermaid diagram drawn", timeout: 20) {
+            diagram.exists && diagram.staticTexts["Write"].exists && diagram.staticTexts["Preview"].exists
+        }
         let words = app.staticTexts["wordCount"]
         XCTAssertTrue(words.waitForExistence(timeout: 5))
         XCTAssertTrue((words.value as? String ?? "").contains("words"), "\(String(describing: words.value))")
@@ -112,7 +117,8 @@ final class FeatureUITests: XCTestCase {
         screenshot("outline-sidebar")
 
         // Files tab + search across files.
-        app.segmentedControls["sidebarTabs"].buttons["Files"].click()
+        // A select-one segmented control is a radio group to accessibility.
+        app.radioGroups["sidebarTabs"].radioButtons["Files"].click()
         XCTAssertTrue(outline.staticTexts["Other.md"].waitForExistence(timeout: 5))
         let search = app.searchFields["sidebarSearch"]
         search.click()
