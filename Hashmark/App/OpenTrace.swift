@@ -12,17 +12,27 @@ enum OpenTrace {
 
     private static var activity: NSObjectProtocol?
 
+    private static var keyMonitor: Any?
+
     private static func startStallProbe() {
         guard stallTimer == nil else { return }
+        // When each key press reaches the app, to time what it starts from inside the app.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            logWall("key down \(event.keyCode)")
+            return event
+        }
         // Without this, App Nap throttles the probe's timer when the window isn't frontmost,
         // and an idle app looks like it's stalling for ~200 ms at a time.
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "stall probe")
         lastTick = CFAbsoluteTimeGetCurrent()
+        // HASHMARK_TRACE_STALL_MS: report shorter pauses too (default 100 ms).
+        let threshold = Double(ProcessInfo.processInfo.environment["HASHMARK_TRACE_STALL_MS"] ?? "") ?? 100
         let timer = Timer(timeInterval: 0.01, repeats: true) { _ in
             let now = CFAbsoluteTimeGetCurrent()
             let gap = (now - lastTick) * 1000
             lastTick = now
-            if gap > 100 { print(String(format: "STALL %.0f ms at %.1f ms", gap, (now - start) * 1000)); fflush(stdout) }
+            // wall: CFAbsoluteTime, to line a stall up with another process's clock (UI tests).
+            if gap > threshold { print(String(format: "STALL %.0f ms at %.1f ms wall=%.3f", gap, (now - start) * 1000, now)); fflush(stdout) }
             if gap > longestStall { longestStall = gap }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -45,7 +55,15 @@ enum OpenTrace {
         fflush(stdout)
     }
 
-    static let enabled = ProcessInfo.processInfo.environment["HASHMARK_TRACE_OPEN"] == "1"
+    static let enabled: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        // HASHMARK_TRACE_FILE: the trace goes to that file instead of standard output (for an app
+        // launched by UI tests, whose output isn't kept).
+        if environment["HASHMARK_TRACE_OPEN"] == "1", let path = environment["HASHMARK_TRACE_FILE"] {
+            freopen(path, "a", stdout)
+        }
+        return environment["HASHMARK_TRACE_OPEN"] == "1"
+    }()
     private static var start = CFAbsoluteTimeGetCurrent()
     private static var openedSecond = 0
 
@@ -53,6 +71,13 @@ enum OpenTrace {
         guard enabled else { return }
         start = CFAbsoluteTimeGetCurrent()
         print("OPEN-TRACE begin \(label)")
+    }
+
+    /// A trace line stamped with the wall clock (CFAbsoluteTime), to line it up with another
+    /// process's times (UI tests).
+    static func logWall(_ line: String) {
+        guard enabled else { return }
+        log(String(format: "%@ wall=%.3f", line, CFAbsoluteTimeGetCurrent()))
     }
 
     /// A free-form trace line (with HASHMARK_TRACE_OPEN=1).

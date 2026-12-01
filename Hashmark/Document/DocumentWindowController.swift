@@ -1111,6 +1111,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        if OpenTrace.enabled { OpenTrace.logWall("editor selection \(NSStringFromRange(textView.selectedRange()))") }
         updateStatusBar()
         updateWordCountLabel()
         textView.updateFocusDimming()
