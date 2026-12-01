@@ -43,6 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             UserDefaults.standard.set(env["MDR_TYPEWRITER"] == "1", forKey: "TypewriterMode")
             UserDefaults.standard.set(env["MDR_THEME"] ?? "github", forKey: "PreviewTheme")
             UserDefaults.standard.set(env["MDR_FRONT_MATTER"] == "1", forKey: "ShowFrontMatter")
+            // MDR_APPEARANCE=light|dark: whatever the system's appearance is at the time.
+            switch env["MDR_APPEARANCE"] {
+            case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+            default: break
+            }
         }
         // Start WebKit now, before a document's window: its web content process launches while
         // the window is built, and the window doesn't freeze creating it after it appears.

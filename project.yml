@@ -238,3 +238,14 @@ schemes:
       targets:
         - HashmarkTests
         - HashmarkUITests
+  # The UI tests against the Release app, as shipped (the unit tests need a Debug build's
+  # testability, so they aren't in this scheme).
+  HashmarkReleaseUITests:
+    build:
+      targets:
+        Hashmark: all
+        HashmarkUITests: [test]
+    test:
+      config: Release
+      targets:
+        - HashmarkUITests
