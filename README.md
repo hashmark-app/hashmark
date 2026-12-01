@@ -91,20 +91,7 @@ sanitized HTML (a fragment, or a page with `--page`). An error looks like
 `hashmark mcp` speaks Model Context Protocol (stdio, JSON-RPC, protocol `2024-11-05`). The tools
 are `render_markdown`, `render_html`, `outline`, `stats`, and `validate`. Each takes `markdown`
 or `path`, never both. They only read. They do not write files, open windows, or use the network.
-
-Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`) or Cursor
-(`~/.cursor/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "hashmark": {
-      "command": "/usr/local/bin/hashmark",
-      "args": ["mcp"]
-    }
-  }
-}
-```
+The JSON objects, error codes, and client setup are in [docs/cli-json.md](docs/cli-json.md).
 
 ## Security model for rendered HTML
 
