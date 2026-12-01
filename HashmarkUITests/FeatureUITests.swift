@@ -62,6 +62,8 @@ final class FeatureUITests: XCTestCase {
         app.launchEnvironment["MDR_OPEN_FILE"] = fileURL.path
         app.launchEnvironment["MDR_VIEW_MODE"] = String(mode)
         app.launchEnvironment["MDR_SIDEBAR"] = sidebar ? "1" : "0"
+        // MDR_APPEARANCE (TEST_RUNNER_MDR_APPEARANCE for xcodebuild): run in light or dark.
+        if let appearance = ProcessInfo.processInfo.environment["MDR_APPEARANCE"] { app.launchEnvironment["MDR_APPEARANCE"] = appearance }
         for (key, value) in environment { app.launchEnvironment[key] = value }
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))

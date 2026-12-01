@@ -27,6 +27,8 @@ final class HashmarkUITests: XCTestCase {
         app.launchEnvironment["MDR_VIEW_MODE"] = String(mode)
         app.launchEnvironment["MDR_VIM"] = vim ? "1" : "0"
         app.launchEnvironment["MDR_REMOTE_MEDIA"] = remoteMedia ? "1" : "0"
+        // MDR_APPEARANCE (TEST_RUNNER_MDR_APPEARANCE for xcodebuild): run in light or dark.
+        if let appearance = ProcessInfo.processInfo.environment["MDR_APPEARANCE"] { app.launchEnvironment["MDR_APPEARANCE"] = appearance }
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
     }
