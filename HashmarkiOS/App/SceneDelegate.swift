@@ -8,7 +8,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.rootViewController = DocumentBrowserViewController()
-        if let style = TestHooks.interfaceStyle { window.overrideUserInterfaceStyle = style }
+        // The whole scene, not just the window: a window override doesn't reach the sidebar's bar.
+        if let style = TestHooks.interfaceStyle { scene.traitOverrides.userInterfaceStyle = style }
         window.makeKeyAndVisible()
         self.window = window
         if let sample = TestHooks.sampleDocumentURL() {

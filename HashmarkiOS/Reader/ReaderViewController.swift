@@ -30,7 +30,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        title = document.localizedName // as Files shows it: "Notes", not "Notes.md"
+        // As Files shows it: "Notes", not "Notes.md". (localizedName is empty until the document opens.)
+        title = document.fileURL.deletingPathExtension().lastPathComponent
         navigationItem.style = .editor // a document's title, at the leading edge (shown on iPad too)
 
         let configuration = WKWebViewConfiguration()
@@ -65,7 +66,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
                                                name: .diagramsRendered, object: nil)
         document.open { [weak self] success in
             guard let self else { return }
-            if success { self.render() } else { self.failedToOpen() }
+            if success {
+                if !self.document.localizedName.isEmpty { self.title = self.document.localizedName }
+                self.render()
+            } else {
+                self.failedToOpen()
+            }
         }
     }
 

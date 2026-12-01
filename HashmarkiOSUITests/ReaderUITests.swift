@@ -14,6 +14,7 @@ final class ReaderUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.webViews["reader.page"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.webViews["reader.page"].staticTexts["Tidepool"].waitForExistence(timeout: 20), "document shown")
+        XCTAssertTrue(app.navigationBars.staticTexts["Sample"].exists, "the document's name, without .md, as the title")
         return app
     }
 
