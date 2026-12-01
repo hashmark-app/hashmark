@@ -103,7 +103,10 @@ own; HTTPS for remote images is the system's).
 
 First release on iPhone and iPad.
 
-## Screenshots still needed
+## Screenshots
 
-iPhone 6.9" and iPad 13" (light and dark): the reader on the sample document, the outline,
-math and a diagram. Not taken yet.
+`docs/AppStore-shots/`: the reader on the sample document (`HashmarkiOS/App/TestHooks.swift`,
+fictional), status bar at 9:41, light and dark. iPhone 15 Pro Max, 1290 × 2796
+(`iphone-light.png`, `iphone-dark.png`; check App Store Connect takes this size for the 6.9"
+slot: the installed simulators have no 6.9" iPhone). iPad Pro 13-inch, 2064 × 2752
+(`ipad-light.png`, `ipad-dark.png`). Still to take: the outline (sheet on iPhone, sidebar on iPad).
