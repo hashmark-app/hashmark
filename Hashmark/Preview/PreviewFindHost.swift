@@ -42,9 +42,12 @@ final class PreviewFindHost: NSView, NSTextFinderBarContainer {
         super.layout()
         var top: CGFloat = 0
         if isFindBarVisible, let bar = findBarView {
+            // The window's content runs under the toolbar (the web view insets its page by the
+            // safe area); the bar goes below the toolbar, as the editor's does.
+            let toolbar = safeAreaInsets.top
             let height = bar.frame.height
-            bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
-            top = height
+            bar.frame = NSRect(x: 0, y: toolbar, width: bounds.width, height: height)
+            top = toolbar + height
         }
         content?.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
     }
