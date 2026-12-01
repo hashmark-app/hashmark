@@ -116,6 +116,17 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
 
+        // KaTeX's fonts, by name only (math's stylesheet points here).
+        if url.host?.lowercased() == PreviewTemplate.host, url.path.hasPrefix(KaTeXAssets.fontPath) {
+            let name = String(url.path.dropFirst(KaTeXAssets.fontPath.count))
+            if name.hasSuffix(".woff2"), let font = KaTeXAssets.font(named: String(name.dropLast(6))) {
+                respond(urlSchemeTask, url: url, status: 200, mime: "font/woff2", data: font)
+            } else {
+                fail(urlSchemeTask, url: url, status: 404)
+            }
+            return
+        }
+
         let allowsLocalFiles = self.allowsLocalFiles
         let rangeHeader = urlSchemeTask.request.value(forHTTPHeaderField: "Range")
         ioQueue.async { [weak self] in

@@ -268,6 +268,18 @@ final class PreviewController: NSObject {
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: world, completionHandler: completion)
     }
 
+    /// Calls `completion` once the page's math fonts are loaded (all of KaTeX's faces, when the
+    /// page has math), so printing never catches a fallback font.
+    func whenMathFontsLoaded(_ completion: @escaping () -> Void) {
+        evaluateInBridgeWorld("""
+            if (document.querySelector('.katex')) {
+              await Promise.all([...document.fonts].filter(f => f.family.replace(/["']/g, '').startsWith('KaTeX')).map(f => f.load().catch(() => null)));
+            }
+            await document.fonts.ready;
+            return 1;
+            """) { _ in completion() }
+    }
+
     /// Runs `script` in the app's own script world with `arguments` as its variables.
     func evaluateInBridgeWorld(arguments: [String: Any], _ script: String) {
         webView.callAsyncJavaScript(script, arguments: arguments, in: nil, in: world, completionHandler: nil)

@@ -46,8 +46,10 @@ final class ExtrasRenderingTests: XCTestCase {
 
     func testInlineAndDisplayMath() {
         let out = html("Euler: $e^{i\\pi}+1=0$ done.\n\n$$\n\\frac{a}{b}\n$$\n")
-        XCTAssertTrue(out.contains(#"<span class="mdr-math"><math xmlns="http://www.w3.org/1998/Math/MathML">"#), out)
-        XCTAssertTrue(out.contains(#"<span class="mdr-math mdr-math-display"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block">"#), out)
+        // KaTeX's layout, with its MathML (for VoiceOver) inside.
+        XCTAssertTrue(out.contains(#"<span class="mdr-math"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML">"#), out)
+        XCTAssertTrue(out.contains(#"<span class="mdr-math mdr-math-display"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block">"#), out)
+        XCTAssertTrue(out.contains(#"<span class="katex-html" aria-hidden="true">"#), out)
         XCTAssertTrue(out.contains("<mfrac>"), out)
         XCTAssertFalse(out.contains("$"), out)
         XCTAssertFalse(out.contains("annotation"), out)
@@ -86,10 +88,33 @@ final class ExtrasRenderingTests: XCTestCase {
         let out = html(#"$\href{javascript:alert(1)}{x} \htmlStyle{color:red}{y} \url{https://evil.example}$"#)
         XCTAssertFalse(out.contains("javascript:alert"), out)
         XCTAssertFalse(out.contains("href="), out)
-        XCTAssertFalse(out.contains("style="), out)
+        XCTAssertFalse(out.contains("color:red"), "\\htmlStyle's style isn't applied: \(out)")
+        // KaTeX's own layout styles only: allowed properties, plain values.
+        for match in out.components(separatedBy: "style=\"").dropFirst() {
+            let style = String(match.prefix { $0 != "\"" })
+            XCTAssertEqual(KaTeXHTMLSanitizer.cleanStyle(style), style, "style left as is: \(style)")
+            XCTAssertFalse(style.lowercased().contains("url("), style)
+        }
         let tags = out.components(separatedBy: "<").dropFirst().map { $0.prefix { $0.isLetter || $0 == "-" } }
-        let allowed = MathMLSanitizer.allowedTags.union(["span", "code", "p"])
+        let allowed = MathMLSanitizer.allowedTags.union(["span", "code", "p", "svg", "path", "line"])
         for tag in tags where !tag.isEmpty { XCTAssertTrue(allowed.contains(String(tag)), "unexpected <\(tag)> in \(out)") }
+    }
+
+    /// KaTeX's HTML is rebuilt from an allowlist (the TeX comes from the document).
+    func testKaTeXHTMLSanitizerAllowlist() throws {
+        let hostile = """
+            <span class="katex"><span class="katex-html mdr-editing markdown-alert hljs-keyword mord" aria-hidden="true" onclick="x()"             style="height:1em;background:url(https://evil.example/x.png);color:red;position:fixed;width:expression(alert(1));margin-left:-0.1667em;color:rgb(1, 2, 3)">            <a href="https://evil.example">link</a><img src="x" onerror="y()"/><script>alert(1)</script>            <svg xmlns="http://www.w3.org/2000/svg" width="400em" height="1.08em" viewBox="0 0 400000 1080" onload="z()"             preserveAspectRatio="xMinYMin slice"><path d="M95 702c-2.7 0-7.17-2.7-13.5-8z"/><path d="javascript:alert(1)"/>            <line x1="0" y1="0" x2="100%" y2="0" stroke-width="0.04em"/><foreignObject><div>f</div></foreignObject></svg></span></span>
+            """
+        let out = try XCTUnwrap(KaTeXHTMLSanitizer.sanitize(hostile, display: false))
+        // KaTeX's own: geometry, colors (\\color{red} is KaTeX's to emit), relative/absolute position.
+        XCTAssertTrue(out.contains(#"<span class="katex-html mord" style="height:1em;color:red;margin-left:-0.1667em;color:rgb(1, 2, 3)" aria-hidden="true">"#), out)
+        for gone in ["mdr-editing", "markdown-alert", "hljs", "onclick", "onerror", "onload", "url(", "expression", "<a", "href",
+                     "<img", "<script", "alert(1)", "<foreignObject", "<div", "fixed"] {
+            XCTAssertFalse(out.contains(gone), "\(gone) in \(out)")
+        }
+        XCTAssertTrue(out.contains(#"<path d="M95 702c-2.7 0-7.17-2.7-13.5-8z">"#), out)
+        XCTAssertTrue(out.contains(#"viewBox="0 0 400000 1080""#) && out.contains(#"preserveAspectRatio="xMinYMin slice""#), out)
+        XCTAssertTrue(out.contains("link") && out.contains("f"), "text inside dropped elements is kept: \(out)")
     }
 
     func testMathMLSanitizerAllowlist() {

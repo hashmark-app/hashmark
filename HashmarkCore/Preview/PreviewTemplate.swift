@@ -22,6 +22,8 @@ public enum PreviewTemplate {
     /// No script, no frames, no plugins, no forms, no network except images:
     /// local images through our scheme handler, inline data: images, and remote
     /// images only when the user has explicitly opted in.
+    /// Fonts: KaTeX's, from the preview's own scheme, or inside the stylesheet (`data:`) in
+    /// standalone pages (exported HTML, Quick Look).
     public static func contentSecurityPolicy(allowRemoteImages: Bool, forExport: Bool = false, quickLook: Bool = false) -> String {
         // Exported HTML is a standalone page: images may come from anywhere, like any web page,
         // but scripts, frames, forms etc. stay forbidden.
@@ -42,7 +44,7 @@ public enum PreviewTemplate {
             "child-src 'none'",
             "worker-src 'none'",
             "connect-src 'none'",
-            "font-src 'none'",
+            "font-src \(forExport || quickLook ? "data:" : "\(scheme):")",
             "media-src \(mediaSources)",
             "manifest-src 'none'",
             "form-action 'none'",
@@ -53,6 +55,11 @@ public enum PreviewTemplate {
     public static func html(allowRemoteImages: Bool, body: String = "", title: String = "", forExport: Bool = false,
                      quickLook: Bool = false, themeCSS: String = "") -> String {
         let csp = contentSecurityPolicy(allowRemoteImages: allowRemoteImages, forExport: forExport, quickLook: quickLook)
+        // Math's stylesheet: the preview loads its fonts as math appears; a standalone page with
+        // math carries them (and one without carries nothing).
+        let mathCSS: String
+        if forExport || quickLook { mathCSS = body.contains("class=\"katex") ? KaTeXAssets.embeddedStylesheet : "" }
+        else { mathCSS = KaTeXAssets.previewStylesheet }
         return """
         <!doctype html>
         <html>
@@ -64,6 +71,9 @@ public enum PreviewTemplate {
         <meta name="color-scheme" content="light dark">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>\(HTMLSanitizer.escapeText(title))</title>
+        <style>
+        \(mathCSS)
+        </style>
         <style>
         \(stylesheet)
         </style>

@@ -248,6 +248,35 @@ Screenshots (`find/`): the editor's bar with every match highlighted (`editor-fi
 (`editor-replace-options.png`), the preview's bar (`preview-find-light.png`,
 `preview-find-dark.png`) and the preview scrolled to the last match (`preview-find-current-*.png`).
 
+## Math: KaTeX's layout and fonts (2026-11-30)
+
+Math was KaTeX's MathML, laid out by WebKit's own MathML engine: italic letters crowded the next
+character ("h(" overlapped) and subscripts sat apart (`math/equation-before.png`). It's now
+KaTeX's HTML layout in KaTeX's fonts (`math/equation-after.png`; both 2x crops of the same
+equation in the same window), with the MathML kept alongside for VoiceOver. The same in the
+preview, exported HTML (fonts embedded), Export as PDF and Print (both wait for the fonts; tests
+check the PDFs embed KaTeX's), and Quick Look (fonts embedded).
+
+KaTeX's HTML is rebuilt from an allowlist like the MathML (`KaTeXHTMLSanitizer`: KaTeX's spans,
+classes and inline geometry and colors, its SVG; no `url(`, no fixed positioning, none of the
+preview's own classes). The preview's CSP allows fonts from its own scheme only; standalone
+pages, `data:` fonts only.
+
+| | Before | After |
+| --- | ---: | ---: |
+| App on disk | 12.19 MB | 12.55 MB (+0.36 MB; budget +0.5 MB) |
+| App zipped | 6.30 MB | 6.60 MB (+0.30 MB) |
+
+The 20 woff2 fonts ship as they are (260 KB): LZFSE made them larger (259.8 KB → 265.0 KB),
+since woff2 is compressed already. KaTeX's stylesheet ships LZFSE-compressed (24.8 → 3.7 KB).
+
+Lazy math on the 10 MB audit document (17,172 expressions; `HASHMARK_AUDIT_MODE=math`, load
+6-8, MathML before vs HTML after): the last expression renders, with nothing left pending near
+the screen; scrolling through the document, median step 162 → 160 ms, longest step 4.85 →
+5.11 s, steps over 100 ms 168 → 181, longest main-thread stall 241 → 228 ms. Rendering math is
+about twice the work (22.6 → 44.2 s for every expression over the whole pass: HTML and MathML,
+and a larger page), which shows only in a sweep through the whole document.
+
 ## App size
 
 | Build | On disk | Zipped (`ditto -c -k`) | HashmarkCore binary |

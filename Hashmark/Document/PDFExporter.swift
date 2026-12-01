@@ -213,13 +213,17 @@ final class PDFExporter: NSObject {
             }
             preview.setHTML(html) { [weak self] in
                 guard let self else { return }
-                let operation = self.preview.makePrintOperation(printInfo: printInfo)
-                operation.showsPrintPanel = false
-                operation.showsProgressPanel = false
-                self.printed = completion
-                operation.runModal(for: self.window, delegate: self,
-                                   didRun: #selector(self.printOperationDidRun(_:success:contextInfo:)), contextInfo: nil)
+                self.preview.whenMathFontsLoaded { [weak self] in self?.runPrint(printInfo: printInfo, completion: completion) }
             }
+        }
+
+        private func runPrint(printInfo: NSPrintInfo, completion: @escaping (Bool) -> Void) {
+            let operation = preview.makePrintOperation(printInfo: printInfo)
+            operation.showsPrintPanel = false
+            operation.showsProgressPanel = false
+            printed = completion
+            operation.runModal(for: window, delegate: self,
+                               didRun: #selector(printOperationDidRun(_:success:contextInfo:)), contextInfo: nil)
         }
 
         @objc private func printOperationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {

@@ -36,19 +36,24 @@ targets:
         excludes:
           - "Resources/Vendor/highlight.min.js"
           - "Resources/Vendor/katex.min.js"
+          - "Resources/Vendor/katex.min.css"
     postCompileScripts:
       - name: Compress scripts
-        # highlight.js and KaTeX go into the framework as LZFSE; ScriptEngine decompresses them
-        # when it loads them (in the background, as a document that needs them opens).
+        # highlight.js, KaTeX and KaTeX's stylesheet go into the framework as LZFSE; they're
+        # decompressed when loaded (in the background, as a document that needs them opens).
+        # KaTeX's fonts ship as they are: woff2 is compressed already (LZFSE made them larger).
         script: |
           compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_0}" -o "${SCRIPT_OUTPUT_FILE_0}"
           compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_1}" -o "${SCRIPT_OUTPUT_FILE_1}"
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_2}" -o "${SCRIPT_OUTPUT_FILE_2}"
         inputFiles:
           - $(SRCROOT)/HashmarkCore/Resources/Vendor/highlight.min.js
           - $(SRCROOT)/HashmarkCore/Resources/Vendor/katex.min.js
+          - $(SRCROOT)/HashmarkCore/Resources/Vendor/katex.min.css
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/highlight.min.js.lzfse
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/katex.min.js.lzfse
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/katex.min.css.lzfse
     dependencies:
       - package: cmark-gfm
         product: cmark-gfm

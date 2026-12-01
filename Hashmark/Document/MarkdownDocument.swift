@@ -158,7 +158,9 @@ final class MarkdownDocument: NSDocument {
         guard let controller = mainController else { return ready() }
         if let old = printPDF { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
         printPDF = nil
-        guard controller.printsFromPDF else { return controller.flushRender(ready) }
+        guard controller.printsFromPDF else {
+            return controller.flushRender { controller.preview.whenMathFontsLoaded(ready) }
+        }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Hashmark-Print-\(UUID().uuidString)")
         let url = folder.appendingPathComponent(((displayName as NSString).deletingPathExtension) + ".pdf")
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { presentError(error); return }

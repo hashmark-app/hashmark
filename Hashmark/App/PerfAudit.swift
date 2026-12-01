@@ -382,7 +382,7 @@ enum PerfAudit {
                             let near = 0; for (const e of document.querySelectorAll('.mdr-math-pending')) {
                               const r = e.getBoundingClientRect(); if (r.bottom > -innerHeight && r.top < 2 * innerHeight) near++; }
                             const block = m.closest('[data-line]');
-                            return { stats: window.__mdr.mathStats(), rendered: !!m.querySelector('math'), pendingNearScreen: near,
+                            return { stats: window.__mdr.mathStats(), rendered: !!m.querySelector('math'), katexLayout: !!m.querySelector('.katex-html'), pendingNearScreen: near,
                                      pendingInDocument: document.querySelectorAll('.mdr-math-pending').length,
                                      block: block ? block.textContent.slice(0, 120) : '', line: block ? block.getAttribute('data-line') : null };
                             """) { check in

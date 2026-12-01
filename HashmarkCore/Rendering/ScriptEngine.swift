@@ -3,7 +3,8 @@ import JavaScriptCore
 import SwiftSoup
 
 /// Runs highlight.js and KaTeX in a private JavaScriptCore context, outside the
-/// web view, while the document is rendered.
+/// web view, while the document is rendered. Math is KaTeX's HTML layout (with KaTeX's
+/// stylesheet and fonts, `KaTeXAssets`), plus its MathML for VoiceOver.
 ///
 /// The context has no DOM, no network and no access to the app: it only turns
 /// strings into strings. Its output is still treated as untrusted and is
@@ -181,7 +182,7 @@ public final class ScriptEngine {
 
     // MARK: Math
 
-    /// Sanitized MathML for `tex`, or an escaped error marker. Safe on any thread: when the
+    /// Sanitized KaTeX HTML for `tex` (with its MathML, for VoiceOver), or an escaped error marker. Safe on any thread: when the
     /// shared context is busy (another render, or other parts of an export), the math renders
     /// in one of a few extra KaTeX-only contexts instead of waiting.
     public func renderMath(_ tex: String, display: Bool) -> String {
@@ -234,7 +235,7 @@ public final class ScriptEngine {
         if let context, let katex = context.objectForKeyedSubscript("katex"),
            let options = JSValue(object: [
                "displayMode": display,
-               "output": "mathml",
+               "output": "htmlAndMathml",
                "throwOnError": true,
                "trust": false,
                "strict": "ignore",
@@ -248,8 +249,8 @@ public final class ScriptEngine {
                 let message = exception.objectForKeyedSubscript("message")?.toString() ?? "Invalid math"
                 html = mathError(tex, display: display, message: message)
             } else if let value, value.isString, let raw = value.toString(),
-                      let mathML = MathMLSanitizer.sanitize(raw, display: display) {
-                html = mathML
+                      let katex = KaTeXHTMLSanitizer.sanitize(raw, display: display) {
+                html = katex
             }
         }
         return html

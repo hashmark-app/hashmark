@@ -257,8 +257,8 @@ body.mdr-remote-off .mdr-video-local .mdr-video-caption { display: none; }
 }
 
 /* Math (MathML rendered natively by WebKit) */
-.mdr-math math { font-size: 1.1em; }
 .mdr-math-display { display: block; overflow-x: auto; overflow-y: hidden; margin: 16px 0; text-align: center; }
+.mdr-math-display .katex-display { margin: 0; }
 .mdr-math-block { margin: 0 0 16px; }
 .mdr-math-error { color: #cf222e; }
 @media screen and (prefers-color-scheme: dark) { .mdr-math-error { color: #f85149; } }
