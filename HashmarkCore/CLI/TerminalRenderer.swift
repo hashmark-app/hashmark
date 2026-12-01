@@ -100,6 +100,11 @@ public enum TerminalRenderer {
     static let codeColor = 166
     static let linkColor = 32
     static let quoteColor = 244
+    /// GitHub alerts, labelled as the preview labels them.
+    static let alerts: [String: (title: String, icon: String, color: Int)] = [
+        "NOTE": ("Note", "ⓘ", 32), "TIP": ("Tip", "✦", 28), "IMPORTANT": ("Important", "❢", 134),
+        "WARNING": ("Warning", "⚠", 130), "CAUTION": ("Caution", "⊘", 160),
+    ]
 
     // MARK: Writer
 
@@ -111,8 +116,13 @@ public enum TerminalRenderer {
 
         /// Lines of the block children of `node`, separated by blank lines (unless `tight`).
         func blocks(of node: UnsafeMutablePointer<cmark_node>, prefix: [Run], firstPrefix: [Run], tight: Bool = false) -> [String] {
+            blocks(from: cmark_node_first_child(node), prefix: prefix, firstPrefix: firstPrefix, tight: tight)
+        }
+
+        /// Lines of `first` and the blocks after it.
+        func blocks(from first: UnsafeMutablePointer<cmark_node>?, prefix: [Run], firstPrefix: [Run], tight: Bool = false) -> [String] {
             var lines: [String] = []
-            var child = cmark_node_first_child(node)
+            var child = first
             var first = true
             while let current = child {
                 let rendered = block(current, prefix: prefix, firstPrefix: first ? firstPrefix : prefix)
@@ -140,6 +150,7 @@ public enum TerminalRenderer {
                 let marker = Run(String(repeating: "#", count: level) + " ", Style(dim: true))
                 return wrap([marker] + inlines(of: node, style), prefix: prefix, firstPrefix: firstPrefix)
             case CMARK_NODE_BLOCK_QUOTE:
+                if let alert = alert(in: node) { return callout(node, alert, prefix: prefix, firstPrefix: firstPrefix) }
                 let bar = Run(styled ? "│ " : "> ", Style(dim: true, color: styled ? TerminalRenderer.quoteColor : nil))
                 return blocks(of: node, prefix: prefix + [bar], firstPrefix: firstPrefix + [bar])
             case CMARK_NODE_LIST:
@@ -159,6 +170,52 @@ public enum TerminalRenderer {
                 // Anything else with block children (footnote definitions…).
                 return blocks(of: node, prefix: prefix, firstPrefix: firstPrefix)
             }
+        }
+
+        // MARK: Callouts
+
+        /// A GitHub alert: `> [!TIP]` (NOTE, TIP, IMPORTANT, WARNING, CAUTION) alone on the quote's
+        /// first line, as the app recognizes it. Its type, and the first inline after that line.
+        func alert(in quote: UnsafeMutablePointer<cmark_node>) -> (type: String, rest: UnsafeMutablePointer<cmark_node>?)? {
+            guard let paragraph = cmark_node_first_child(quote), cmark_node_get_type(paragraph) == CMARK_NODE_PARAGRAPH else { return nil }
+            var text = ""
+            var node = cmark_node_first_child(paragraph)
+            while let current = node, cmark_node_get_type(current) == CMARK_NODE_TEXT {
+                text += literal(current)
+                node = cmark_node_next(current)
+            }
+            if let current = node, cmark_node_get_type(current) != CMARK_NODE_SOFTBREAK, cmark_node_get_type(current) != CMARK_NODE_LINEBREAK {
+                return nil // more on the marker's line
+            }
+            let marker = text.trimmingCharacters(in: .whitespaces)
+            guard marker.hasPrefix("[!"), marker.hasSuffix("]") else { return nil }
+            let type = marker.dropFirst(2).dropLast().uppercased()
+            guard TerminalRenderer.alerts[type] != nil else { return nil }
+            return (type, node.flatMap { cmark_node_next($0) })
+        }
+
+        /// The alert as a labelled callout: a bar in its color, its icon and title, its content.
+        func callout(_ quote: UnsafeMutablePointer<cmark_node>, _ alert: (type: String, rest: UnsafeMutablePointer<cmark_node>?),
+                     prefix: [Run], firstPrefix: [Run]) -> [String] {
+            let info = TerminalRenderer.alerts[alert.type]!
+            let bar = Run(styled ? "│ " : "> ", Style(color: styled ? info.color : nil))
+            let title = Run(styled ? "\(info.icon) \(info.title)" : info.title, Style(bold: true, color: styled ? info.color : nil))
+            var lines = [line(firstPrefix + [bar, title])]
+            let inner = prefix + [bar]
+            // The rest of the first paragraph, after the marker's line.
+            var runs: [Run] = []
+            var node = alert.rest
+            while let current = node {
+                runs += inline(current, Style(), link: nil)
+                node = cmark_node_next(current)
+            }
+            if !runs.isEmpty { lines += wrap(runs, prefix: inner, firstPrefix: inner) }
+            // The quote's other blocks.
+            if let paragraph = cmark_node_first_child(quote), let next = cmark_node_next(paragraph) {
+                if !runs.isEmpty { lines.append(line(inner, trimTrailing: true)) }
+                lines += blocks(from: next, prefix: inner, firstPrefix: inner)
+            }
+            return lines
         }
 
         func list(_ node: UnsafeMutablePointer<cmark_node>, prefix: [Run], firstPrefix: [Run]) -> [String] {

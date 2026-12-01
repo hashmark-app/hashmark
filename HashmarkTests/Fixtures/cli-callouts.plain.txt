@@ -1,0 +1,22 @@
+> Tip
+> Predictions assume calm weather: a strong onshore wind can add tens of centimetres.
+
+> Note
+> Heights are in metres above chart datum.
+
+> Important
+> Check the station id before sailing.
+
+> Warning
+> Two paragraphs:
+>
+> the second one too.
+
+> Caution
+> Not for navigation.
+
+> [!TIP] on the same line is a quote, not an alert.
+
+> [!HINT] An unknown type is a quote too.
+
+> A plain quote.

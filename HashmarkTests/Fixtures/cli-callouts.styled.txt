@@ -1,0 +1,23 @@
+[38;5;28m│ [0m[1;38;5;28m✦ Tip[0m
+[38;5;28m│ [0mPredictions assume calm weather: a strong onshore wind
+[38;5;28m│ [0mcan add tens of centimetres.
+
+[38;5;32m│ [0m[1;38;5;32mⓘ Note[0m
+[38;5;32m│ [0mHeights are in metres above chart datum.
+
+[38;5;134m│ [0m[1;38;5;134m❢ Important[0m
+[38;5;134m│ [0mCheck the [1mstation id[0m before sailing.
+
+[38;5;130m│ [0m[1;38;5;130m⚠ Warning[0m
+[38;5;130m│ [0mTwo paragraphs:
+[38;5;130m│[0m
+[38;5;130m│ [0mthe second one too.
+
+[38;5;160m│ [0m[1;38;5;160m⊘ Caution[0m
+[38;5;160m│ [0mNot for navigation.
+
+[2;38;5;244m│ [0m[!TIP] on the same line is a quote, not an alert.
+
+[2;38;5;244m│ [0m[!HINT] An unknown type is a quote too.
+
+[2;38;5;244m│ [0mA plain quote.

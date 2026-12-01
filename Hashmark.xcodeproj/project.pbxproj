@@ -118,6 +118,7 @@
 		C9626195ACCFB1C4A524A291 /* PreviewProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BAA36CC20A22305C4F2506E /* PreviewProvider.swift */; };
 		CAB8F6EF9A08F141A999408E /* DocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F529C1AB0E3D81828B7ADF /* DocumentTests.swift */; };
 		CDFE5FB0289399F02A0DAC48 /* MermaidRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */; };
+		CF75C9E580E168A3F9BFADF5 /* cli-callouts.md in Resources */ = {isa = PBXBuildFile; fileRef = A2191450A5B8E97106324ED5 /* cli-callouts.md */; };
 		D7F47219F591FDF7A4A4A66E /* cli-front-matter.shown.plain.txt in Resources */ = {isa = PBXBuildFile; fileRef = C22F179CD951EE66BEB1C8CB /* cli-front-matter.shown.plain.txt */; };
 		D89B91FE0D9D175C3EEECEEB /* cli-rich.md in Resources */ = {isa = PBXBuildFile; fileRef = B18403C9990FAF581BD39846 /* cli-rich.md */; };
 		DA3474F59BA4C4D8996CADFB /* cli-tasks.styled.txt in Resources */ = {isa = PBXBuildFile; fileRef = F71F89456DAE059F5B6897A3 /* cli-tasks.styled.txt */; };
@@ -334,6 +335,7 @@
 		99A0078DCBF34FB316C4957A /* PerfAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfAudit.swift; sourceTree = "<group>"; };
 		9C6E3105B96AEFC5EC35C82D /* Welcome.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Welcome.md; sourceTree = "<group>"; };
 		9D75F7FD96810279D0F41693 /* mermaid.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = mermaid.LICENSE.txt; sourceTree = "<group>"; };
+		A2191450A5B8E97106324ED5 /* cli-callouts.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "cli-callouts.md"; sourceTree = "<group>"; };
 		A36A0E22581D54B44AB56A17 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A49E3EE53F63278990AD3F9C /* ExtrasRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtrasRenderingTests.swift; sourceTree = "<group>"; };
 		A4B42E31CA03B0C9795C391E /* PDFExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFExporter.swift; sourceTree = "<group>"; };
@@ -503,6 +505,7 @@
 		4F147C2CA8075A81F04CEBF9 /* Fixtures */ = {
 			isa = PBXGroup;
 			children = (
+				A2191450A5B8E97106324ED5 /* cli-callouts.md */,
 				D6AF3D02BC033A78F16BBA4C /* cli-front-matter.md */,
 				427CEB4F8E70C907BC8F7A94 /* cli-front-matter.plain.txt */,
 				C22F179CD951EE66BEB1C8CB /* cli-front-matter.shown.plain.txt */,
@@ -1018,6 +1021,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CF75C9E580E168A3F9BFADF5 /* cli-callouts.md in Resources */,
 				4ACF441022955CC926C03E41 /* cli-front-matter.md in Resources */,
 				C7A94E778CBBAB70EB230EE2 /* cli-front-matter.plain.txt in Resources */,
 				D7F47219F591FDF7A4A4A66E /* cli-front-matter.shown.plain.txt in Resources */,

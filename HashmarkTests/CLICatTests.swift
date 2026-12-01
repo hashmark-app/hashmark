@@ -84,6 +84,22 @@ final class CLICatTests: XCTestCase {
         XCTAssertTrue(styled.contains("38;5;133"), "highlighted keyword")
     }
 
+    /// GitHub alerts (`> [!TIP]` alone on the first line) are labelled callouts, as in the app:
+    /// a bar in the alert's color, its icon and title, then its content. Not one: a quote with
+    /// more on the marker's line, or an unknown type.
+    func testAlertsAreLabelledCallouts() throws {
+        let styled = try check("cli-callouts.styled.txt", source: "cli-callouts.md", styled: true, width: 60)
+        let plain = try check("cli-callouts.plain.txt", source: "cli-callouts.md", styled: false, width: nil)
+        let markers = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"].map { "> [!\($0)]" }
+        XCTAssertFalse(plain.split(separator: "\n").contains { markers.contains(String($0)) }, "no marker line left: \(plain)")
+        XCTAssertTrue(plain.contains("> Tip\n> Predictions assume calm weather"), plain)
+        XCTAssertTrue(plain.contains("> Warning\n> Two paragraphs:\n>\n> the second one too."), plain)
+        XCTAssertTrue(plain.contains("> [!TIP] on the same line is a quote"), "not an alert: text after the marker")
+        XCTAssertTrue(plain.contains("> [!HINT]"), "not an alert: unknown type")
+        XCTAssertTrue(styled.contains("\u{1B}[1;38;5;28m✦ Tip"), "the title in the alert's color")
+        XCTAssertTrue(styled.contains("\u{1B}[38;5;130m│ "), "the bar in the alert's color")
+    }
+
     /// Every color reads on a light and on a dark terminal: at least 3.5:1 contrast against
     /// white and against black (WCAG relative luminance of the xterm 256-color cube).
     func testColorsReadOnLightAndDarkTerminals() {
@@ -103,6 +119,7 @@ final class CLICatTests: XCTestCase {
         }
         let used = Array(TerminalRenderer.headingColors.values) + [TerminalRenderer.codeColor, TerminalRenderer.linkColor,
                    TerminalRenderer.quoteColor] + Array(TerminalRenderer.HighlightedCode.colors.values)
+                   + TerminalRenderer.alerts.values.map(\.color)
         for color in Set(used) {
             XCTAssertGreaterThanOrEqual(color, 16, "colors from the fixed 256-color cube, not the theme's 16")
             let c = contrast(color)
