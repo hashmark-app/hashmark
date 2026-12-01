@@ -55,9 +55,14 @@ public enum TextDecoding {
             guard encoding == .utf8 || body.count.isMultiple(of: 2) else {
                 throw CocoaError(.fileReadInapplicableStringEncoding)
             }
-            // Foundation strips exactly one UTF-8 BOM itself. A second U+FEFF is content.
-            guard let text = String(data: encoding == .utf8 ? data : body, encoding: encoding) else {
+            // Everything after the BOM is content, a second U+FEFF included. Foundation strips a
+            // leading UTF-8 BOM on macOS but keeps it on iOS: decode what follows the mark, and
+            // put back a U+FEFF that Foundation took away.
+            guard var text = String(data: body, encoding: encoding) else {
                 throw CocoaError(.fileReadInapplicableStringEncoding)
+            }
+            if encoding == .utf8, body.starts(with: mark), text.unicodeScalars.first != "\u{FEFF}" {
+                text = "\u{FEFF}" + text
             }
             return (text, TextFileFormat(encoding: encoding, bom: Data(mark)))
         }
