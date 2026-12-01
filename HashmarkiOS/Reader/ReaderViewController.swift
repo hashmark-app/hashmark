@@ -1,0 +1,187 @@
+import HashmarkCore
+import UIKit
+import WebKit
+
+/// One document, rendered. Page JavaScript is off; the page can load nothing from the network
+/// unless remote images are turned on (its Content-Security-Policy), and links open outside.
+final class ReaderViewController: UIViewController, WKNavigationDelegate {
+    let document: MarkdownFileDocument
+    private let schemeHandler = PreviewSchemeHandler()
+    private(set) var webView: WKWebView!
+    private(set) var rendered: RenderedMarkdown?
+    private var renderGeneration = 0
+    private var pendingScrollY: Double?
+    private lazy var outlineItem = UIBarButtonItem(image: UIImage(systemName: "list.bullet.indent"), style: .plain,
+                                                   target: self, action: #selector(showOutline))
+
+    /// The headings changed (the sidebar on iPad shows them).
+    var headingsChanged: (([OutlineHeading]) -> Void)?
+    /// Tests: called each time a page has finished loading.
+    var onPageLoaded: (() -> Void)?
+    private(set) var pagesLoaded = 0
+
+    init(document: MarkdownFileDocument) {
+        self.document = document
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        title = document.localizedName // as Files shows it: "Notes", not "Notes.md"
+        navigationItem.style = .editor // a document's title, at the leading edge (shown on iPad too)
+
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(schemeHandler, forURLScheme: PreviewTemplate.scheme)
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.dataDetectorTypes = []
+        configuration.preferences.isTextInteractionEnabled = true
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: MathSpeech.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        webView = WKWebView(frame: view.bounds, configuration: configuration)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.navigationDelegate = self
+        webView.isOpaque = false
+        webView.backgroundColor = .systemBackground
+        webView.accessibilityIdentifier = "reader.page"
+        view.addSubview(webView)
+
+        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.close() })
+        close.accessibilityLabel = "Close Document"
+        navigationItem.leftBarButtonItem = close
+        outlineItem.accessibilityLabel = "Outline"
+        outlineItem.accessibilityIdentifier = "reader.outline"
+        outlineItem.isEnabled = false
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
+            UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.menuItems() ?? []) },
+        ]))
+        more.accessibilityLabel = "More"
+        navigationItem.rightBarButtonItems = [more, outlineItem]
+
+        NotificationCenter.default.addObserver(self, selector: #selector(diagramsRendered),
+                                               name: .diagramsRendered, object: nil)
+        document.open { [weak self] success in
+            guard let self else { return }
+            if success { self.render() } else { self.failedToOpen() }
+        }
+    }
+
+    private func menuItems() -> [UIMenuElement] {
+        let remote = UIAction(title: "Load Remote Images", image: UIImage(systemName: "photo"),
+                              state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
+            ReaderSettings.loadsRemoteImages.toggle()
+            self?.loadPage()
+        }
+        remote.accessibilityHint = "Images from the web load only when this is on."
+        return [remote]
+    }
+
+    // MARK: Rendering
+
+    /// Renders the document in the background, then draws any diagrams and renders again.
+    private func render() {
+        renderGeneration += 1
+        let generation = renderGeneration
+        let text = document.text
+        DispatchQueue.global(qos: .userInitiated).async {
+            let rendered = ReaderPage.render(text)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, generation == self.renderGeneration else { return }
+                self.show(rendered)
+                if !rendered.pendingDiagrams.isEmpty { MermaidRenderer.shared.render(rendered.pendingDiagrams) }
+            }
+        }
+    }
+
+    private func show(_ rendered: RenderedMarkdown) {
+        self.rendered = rendered
+        outlineItem.isEnabled = !rendered.headings.isEmpty
+        headingsChanged?(rendered.headings)
+        loadPage()
+    }
+
+    @objc private func diagramsRendered() {
+        guard let rendered, !rendered.pendingDiagrams.isEmpty, MermaidRenderer.shared.isIdle else { return }
+        // Keep the reading position across the reload.
+        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
+            self?.pendingScrollY = try? result.get() as? Double
+            self?.render()
+        }
+    }
+
+    private func loadPage() {
+        guard let rendered else { return }
+        schemeHandler.setDocumentDirectory(document.fileURL.deletingLastPathComponent())
+        schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
+        schemeHandler.themeCSS = ReaderPage.css + MathSpeech.css
+        schemeHandler.body = ReaderPage.body(of: rendered)
+        webView.load(URLRequest(url: schemeHandler.templateURL))
+    }
+
+    // MARK: Outline
+
+    /// iPad: the sidebar. iPhone (or no room for a sidebar): a full-height sheet, since a
+    /// half-height one leaves page text showing that VoiceOver can't reach.
+    @objc private func showOutline() {
+        guard let headings = rendered?.headings, !headings.isEmpty else { return }
+        if let split = splitViewController as? ReaderSplitViewController, split.toggleSidebar() { return }
+        let outline = OutlineViewController(headings: headings, showsDoneButton: true) { [weak self] heading in
+            self?.dismiss(animated: true)
+            self?.scroll(to: heading)
+        }
+        let navigation = UINavigationController(rootViewController: outline)
+        navigation.modalPresentationStyle = .pageSheet
+        navigation.sheetPresentationController?.detents = [.large()]
+        present(navigation, animated: true)
+    }
+
+    func scroll(to heading: OutlineHeading) {
+        let selector = heading.anchor.isEmpty ? "[data-sourcepos^=\"\(heading.line):\"]" : "#" + heading.anchor
+        let script = "const e = document.querySelector(selector); if (e) e.scrollIntoView({block: 'start'}); return !!e;"
+        webView.callAsyncJavaScript(script, arguments: ["selector": selector], in: nil, in: .defaultClient) { _ in }
+    }
+
+    // MARK: Closing
+
+    private func close() {
+        document.close(completionHandler: nil)
+        dismiss(animated: true)
+    }
+
+    private func failedToOpen() {
+        let alert = UIAlertController(title: "The document couldn’t be opened.",
+                                      message: "It may not be a text file, or it’s no longer available.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.dismiss(animated: true) })
+        present(alert, animated: true)
+    }
+
+    // MARK: WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        switch ReaderPage.action(for: navigationAction.request.url, pageURL: schemeHandler.templateURL,
+                                 isTap: navigationAction.navigationType == .linkActivated) {
+        case .load: decisionHandler(.allow)
+        case .openOutside(let url):
+            decisionHandler(.cancel)
+            UIApplication.shared.open(url)
+        case .ignore: decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let y = pendingScrollY {
+            pendingScrollY = nil
+            webView.evaluateJavaScript("window.scrollTo(0, \(y))", in: nil, in: .defaultClient) { _ in }
+        }
+        pagesLoaded += 1
+        onPageLoaded?()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loadPage()
+    }
+}

@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.toddw
   deploymentTarget:
     macOS: "14.0"
+    iOS: "17.0"
   createIntermediateGroups: true
 configFiles:
   Debug: Config/Signing.xcconfig
@@ -232,7 +233,159 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_HARDENED_RUNTIME: NO
         CODE_SIGN_ENTITLEMENTS: HashmarkUITests/UITests.entitlements
+  # HashmarkCore for iPhone and iPad: the same sources (minus the Mac-only Quick Look drawing,
+  # rich-text paste and the command-line channel), the same module name, for the iOS reader.
+  HashmarkCoreiOS:
+    type: framework
+    platform: iOS
+    sources:
+      - path: HashmarkCore
+        excludes:
+          - "Resources/Vendor/highlight.min.js"
+          - "Resources/Vendor/katex.min.js"
+          - "Resources/Vendor/katex.min.css"
+          - "Rendering/QuickLookRendering.swift"
+          - "Rendering/HTMLToMarkdown.swift"
+          - "CLI/**"
+    postCompileScripts:
+      - name: Compress scripts
+        script: |
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_0}" -o "${SCRIPT_OUTPUT_FILE_0}"
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_1}" -o "${SCRIPT_OUTPUT_FILE_1}"
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_2}" -o "${SCRIPT_OUTPUT_FILE_2}"
+        inputFiles:
+          - $(SRCROOT)/HashmarkCore/Resources/Vendor/highlight.min.js
+          - $(SRCROOT)/HashmarkCore/Resources/Vendor/katex.min.js
+          - $(SRCROOT)/HashmarkCore/Resources/Vendor/katex.min.css
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/highlight.min.js.lzfse
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/katex.min.js.lzfse
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/katex.min.css.lzfse
+    dependencies:
+      - package: cmark-gfm
+        product: cmark-gfm
+      - package: cmark-gfm
+        product: cmark-gfm-extensions
+      - package: SwiftSoup
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark.Core
+        PRODUCT_NAME: HashmarkCore
+        PRODUCT_MODULE_NAME: HashmarkCore
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INSTALL_PATH: "@rpath"
+        DYLIB_INSTALL_NAME_BASE: "@rpath"
+        OTHER_LDFLAGS: ["$(inherited)", "-Wl,-unexported_symbol,_$$s9SwiftSoup*"]
+  # The iPhone and iPad reader: the same bundle id as the Mac app (one universal purchase).
+  HashmarkiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: HashmarkiOS
+      # Shared with the Mac app as they are: the preview's scheme handler (page, KaTeX fonts,
+      # images next to the document) and the hidden Mermaid renderer.
+      - path: Hashmark/Preview/PreviewSchemeHandler.swift
+      - path: Hashmark/Preview/MermaidRenderer.swift
+    postCompileScripts:
+      - name: Compress Mermaid
+        script: |
+          compression_tool -encode -a lzfse -i "${SCRIPT_INPUT_FILE_0}" -o "${SCRIPT_OUTPUT_FILE_0}"
+        inputFiles:
+          - $(SRCROOT)/Hashmark/Resources/Vendor/mermaid.min.js
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/mermaid.min.js.lzfse
+    dependencies:
+      - target: HashmarkCoreiOS
+        embed: true
+    info:
+      path: HashmarkiOS/Info.plist
+      properties:
+        CFBundleDisplayName: Hashmark
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UISupportsDocumentBrowser: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SceneDelegate"
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Markdown Document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [net.daringfireball.markdown]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown Document
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [md, markdown, mdown, mkd, mkdn]
+              public.mime-type: [text/markdown]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark
+        PRODUCT_NAME: Hashmark
+        PRODUCT_MODULE_NAME: HashmarkReader
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SWIFT_VERSION: "5.0"
+  HashmarkiOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: HashmarkiOSTests
+    dependencies:
+      - target: HashmarkiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.HashmarkiOSTests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Hashmark.app/Hashmark"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        GENERATE_INFOPLIST_FILE: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+  HashmarkiOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: HashmarkiOSUITests
+    dependencies:
+      - target: HashmarkiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.HashmarkiOSUITests
+        TEST_TARGET_NAME: HashmarkiOS
+        GENERATE_INFOPLIST_FILE: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
 schemes:
+  HashmarkiOS:
+    build:
+      targets:
+        HashmarkiOS: all
+        HashmarkiOSTests: [test]
+        HashmarkiOSUITests: [test]
+    test:
+      targets:
+        - HashmarkiOSTests
+        - HashmarkiOSUITests
   Hashmark:
     build:
       targets:
