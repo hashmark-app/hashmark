@@ -88,8 +88,22 @@ final class PreviewFindClient: NSObject {
 
     // MARK: Searching
 
+    /// A search request, waiting while another runs.
+    private struct Search {
+        let string: String, match: AnyObject?, options: UInt, maxResults: UInt
+        let collector: ([AnyObject], Bool) -> Void
+    }
+    private var searching = false
+    private var waiting: [Search] = []
+    private var generation = 0
     private var latestString = ""
 
+    /// Incremental search asks for every prefix as the word is typed (F, FI, FIN…), and WebKit
+    /// runs the searches one after another, so in a 10 MB page the word's matches came up to
+    /// ~640 ms after the last key. While a search runs, requests wait in order, and a request
+    /// for a new string drops the waiting ones for older strings, answered with no matches (the
+    /// finder has moved on from them). Requests for the same string (finding the next match
+    /// after Return, say) all run.
     @objc(findMatchesForString:relativeToMatch:findOptions:maxResults:resultCollector:)
     func findMatches(for string: String, relativeTo match: AnyObject?, findOptions: UInt, maxResults: UInt,
                      resultCollector: @escaping ([AnyObject], Bool) -> Void) {
@@ -98,21 +112,41 @@ final class PreviewFindClient: NSObject {
             showMatches([])
             return resultCollector([], false)
         }
+        let search = Search(string: string, match: (match as? PreviewFindMatch)?.inner ?? match, options: findOptions,
+                            maxResults: maxResults, collector: resultCollector)
+        guard searching else { return start(search) }
+        for old in waiting where old.string != string { old.collector([], false) }
+        waiting.removeAll { $0.string != string }
+        waiting.append(search)
+    }
+
+    private func start(_ search: Search) {
+        searching = true
+        generation += 1
+        let current = generation
+        var answered = false
         let started = CFAbsoluteTimeGetCurrent()
-        OpenTrace.logWall("preview find start \(string.count) chars")
-        web.findMatches(for: string, relativeTo: (match as? PreviewFindMatch)?.inner ?? match, findOptions: findOptions,
-                        maxResults: maxResults) { [weak self] matches, didWrap in
+        OpenTrace.logWall("preview find start \(search.string.count) chars")
+        let finish = { [weak self] in
+            guard let self, self.generation == current, self.searching else { return }
+            self.searching = false
+            if !self.waiting.isEmpty { self.start(self.waiting.removeFirst()) }
+        }
+        web.findMatches(for: search.string, relativeTo: search.match, findOptions: search.options, maxResults: search.maxResults) { [weak self] matches, didWrap in
             guard let self else { return }
-            OpenTrace.logWall(String(format: "preview find answered %d chars: %d matches in %.0f ms", string.count, matches.count,
+            OpenTrace.logWall(String(format: "preview find answered %d chars: %d matches in %.0f ms", search.string.count, matches.count,
                                      (CFAbsoluteTimeGetCurrent() - started) * 1000))
             let handling = CFAbsoluteTimeGetCurrent()
             let wrapped = matches.compactMap { ($0 as? NSObject).map { PreviewFindMatch($0, in: self.webView) } }
             // A search for all matches (not just the next one) of the latest string: show them.
-            if maxResults > 1, string == self.latestString { self.showMatches(wrapped.compactMap(\.pageRect)) }
-            resultCollector(wrapped, didWrap)
+            if search.maxResults > 1, search.string == self.latestString { self.showMatches(wrapped.compactMap(\.pageRect)) }
+            search.collector(wrapped, didWrap)
             OpenTrace.logWall(String(format: "preview find handled %d matches on the main thread in %.1f ms", matches.count,
                                      (CFAbsoluteTimeGetCurrent() - handling) * 1000))
+            if !answered { answered = true; DispatchQueue.main.async(execute: finish) }
         }
+        // Never wait forever on a search WebKit drops (the page reloading, say).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: finish)
     }
 
     // MARK: The current match
