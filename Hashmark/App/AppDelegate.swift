@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let path = ProcessInfo.processInfo.environment["MDR_OPEN_FILE"] {
             NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: path), display: true) { _, _, error in
                 if let error { NSApp.presentError(error) }
+                ScreenshotHooks.run(for: URL(fileURLWithPath: path))
             }
         }
     }
