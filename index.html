@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hashmark: Markdown, perfected for the Mac</title>
+<meta name="description" content="Hashmark is a free, open-source Markdown editor for the Mac. Native, tiny and instant, with live preview, Mermaid, math, Quick Look and a command-line tool. No ads, no account, no tracking.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://hashmark-app.github.io/hashmark/">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hashmark">
+<meta property="og:title" content="Hashmark: Markdown, perfected for the Mac">
+<meta property="og:description" content="Free, open-source and native. Live preview, Mermaid, math, Quick Look and a command-line tool. No ads, no account, no tracking.">
+<meta property="og:url" content="https://hashmark-app.github.io/hashmark/">
+<meta property="og:image" content="https://hashmark-app.github.io/hashmark/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Hashmark icon, a navy # on a white rounded square, above the words: Hashmark. Markdown, perfected for the Mac.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Hashmark: Markdown, perfected for the Mac">
+<meta name="twitter:description" content="Free, open-source and native. Live preview, Mermaid, math, Quick Look and a command-line tool. No ads, no account, no tracking.">
+<meta name="twitter:image" content="https://hashmark-app.github.io/hashmark/og.png">
+<meta name="twitter:image:alt" content="The Hashmark icon above the words: Markdown, perfected for the Mac.">
+
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": [
+    "SoftwareApplication",
+    "SoftwareSourceCode"
+  ],
+  "name": "Hashmark: Markdown Editor",
+  "alternateName": "Hashmark",
+  "description": "A free, open-source native macOS app for writing, editing, viewing and printing Markdown. Live preview, Mermaid diagrams, math, Quick Look and a command-line tool. No ads, no account, no tracking.",
+  "url": "https://hashmark-app.github.io/hashmark/",
+  "image": "https://hashmark-app.github.io/hashmark/og.png",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS 14 or later",
+  "softwareRequirements": "macOS 14.0 or later",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "isAccessibleForFree": true,
+  "license": "https://opensource.org/licenses/MIT",
+  "codeRepository": "https://github.com/hashmark-app/hashmark",
+  "programmingLanguage": "Swift",
+  "author": {
+    "@type": "Person",
+    "name": "Todd Williams"
+  },
+  "email": "todd@shipyard.media"
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top" aria-label="Hashmark, back to top">
+      <img src="img/icon-64.png" width="28" height="28" alt="">
+      <span>Hashmark</span>
+    </a>
+    <nav aria-label="Sections">
+      <ul>
+        <li class="opt"><a href="#features">Features</a></li>
+        <li class="opt"><a href="#speed">Speed</a></li>
+        <li class="opt"><a href="#cli">Command line</a></li>
+        <li><a href="https://github.com/hashmark-app/hashmark">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <picture>
+    <source type="image/webp" srcset="img/icon-128.webp 1x, img/icon-256.webp 2x">
+    <img class="hero-icon" src="img/icon-128.png" srcset="img/icon-128.png 1x, img/icon-256.png 2x" width="128" height="128" alt="The Hashmark app icon: a navy # on a white rounded square">
+  </picture>
+  <h1 id="hero-title">
+    <span class="eyebrow">Hashmark</span><span class="sr">: </span>
+    <span class="promise">Markdown, perfected for the&nbsp;Mac.</span>
+  </h1>
+  <p class="lede">Write, read and preview Markdown in a fast, native Mac app. Free, private and open&nbsp;source.</p>
+  <div class="ctas">
+    <span class="btn btn-soon"><small>Coming soon to the</small>Mac App Store</span>
+    <a class="btn btn-primary" href="https://github.com/hashmark-app/hashmark">
+      <svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      View on GitHub
+    </a>
+  </div>
+  <p class="fine">Free. No ads, no account, no tracking. Requires macOS&nbsp;14 or later. Universal&nbsp;app.</p>
+  <figure class="shot hero-shot">
+    <picture>
+      <source type="image/avif" srcset="img/hero-800.avif 800w, img/hero-1400.avif 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
+      <source type="image/webp" srcset="img/hero-800.webp 800w, img/hero-1400.webp 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
+      <img src="img/hero-1000.png" width="1400" height="1045" fetchpriority="high" decoding="async"
+           alt="Hashmark in dark mode, Split view, editing a document called Guide. On the left, the Markdown source with syntax highlighting. On the right, the rendered preview: a task list, a table of fruit, a Tip alert, highlighted Swift code, an integral and a Mermaid diagram reading Write, then Preview.">
+    </picture>
+  </figure>
+</section>
+
+<section class="why" id="why" aria-labelledby="why-title">
+  <div class="wrap">
+    <p class="kicker">Why Hashmark</p>
+    <h2 id="why-title">Everything you want.<br>Nothing you&nbsp;don’t.</h2>
+    <ul class="why-grid">
+      <li>
+        <p class="big">145<span> ms</span></p>
+        <h3>Instant</h3>
+        <p>Documents open to a rendered preview in 145&nbsp;ms while Hashmark is running. A cold launch shows your document in under 400&nbsp;ms.</p>
+      </li>
+      <li>
+        <p class="big">12<span> MB</span></p>
+        <h3>Tiny</h3>
+        <p>About 12&nbsp;MB installed and 6&nbsp;MB zipped. Built with AppKit and the WebKit already on your Mac. No bundled browser.</p>
+      </li>
+      <li>
+        <p class="big">$0</p>
+        <h3>Free &amp; private</h3>
+        <p>No ads, no account, no subscription and no in-app purchases. Nothing is collected, and nothing touches the network unless you&nbsp;ask.</p>
+      </li>
+      <li>
+        <p class="big">MIT</p>
+        <h3>Open source</h3>
+        <p>Every line of Hashmark is on GitHub under the MIT license. Read it, build it yourself, make it&nbsp;better.</p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<section class="story" aria-labelledby="live-title">
+  <div class="wrap narrow">
+    <p class="kicker">Live reload</p>
+    <h2 id="live-title">Made for files that change while you watch.</h2>
+    <p class="sub">When vim, VS Code, git or an AI agent writes to your document, Hashmark updates in about 50&nbsp;ms. Your cursor and scroll position stay put, and the changed lines glow briefly, then fade. Unsaved edits are never overwritten&nbsp;silently.</p>
+  </div>
+  <div class="wrap narrow">
+    <p class="story-stat"><b>50</b> ms</p>
+    <p class="story-stat-note">From another app’s save to your screen, in a Release build. Every reload must take under 150&nbsp;ms.</p>
+  </div>
+</section>
+
+<section class="story alt" aria-labelledby="md-title">
+  <div class="wrap narrow">
+    <p class="kicker">Rendering</p>
+    <h2 id="md-title">Every kind of Markdown, beautifully.</h2>
+    <p class="sub">GitHub Flavored Markdown with tables, task lists, footnotes, alerts and emoji. Syntax-highlighted code in about 40 languages, LaTeX math and Mermaid diagrams. Smart quotes, dashes and hanging punctuation, never inside&nbsp;code.</p>
+  </div>
+  <div class="wrap duo">
+    <figure class="duo-thumb">
+      <picture>
+        <source type="image/avif" srcset="img/thumbnail-464.avif">
+        <source type="image/webp" srcset="img/thumbnail-464.webp">
+        <img src="img/thumbnail-464.png" width="464" height="600" loading="lazy" decoding="async"
+             alt="A Finder thumbnail of a Markdown file named Guide, showing its front matter, heading, a Note alert, a task list, a table, code and an integral.">
+      </picture>
+      <figcaption>Finder thumbnails</figcaption>
+    </figure>
+    <figure class="duo-ql">
+      <picture>
+        <source type="image/avif" srcset="img/quicklook-600.avif 600w, img/quicklook-1040.avif 1040w" sizes="(min-width: 900px) 520px, calc(100vw - 40px)">
+        <source type="image/webp" srcset="img/quicklook-600.webp 600w, img/quicklook-1040.webp 1040w" sizes="(min-width: 900px) 520px, calc(100vw - 40px)">
+        <img src="img/quicklook-800.png" width="1040" height="1064" loading="lazy" decoding="async"
+             alt="The Quick Look preview of the same file in dark mode, fully rendered with a task list, a table, a Tip alert, highlighted code, an integral and a Mermaid diagram.">
+      </picture>
+      <figcaption>Quick Look: press Space in Finder</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="features" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <p class="kicker">Features</p>
+    <h2 id="features-title">Thoughtful, down to the details.</h2>
+    <ul class="feature-grid">
+      <li><h3>Live mode <kbd>⌘4</kbd></h3><p>Formatting appears as you type. Markdown syntax stays hidden except on the line you’re editing.</p></li>
+      <li><h3>Four views</h3><p>Editor, Split with scroll sync, Preview and Live. Switch with <kbd>⌘1</kbd> through&nbsp;<kbd>⌘4</kbd>.</p></li>
+      <li><h3>Clickable checkboxes</h3><p>Tick a task in the preview and the source updates, with undo. Just like GitHub.</p></li>
+      <li><h3>Tables you can edit</h3><p>Click a cell in the preview, type, press Tab. The source table stays perfectly aligned.</p></li>
+      <li><h3>Smart paste</h3><p>Screenshots are saved next to your document. Web pages, Notes and spreadsheets paste as clean Markdown.</p></li>
+      <li><h3>Outline sidebar</h3><p>Jump to any heading, or drag one to move its whole section. Browse and search a folder of files.</p></li>
+      <li><h3>Open Quickly <kbd>⇧⌘O</kbd></h3><p>Find files by name or content. The command palette (<kbd>⇧⌘P</kbd>) lists every command.</p></li>
+      <li><h3>Quick Look</h3><p>Press Space on a .md file in Finder to see it rendered. Finder thumbnails show the page.</p></li>
+      <li><h3>Focus &amp; typewriter</h3><p>Dim everything but the current paragraph, or keep the current line centered as you write.</p></li>
+      <li><h3>Never lose a word</h3><p>Autosave, Browse All Versions, Revert and Duplicate, all the way Mac documents should work.</p></li>
+      <li><h3>Print &amp; export</h3><p>Print with proper typography, or export as PDF or HTML.</p></li>
+      <li><h3>Made for keyboards</h3><p>Vim key bindings, a Format menu and shortcuts for everything. Word count, reading time and goals.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="safe" aria-labelledby="safe-title">
+  <div class="wrap narrow">
+    <p class="kicker">Privacy &amp; security</p>
+    <h2 id="safe-title">Opens untrusted files safely.</h2>
+    <p class="sub">A README from the internet can’t run code, track you or phone home. Hashmark treats every document as hostile and stops scripts with independent layers, each one enough on its&nbsp;own.</p>
+  </div>
+  <ul class="wrap safe-grid">
+    <li><h3>Rebuilt from an allowlist</h3><p>Every document is re-parsed and rebuilt from approved tags only. Scripts, forms and frames never make it through.</p></li>
+    <li><h3>No JavaScript from files</h3><p>JavaScript is turned off for page content, and a strict Content Security Policy blocks it again.</p></li>
+    <li><h3>No network unless you ask</h3><p>Remote images load only when you turn them on. No cookies, no referrer. Data Not Collected.</p></li>
+  </ul>
+  <p class="more"><a href="https://github.com/hashmark-app/hashmark#security-model-for-rendered-html">Read the full security model <span aria-hidden="true">›</span></a></p>
+</section>
+
+<section class="speed" id="speed" aria-labelledby="speed-title">
+  <div class="wrap">
+    <p class="kicker">Speed</p>
+    <h2 id="speed-title">Fast. Measurably.</h2>
+    <p class="sub">Every release has to pass Hashmark’s own open-time scripts: a warm open in under 200&nbsp;ms and a cold launch in under 500&nbsp;ms. These are the latest&nbsp;results.</p>
+    <dl class="stats">
+      <div><dt>Window on screen</dt><dd><b>140</b> ms</dd><dd class="note">Warm open, 10&nbsp;KB document</dd></div>
+      <div><dt>Rendered preview</dt><dd><b>145</b> ms</dd><dd class="note">Warm open, 10&nbsp;KB document</dd></div>
+      <div><dt>Preview of a 10 MB file</dt><dd><b>197</b> ms</dd><dd class="note">Warm open, first screen</dd></div>
+      <div><dt>Cold launch</dt><dd><b>374</b> ms</dd><dd class="note">Launch to a visible document</dd></div>
+    </dl>
+    <dl class="stats stats-size">
+      <div><dt>On disk</dt><dd><b>12.1</b> MB</dd><dd class="note">Universal app, command-line tool included</dd></div>
+      <div><dt>Zipped</dt><dd><b>6.3</b> MB</dd><dd class="note">The whole app, compressed</dd></div>
+    </dl>
+    <p class="method">Medians of three runs of <code>scripts/measure-large.sh</code> on a Release build, M2 (Mac14,15), macOS 27.2.1, measured November&nbsp;30, 2026. Sizes from <code>scripts/measure-size.sh</code>. Method and raw numbers: <a href="https://github.com/hashmark-app/hashmark/blob/main/docs/benchmarks.md">docs/benchmarks.md</a>.</p>
+  </div>
+</section>
+
+<section class="cli" id="cli" aria-labelledby="cli-title">
+  <div class="wrap cli-grid">
+    <div class="cli-copy">
+      <p class="kicker">Command line</p>
+      <h2 id="cli-title">Markdown, right from your terminal.</h2>
+      <p class="sub">Open files and folders, make Hashmark your Git editor, or print beautifully rendered Markdown without leaving the&nbsp;shell.</p>
+      <div class="code" role="group" aria-labelledby="cli-snippet">
+        <p class="code-title" id="cli-snippet">Install the CLI</p>
+        <p class="code-step">In Hashmark, choose <b>Hashmark ▸ Install Command Line Tool…</b> Then:</p>
+<pre><code><span class="c"># Open a file, or a folder with its Files sidebar</span>
+hashmark README.md
+hashmark .
+
+<span class="c"># Use Hashmark as your Git editor</span>
+git config --global core.editor "hashmark --wait"
+
+<span class="c"># Print rendered Markdown in the terminal</span>
+hashmark cat CHANGELOG.md</code></pre>
+      </div>
+    </div>
+    <figure class="shot cli-shot">
+      <picture>
+        <source type="image/avif" srcset="img/cli-cat-600.avif 600w, img/cli-cat-1000.avif 1000w" sizes="(min-width: 1000px) 520px, (min-width: 600px) 520px, calc(100vw - 40px)">
+        <source type="image/webp" srcset="img/cli-cat-600.webp 600w, img/cli-cat-1000.webp 1000w" sizes="(min-width: 1000px) 520px, (min-width: 600px) 520px, calc(100vw - 40px)">
+        <img src="img/cli-cat-700.png" width="1000" height="1057" loading="lazy" decoding="async"
+             alt="A terminal window running hashmark cat release-notes.md. The output shows colored headings, bold and italic text, links, checkboxes, a nested list, a quote with a bar, highlighted Swift code and a table with borders.">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section class="open" aria-labelledby="open-title">
+  <div class="wrap narrow">
+    <img class="open-icon" src="img/icon-128.png" srcset="img/icon-128.png 1x, img/icon-256.png 2x" width="96" height="96" alt="" loading="lazy">
+    <h2 id="open-title">Free. Open source. Yours.</h2>
+    <p class="sub">Hashmark is MIT licensed and built in the open. Read the code, build it yourself, report a bug or suggest a&nbsp;feature.</p>
+    <div class="ctas">
+      <span class="btn btn-soon"><small>Coming soon to the</small>Mac App Store</span>
+      <a class="btn btn-primary" href="https://github.com/hashmark-app/hashmark">View on GitHub</a>
+    </div>
+    <p class="fine">Questions or feedback? <a href="mailto:todd@shipyard.media">todd@shipyard.media</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <p class="footer-brand"><img src="img/icon-64.png" width="20" height="20" alt="" loading="lazy"> Hashmark</p>
+    <ul class="footer-links">
+      <li><a href="https://github.com/hashmark-app/hashmark">GitHub</a></li>
+      <li><a href="https://github.com/hashmark-app/hashmark/issues">Report an issue</a></li>
+      <li><a href="mailto:todd@shipyard.media">Support</a></li>
+      <li><a href="https://github.com/hashmark-app/hashmark/blob/main/LICENSE">MIT License</a></li>
+    </ul>
+    <p class="legal">Copyright © 2026 Todd Williams. Hashmark collects no data. Mac and Mac App Store are trademarks of Apple&nbsp;Inc.</p>
+  </div>
+</footer>
+</body>
+</html>

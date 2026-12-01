@@ -1,0 +1,35 @@
+# Hashmark
+
+> Hashmark ("Hashmark: Markdown Editor") is a free, open-source (MIT) native macOS app for writing, editing, viewing and printing Markdown, built with AppKit and WebKit. It requires macOS 14 or later, has no ads, no account and no tracking, opens untrusted files safely, and makes no network requests unless you ask. It is not on the Mac App Store yet; the source is on GitHub.
+
+Key facts, from the repository:
+
+- Price: free. No subscription, no in-app purchases, no ads. Planned App Store privacy label: Data Not Collected.
+- Speed (docs/benchmarks.md, Release build, M2 Mac, 2026-11-30, medians): warm open of a 10 KB document shows the window in 140 ms and the rendered preview in 145 ms; a 10 MB document's preview appears in 197 ms warm; cold launch to a visible document takes 374 ms. Release bars: warm open under 200 ms, cold launch under 500 ms.
+- Size: 12.09 MB on disk, 6.26 MB zipped, universal (arm64 + x86_64), command-line tool included.
+- Features: Editor, Split, Preview and Live views; GitHub Flavored Markdown with alerts, footnotes and emoji; syntax-highlighted code (about 40 languages); KaTeX math; Mermaid diagrams; clickable task lists; tables editable in the preview; smart paste; live reload when another app changes the file (about 50 ms); Quick Look previews and Finder thumbnails; outline sidebar; Open Quickly; command palette; focus and typewriter modes; Vim key bindings; print and export to PDF or HTML.
+
+## Links
+
+- [Website](https://hashmark-app.github.io/hashmark/): the landing page
+- [GitHub repository](https://github.com/hashmark-app/hashmark): source code, issues and releases (MIT license)
+- [README](https://github.com/hashmark-app/hashmark/blob/main/README.md): full feature list, building and tests
+- [Benchmarks](https://github.com/hashmark-app/hashmark/blob/main/docs/benchmarks.md): open-time, parser and app-size measurements with method
+- [Security model](https://github.com/hashmark-app/hashmark#security-model-for-rendered-html): the independent layers that keep rendered Markdown from running scripts or reaching the network
+- [License](https://github.com/hashmark-app/hashmark/blob/main/LICENSE): MIT, copyright 2026 Todd Williams
+- [Full text for language models](https://hashmark-app.github.io/hashmark/llms-full.txt): the page content plus key README sections
+
+## Command line
+
+Install with Hashmark ▸ Install Command Line Tool… (adds /usr/local/bin/hashmark). Then:
+
+- `hashmark file.md`: open a file (or several)
+- `hashmark .`: open a folder, showing its README and the Files sidebar
+- `git config --global core.editor "hashmark --wait"`: use Hashmark as the Git editor; `--wait` returns when the window closes
+- `curl -s https://example.com/notes.md | hashmark`: piped input opens as a new document
+- `hashmark cat CHANGELOG.md`: print the file rendered for the terminal (plain when piped or with NO_COLOR; options `--color`, `--width N`, `--front-matter`)
+
+## Support
+
+- Email: [todd@shipyard.media](mailto:todd@shipyard.media)
+- Bug reports: [GitHub issues](https://github.com/hashmark-app/hashmark/issues)
