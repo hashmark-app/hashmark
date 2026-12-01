@@ -270,3 +270,7 @@ kbd {
   .code { padding: 18px 18px 20px; }
   .code pre { font-size: 12.5px; white-space: pre-wrap; }
 }
+
+/* Gradient text: negative tracking pulls the last glyph past the box and the clipped background cuts it off. Pad the box out and pull the spacing back. */
+.big, .story-stat b, .stats dd b { padding-right: 0.08em; margin-right: -0.08em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.promise { padding-right: 0.06em; padding-bottom: 0.06em; }
