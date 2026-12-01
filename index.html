@@ -103,14 +103,6 @@
     </a>
   </div>
   <p class="fine">Free. No ads, no account, no tracking. Requires macOS&nbsp;14 or later. Universal&nbsp;app.</p>
-  <figure class="shot hero-shot">
-    <picture>
-      <source type="image/avif" srcset="img/hero-800.avif 800w, img/hero-1400.avif 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
-      <source type="image/webp" srcset="img/hero-800.webp 800w, img/hero-1400.webp 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
-      <img src="img/hero-1000.png" width="1400" height="1045" fetchpriority="high" decoding="async"
-           alt="Hashmark in dark mode, Split view, editing a document called Guide. On the left, the Markdown source with syntax highlighting. On the right, the rendered preview: a task list, a table of fruit, a Tip alert, highlighted Swift code, an integral and a Mermaid diagram reading Write, then Preview.">
-    </picture>
-  </figure>
 </section>
 
 <section class="why" id="why" aria-labelledby="why-title">
@@ -160,26 +152,20 @@
     <h2 id="md-title">Every kind of Markdown, beautifully.</h2>
     <p class="sub">GitHub Flavored Markdown with tables, task lists, footnotes, alerts and emoji. Syntax-highlighted code in about 40 languages, LaTeX math and Mermaid diagrams. Smart quotes, dashes and hanging punctuation, never inside&nbsp;code.</p>
   </div>
-  <div class="wrap duo">
-    <figure class="duo-thumb">
-      <picture>
-        <source type="image/avif" srcset="img/thumbnail-464.avif">
-        <source type="image/webp" srcset="img/thumbnail-464.webp">
-        <img src="img/thumbnail-464.png" width="464" height="600" loading="lazy" decoding="async"
-             alt="A Finder thumbnail of a Markdown file named Guide, showing its front matter, heading, a Note alert, a task list, a table, code and an integral.">
-      </picture>
-      <figcaption>Finder thumbnails</figcaption>
-    </figure>
-    <figure class="duo-ql">
-      <picture>
-        <source type="image/avif" srcset="img/quicklook-600.avif 600w, img/quicklook-1040.avif 1040w" sizes="(min-width: 900px) 520px, calc(100vw - 40px)">
-        <source type="image/webp" srcset="img/quicklook-600.webp 600w, img/quicklook-1040.webp 1040w" sizes="(min-width: 900px) 520px, calc(100vw - 40px)">
-        <img src="img/quicklook-800.png" width="1040" height="1064" loading="lazy" decoding="async"
-             alt="The Quick Look preview of the same file in dark mode, fully rendered with a task list, a table, a Tip alert, highlighted code, an integral and a Mermaid diagram.">
-      </picture>
-      <figcaption>Quick Look: press Space in Finder</figcaption>
-    </figure>
-  </div>
+  <ul class="wrap chips" aria-label="Supported Markdown features">
+    <li>Tables</li>
+    <li>Task lists</li>
+    <li>Footnotes</li>
+    <li>Alerts</li>
+    <li>Emoji</li>
+    <li>Front matter</li>
+    <li>Code in ~40 languages</li>
+    <li>LaTeX math</li>
+    <li>Mermaid diagrams</li>
+    <li>Quick Look</li>
+    <li>Finder thumbnails</li>
+    <li>PDF &amp; HTML export</li>
+  </ul>
 </section>
 
 <section class="features" id="features" aria-labelledby="features-title">
@@ -256,14 +242,6 @@ git config --global core.editor "hashmark --wait"
 hashmark cat CHANGELOG.md</code></pre>
       </div>
     </div>
-    <figure class="shot cli-shot">
-      <picture>
-        <source type="image/avif" srcset="img/cli-cat-600.avif 600w, img/cli-cat-1000.avif 1000w" sizes="(min-width: 1000px) 520px, (min-width: 600px) 520px, calc(100vw - 40px)">
-        <source type="image/webp" srcset="img/cli-cat-600.webp 600w, img/cli-cat-1000.webp 1000w" sizes="(min-width: 1000px) 520px, (min-width: 600px) 520px, calc(100vw - 40px)">
-        <img src="img/cli-cat-700.png" width="1000" height="1057" loading="lazy" decoding="async"
-             alt="A terminal window running hashmark cat release-notes.md. The output shows colored headings, bold and italic text, links, checkboxes, a nested list, a quote with a bar, highlighted Swift code and a table with borders.">
-      </picture>
-    </figure>
   </div>
 </section>
 

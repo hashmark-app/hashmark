@@ -86,12 +86,26 @@ Every number on the page comes from the app repository:
 If the benchmarks are rerun, update the numbers in the "Why" and "Speed" sections and the
 measurement note under the speed table.
 
-## Replacing screenshots
+## Screenshots (none yet, on purpose)
 
-Sources (all real app captures, nothing mocked up): the hero is a dark-mode Split view of a demo
-document called Guide (cropped to the editor and preview); the Rendering section shows the same file as a
-Finder thumbnail and in Quick Look; the command-line section is `docs/cli-cat.png`. Benchmark and test
-documents (AUDITSTART, "Benchmark document 10001", "Line 4 of the document…") are deliberately not used.
-A light-mode window capture of a real document, with the toolbar visible, would be a good upgrade for the hero. To swap one, export AVIF and WebP at the
-widths in its `srcset`, plus a PNG fallback, and keep the `width` and `height` attributes in step with the
-new aspect ratio.
+Every app screenshot must match the visitor's color mode: a real light capture in light mode and a real
+dark capture of the same view in dark mode, never recolored. No such pairs exist yet, so the page ships
+without screenshots. Captures needed, each in light AND dark, of a real document (no benchmark or test text):
+
+1. Hero: the main window in Split view (editor + preview), toolbar visible.
+2. Rendering: a Quick Look preview and a Finder thumbnail of the same file.
+3. Command line: `hashmark cat` output in a light and a dark terminal.
+
+To add one, export AVIF and WebP for each mode, plus a light PNG fallback, and use:
+
+```html
+<picture>
+  <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-800.avif 800w, img/hero-dark-1400.avif 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
+  <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-800.webp 800w, img/hero-dark-1400.webp 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
+  <source type="image/avif" srcset="img/hero-light-800.avif 800w, img/hero-light-1400.avif 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
+  <source type="image/webp" srcset="img/hero-light-800.webp 800w, img/hero-light-1400.webp 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
+  <img src="img/hero-light-1000.png" width="1400" height="…" alt="…">
+</picture>
+```
+
+The `.shot` styles in `style.css` (rounded corners and shadow) are still there for when they arrive.
