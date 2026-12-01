@@ -236,6 +236,15 @@ kbd {
 .footer-links a { color: var(--text-2); }
 .legal { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
 
+
+/* ---------- Privacy / legal page ---------- */
+.policy { padding: 88px 0 120px; }
+.policy .wrap { max-width: 680px; }
+.policy h1 { font-size: clamp(40px, 6vw, 56px); line-height: 1.07; letter-spacing: -0.035em; }
+.policy .effective { margin-top: 14px; color: var(--text-3); font-size: 15px; }
+.policy .body { margin-top: 36px; }
+.policy .body p { margin: 0 0 1.15em; color: var(--text-2); font-size: 19px; line-height: 1.5; text-wrap: pretty; }
+.policy .body p:last-child { margin-bottom: 0; }
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) {
   .why-grid { grid-template-columns: repeat(2, 1fr); }
@@ -253,6 +262,7 @@ kbd {
   .hero-shot { margin-top: 52px; }
   .why, .features, .speed, .safe, .story, .cli { padding: 88px 0; }
   .open { padding: 96px 0 104px; }
+  .policy { padding: 64px 0 88px; }
   .why-grid, .feature-grid, .safe-grid { grid-template-columns: 1fr; }
   .why-grid { gap: 14px; margin-top: 40px; }
   .feature-grid { margin-top: 32px; }
