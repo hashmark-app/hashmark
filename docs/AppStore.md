@@ -47,3 +47,63 @@ Data Not Collected.
 ## What's New (1.0)
 
 First release.
+
+---
+
+# iPhone and iPad (draft)
+
+The same app record and bundle id as the Mac app (universal purchase: one download, every
+device). On iPhone and iPad, Hashmark is a reader: it opens and renders Markdown, it doesn't
+edit it.
+
+**Subtitle (30 chars):** Read Markdown, beautifully
+**Category:** Productivity (secondary: Developer Tools)
+**Price:** Free, as on the Mac. No account, no in-app purchases, no ads.
+
+## Promotional text (170 chars)
+
+Read any Markdown file the way it was meant to look: tables, code, math and diagrams. Opens untrusted files safely, with no network unless you ask.
+
+## Description
+
+Hashmark reads Markdown files on your iPhone and iPad, rendered exactly as on the Mac: same typography, same code colors, same math and diagrams.
+
+**Opens untrusted files safely.** A README from the internet can't run code, track you or phone home. Hashmark rebuilds every document from a strict allowlist, never runs scripts from a file, and makes no network requests unless you turn on remote images.
+
+**No tracking, no account, no network unless you ask.** There is nothing to sign up for and nothing is collected.
+
+OPEN
+• From Files, iCloud Drive and other storage providers
+• From any app's share sheet or "Open in…"
+• UTF-8, UTF-16, Latin-1 and other text encodings, read as written
+
+READ
+• GitHub Flavored Markdown: tables, task lists, footnotes, alerts, emoji
+• Syntax-highlighted code, LaTeX math and Mermaid diagrams
+• An outline of the headings: a sidebar on iPad, one tap away on iPhone
+• Light and dark appearance, and your text size (Dynamic Type)
+• VoiceOver: headings with their level, and math read aloud as words
+• Links open in Safari; images from the web load only if you turn them on
+
+## Keywords (100 chars)
+
+markdown,reader,md,readme,viewer,notes,github,mermaid,latex,math,code,offline,private,ipad
+
+## Privacy (App Privacy details)
+
+Data Not Collected. (Same as the Mac app: no analytics, no network except remote images the
+reader turns on.)
+
+## Export compliance
+
+`ITSAppUsesNonExemptEncryption` = NO in the iOS app's Info.plist (it uses no encryption of its
+own; HTTPS for remote images is the system's).
+
+## What's New (1.0)
+
+First release on iPhone and iPad.
+
+## Screenshots still needed
+
+iPhone 6.9" and iPad 13" (light and dark): the reader on the sample document, the outline,
+math and a diagram. Not taken yet.
