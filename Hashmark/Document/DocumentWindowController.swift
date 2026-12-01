@@ -218,6 +218,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         OpenTrace.mark("splits built")
         let frame = window.frame
         window.contentViewController = rootSplit
+        // Loading the split view restores its saved layout, and with none saved yet AppKit
+        // restores what it saved a moment ago, before layout: the sidebar as hidden. Whether the
+        // sidebar shows is the Show Sidebar setting's to decide; the saved layout keeps its width.
+        sidebarItem?.isCollapsed = !AppSettings.showSidebar
         OpenTrace.mark("content set")
         window.setFrame(frame, display: false)
         if !window.setFrameUsingName("MarkdownDocumentWindow") { window.center() }
