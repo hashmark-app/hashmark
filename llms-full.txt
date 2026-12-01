@@ -20,8 +20,8 @@ Free. No ads, no account, no tracking. Requires macOS 14 or later. Universal app
 
 - Instant (145 ms): documents open to a rendered preview in 145 ms while Hashmark is running. A cold launch shows your document in under 400 ms.
 - Tiny (12 MB): about 12 MB installed and 6 MB zipped. Built with AppKit and the WebKit already on the Mac. No bundled browser.
-- Free & private ($0): no ads, no account, no subscription and no in-app purchases. Nothing is collected, and nothing touches the network unless you ask.
-- Open source (MIT): every line is on GitHub under the MIT license.
+- Free, and private: no ads, no account, no subscription and no tracking. Nothing touches the network unless you ask.
+- Open source (MIT): every line of Hashmark is public on GitHub. Read it, build it yourself, report a bug or make it better.
 
 ### Live reload: made for files that change while you watch
 
