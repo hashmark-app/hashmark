@@ -10,6 +10,10 @@ import ObjectiveC
 /// emptied at every launch, so each run starts from the defaults and the real domain is never
 /// read or written. The app's own settings and AppKit's (window frames, split views, the
 /// toolbar) all go through `UserDefaults.standard`, so they all land there.
+///
+/// One exception: open and save panels run in another process, which saves the panel's size
+/// (NSNavPanelExpandedSizeFor…) to the app's real domain directly. No test shows one; a test
+/// that does would write that key.
 enum TestDefaults {
     static let suiteName = "com.toddw.Hashmark.tests"
 
