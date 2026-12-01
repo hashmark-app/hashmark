@@ -1,5 +1,5 @@
 ☑ Done item
-☐ Open item with [38;5;216mcode[0m
+☐ Open item with [38;5;166mcode[0m
 [2m• [0mPlain item
   ☐ Nested task
   [2m◦ [0mNested plain

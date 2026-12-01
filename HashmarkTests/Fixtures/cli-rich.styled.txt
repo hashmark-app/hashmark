@@ -1,12 +1,12 @@
-[2m# [0m[1;4;38;5;213mHashmark 1.0[0m
+[2m# [0m[1;4;38;5;134mHashmark 1.0[0m
 
-A [1mfast[0m Markdown editor with a [3mlive[0m preview, [38;5;216minline code[0m,
-[9mold stuff[0m and a ]8;;https://example.com/hashmark\[4;38;5;75mlink to the site[0m]8;;\.
+A [1mfast[0m Markdown editor with a [3mlive[0m preview, [38;5;166minline code[0m,
+[9mold stuff[0m and a ]8;;https://example.com/hashmark\[4;38;5;32mlink to the site[0m]8;;\.
 
-[2m## [0m[1;38;5;117mWhat’s new[0m
+[2m## [0m[1;38;5;33mWhat’s new[0m
 
 ☑ Find in the preview
-☐ The [38;5;216mhashmark[0m command
+☐ The [38;5;166mhashmark[0m command
 [2m• [0mNested list:
   [2m◦ [0mone
   [2m◦ [0mtwo
@@ -18,8 +18,8 @@ A [1mfast[0m Markdown editor with a [3mlive[0m preview, [38;5;216minline co
 [2;38;5;244m│ [0mthe next line in a narrow terminal window.
 
   [2mswift[0m
-  [38;5;170mlet[0m[38;5;252m greeting = [0m[38;5;114m"Hello"[0m[38;5;252m  [0m[2;38;5;244m// a comment[0m
-  [38;5;170mfunc[0m[38;5;252m [0m[38;5;75mshout[0m[38;5;252m([0m[38;5;170m_[0m[38;5;252m s: [0m[38;5;179mString[0m[38;5;252m) -> [0m[38;5;179mString[0m[38;5;252m { s.uppercased() }[0m
+  [38;5;133mlet[0m greeting = [38;5;28m"Hello"[0m  [38;5;244m// a comment[0m
+  [38;5;133mfunc[0m [38;5;32mshout[0m([38;5;133m_[0m s: [38;5;100mString[0m) -> [38;5;100mString[0m { s.uppercased() }
 
  [1mFeature[0m  [2m│[0m [1mStatus[0m [2m│[0m   [1mSize[0m
 [2m──────────┼────────┼────────[0m
@@ -28,5 +28,5 @@ A [1mfast[0m Markdown editor with a [3mlive[0m preview, [38;5;216minline co
 
 [2m────────────────────────────────────────[0m
 
-Visit ]8;;https://github.com/hashmark-app/hashmark\[4;38;5;75mhttps://github.com/hashmark-app/hashmark[0m]8;;\. ]8;;logo.png\[2;4m[image:[0m]8;;\
+Visit ]8;;https://github.com/hashmark-app/hashmark\[4;38;5;32mhttps://github.com/hashmark-app/hashmark[0m]8;;\. ]8;;logo.png\[2;4m[image:[0m]8;;\
 ]8;;logo.png\[2;4mLogo][0m]8;;\

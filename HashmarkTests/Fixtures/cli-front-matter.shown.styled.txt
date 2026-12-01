@@ -3,6 +3,6 @@
 [2mtags: [cli, test][0m
 [2m---[0m
 
-[2m# [0m[1;4;38;5;213mBody[0m
+[2m# [0m[1;4;38;5;134mBody[0m
 
 Text after the front matter.

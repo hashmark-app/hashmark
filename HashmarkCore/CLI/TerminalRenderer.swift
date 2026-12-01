@@ -93,9 +93,12 @@ public enum TerminalRenderer {
         }
     }
 
-    static let headingColors = [1: 213, 2: 117, 3: 223]
-    static let codeColor = 216
-    static let linkColor = 75
+    // The terminal's background is unknown, so every color reads on white and on black: at
+    // least 3.6:1 contrast on both (the 256-color cube's mid tones). Plain text, plain code
+    // and parameters keep the terminal's own text color.
+    static let headingColors = [1: 134, 2: 33, 3: 130]
+    static let codeColor = 166
+    static let linkColor = 32
     static let quoteColor = 244
 
     // MARK: Writer
@@ -413,11 +416,11 @@ public enum TerminalRenderer {
     /// highlight.js HTML (`<span class="hljs-…">` and escaped text) as colored runs, by line.
     enum HighlightedCode {
         static let colors: [String: Int] = [
-            "keyword": 170, "built_in": 179, "type": 179, "literal": 173, "number": 173,
-            "string": 114, "regexp": 167, "symbol": 173, "title": 75, "function": 75, "class": 75,
-            "comment": 244, "doc": 244, "meta": 244, "attr": 117, "attribute": 117, "property": 117,
-            "variable": 117, "params": 252, "tag": 75, "name": 75, "selector-tag": 75,
-            "selector-class": 179, "selector-id": 179, "addition": 114, "deletion": 167,
+            "keyword": 133, "built_in": 100, "type": 100, "literal": 130, "number": 130,
+            "string": 28, "regexp": 160, "symbol": 130, "title": 32, "function": 32, "class": 32,
+            "comment": 244, "doc": 244, "meta": 244, "attr": 31, "attribute": 31, "property": 31,
+            "variable": 31, "tag": 32, "name": 32, "selector-tag": 32,
+            "selector-class": 100, "selector-id": 100, "addition": 28, "deletion": 160,
         ]
 
         static func runs(fromHTML html: String) -> [[Run]] {
@@ -428,10 +431,10 @@ public enum TerminalRenderer {
                 for name in classes.reversed() {
                     let key = name.replacingOccurrences(of: "hljs-", with: "").split(separator: " ").first.map(String.init) ?? ""
                     if let color = colors[key] ?? colors[key.split(separator: ".").first.map(String.init) ?? ""] {
-                        return Style(dim: key == "comment" || key == "doc", color: color)
+                        return Style(color: color)
                     }
                 }
-                return Style(color: 252)
+                return Style() // the terminal's text color
             }
             func flush() {
                 guard !text.isEmpty else { return }

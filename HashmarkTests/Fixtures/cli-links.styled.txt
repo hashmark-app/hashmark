@@ -1,6 +1,6 @@
-A ]8;;https://example.com/a\[4;38;5;75mlink with several words[0m]8;;\ in a sentence.
+A ]8;;https://example.com/a\[4;38;5;32mlink with several words[0m]8;;\ in a sentence.
 
-A ]8;;https://example.com/b\[4;38;5;75mlink with [0m[3;4;38;5;75memphasis[0m[4;38;5;75m inside[0m]8;;\ too.
+A ]8;;https://example.com/b\[4;38;5;32mlink with [0m[3;4;38;5;32memphasis[0m[4;38;5;32m inside[0m]8;;\ too.
 
-This paragraph ends with ]8;;https://example.com/c\[4;38;5;75ma long link[0m]8;;\
-]8;;https://example.com/c\[4;38;5;75mwhose text wraps across two lines[0m]8;;\.
+This paragraph ends with ]8;;https://example.com/c\[4;38;5;32ma long link[0m]8;;\
+]8;;https://example.com/c\[4;38;5;32mwhose text wraps across two lines[0m]8;;\.
