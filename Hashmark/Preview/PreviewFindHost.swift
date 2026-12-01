@@ -5,9 +5,9 @@ import WebKit
 /// above it (Edit ▸ Find in preview-only mode, or with the preview focused in split view).
 ///
 /// The find bar is AppKit's own `NSTextFinder` UI. WKWebView implements the text finder's
-/// client methods (asynchronous match finding, scrolling to and selecting a match, the
-/// match highlights), and WebKit searches the page in its own process, so finding in a
-/// 10 MB document doesn't block the app.
+/// client methods (asynchronous match finding, selecting a match) and searches the page in
+/// its own process, so finding in a 10 MB document doesn't block the app; PreviewFindClient
+/// has the page draw the highlights and scroll to the current match.
 final class PreviewFindHost: NSView, NSTextFinderBarContainer {
     /// The web view, laid out below the find bar.
     var content: NSView? {
@@ -25,8 +25,12 @@ final class PreviewFindHost: NSView, NSTextFinderBarContainer {
         }
     }
 
+    /// Called when the find bar closes.
+    var findBarDidHide: () -> Void = {}
+
     var isFindBarVisible = false {
         didSet {
+            if oldValue && !isFindBarVisible { findBarDidHide() }
             if isFindBarVisible, let bar = findBarView, bar.superview !== self { addSubview(bar) }
             if !isFindBarVisible {
                 let focusWasInBar = window?.focusIsIn(findBarView) ?? false
@@ -55,6 +59,110 @@ final class PreviewFindHost: NSView, NSTextFinderBarContainer {
         }
         content?.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
     }
+}
+
+/// The preview's find client, between NSTextFinder and the web view (which implements the
+/// asynchronous find methods without declaring them).
+///
+/// WebKit gives each match's rectangles in page coordinates, while NSTextFinder draws its
+/// highlights and current-match marker as if they were in the view's, and WebKit's
+/// `scrollFindMatchToVisible:` doesn't scroll a page whose find bar isn't WebKit's own. So the
+/// matches are passed to the finder wrapped, with no rectangles of their own (it draws nothing),
+/// and the page draws them instead: every match highlighted, the current one marked, scrolled
+/// into view.
+final class PreviewFindClient: NSObject {
+    private let webView: NSView
+    /// The latest search's matches (page rectangles), to highlight; empty clears them.
+    var showMatches: ([NSRect]) -> Void = { _ in }
+    /// The current match: mark it and scroll it into view.
+    var showCurrent: (NSRect) -> Void = { _ in }
+
+    init(webView: NSView) {
+        self.webView = webView
+    }
+
+    override func responds(to selector: Selector!) -> Bool { webView.responds(to: selector) }
+    override func forwardingTarget(for selector: Selector!) -> Any? { webView }
+
+    private var web: AsyncFindClient { unsafeBitCast(webView, to: AsyncFindClient.self) }
+
+    // MARK: Searching
+
+    private var latestString = ""
+
+    @objc(findMatchesForString:relativeToMatch:findOptions:maxResults:resultCollector:)
+    func findMatches(for string: String, relativeTo match: AnyObject?, findOptions: UInt, maxResults: UInt,
+                     resultCollector: @escaping ([AnyObject], Bool) -> Void) {
+        latestString = string
+        guard !string.isEmpty else {
+            showMatches([])
+            return resultCollector([], false)
+        }
+        let started = CFAbsoluteTimeGetCurrent()
+        OpenTrace.logWall("preview find start \(string.count) chars")
+        web.findMatches(for: string, relativeTo: (match as? PreviewFindMatch)?.inner ?? match, findOptions: findOptions,
+                        maxResults: maxResults) { [weak self] matches, didWrap in
+            guard let self else { return }
+            OpenTrace.logWall(String(format: "preview find answered %d chars: %d matches in %.0f ms", string.count, matches.count,
+                                     (CFAbsoluteTimeGetCurrent() - started) * 1000))
+            let handling = CFAbsoluteTimeGetCurrent()
+            let wrapped = matches.compactMap { ($0 as? NSObject).map { PreviewFindMatch($0, in: self.webView) } }
+            // A search for all matches (not just the next one) of the latest string: show them.
+            if maxResults > 1, string == self.latestString { self.showMatches(wrapped.compactMap(\.pageRect)) }
+            resultCollector(wrapped, didWrap)
+            OpenTrace.logWall(String(format: "preview find handled %d matches on the main thread in %.1f ms", matches.count,
+                                     (CFAbsoluteTimeGetCurrent() - handling) * 1000))
+        }
+    }
+
+    // MARK: The current match
+
+    @objc(scrollFindMatchToVisible:) func scrollFindMatchToVisible(_ match: NSObject) {
+        guard let match = match as? PreviewFindMatch else { return }
+        if let rect = match.pageRect { showCurrent(rect) }
+    }
+
+    @objc(selectFindMatch:completionHandler:) func selectFindMatch(_ match: NSObject, completionHandler: @escaping () -> Void) {
+        guard let match = match as? PreviewFindMatch else { return completionHandler() }
+        web.selectFindMatch(match.inner, completionHandler: completionHandler)
+    }
+
+    /// The preview isn't editable.
+    @objc(replaceMatches:withString:inSelectionOnly:resultCollector:)
+    func replaceMatches(_ matches: [AnyObject], with string: String, inSelectionOnly: Bool, resultCollector: @escaping (UInt) -> Void) {
+        resultCollector(0)
+    }
+}
+
+/// A WebKit find match as NSTextFinder sees it: no rectangles of its own (the page draws the
+/// highlights), the web view's match inside.
+final class PreviewFindMatch: NSObject {
+    let inner: NSObject
+    /// The match in page coordinates.
+    let pageRect: NSRect?
+    private weak var view: NSView?
+
+    init(_ inner: NSObject, in view: NSView) {
+        self.inner = inner
+        self.view = view
+        let rects = (inner.value(forKey: "textRects") as? [NSValue])?.map(\.rectValue) ?? []
+        pageRect = rects.dropFirst().reduce(rects.first) { $0?.union($1) }
+    }
+
+    @objc var containingView: NSView? { view }
+    @objc var textRects: [NSValue] { [] }
+    @objc(generateTextImage:) func generateTextImage(_ completionHandler: @escaping (NSImage?) -> Void) { completionHandler(nil) }
+    override func forwardingTarget(for selector: Selector!) -> Any? { inner }
+    override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || inner.responds(to: selector) }
+}
+
+/// WKWebView's asynchronous find method (it implements NSTextFinderClient without declaring it).
+@objc private protocol AsyncFindClient {
+    @objc(findMatchesForString:relativeToMatch:findOptions:maxResults:resultCollector:)
+    func findMatches(for string: String, relativeTo match: AnyObject?, findOptions: UInt, maxResults: UInt,
+                     resultCollector: @escaping ([AnyObject], Bool) -> Void)
+    @objc(selectFindMatch:completionHandler:)
+    func selectFindMatch(_ match: AnyObject, completionHandler: @escaping () -> Void)
 }
 
 /// The editor's scroll view. When its find bar closes (Esc or Done) while the bar has keyboard

@@ -1437,14 +1437,68 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         return false
     }
 
+    private var previewFindClient: PreviewFindClient?
+
+    /// Highlights every find match in the page (page rectangles); none clears them. They're
+    /// drawn in a layer of the page, so they scroll with it and suit either appearance.
+    private func showPreviewMatches(_ rects: [NSRect]) {
+        let boxes = rects.map { [$0.minX, $0.minY, $0.width, $0.height] }
+        preview.evaluateInBridgeWorld(arguments: ["boxes": boxes], """
+        let layer = document.getElementById("mdr-find-layer");
+        if (!boxes.length) { if (layer) layer.remove(); return; }
+        if (!layer) {
+          layer = document.createElement("div");
+          layer.id = "mdr-find-layer";
+          layer.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483646";
+          document.documentElement.appendChild(layer);
+        }
+        layer.replaceChildren(...boxes.map(([x, y, w, h]) => {
+          const box = document.createElement("div");
+          box.style.cssText = `position:absolute;left:${x - 1}px;top:${y - 1}px;width:${w + 2}px;height:${h + 2}px;` +
+            "border-radius:3px;background:rgba(255,212,0,0.40)";
+          return box;
+        }));
+        """)
+    }
+
+    /// Marks the current find match and scrolls the page so it's in view, a third of the way
+    /// down (unless it's in view already).
+    private func showCurrentPreviewMatch(_ rect: NSRect) {
+        preview.evaluateInBridgeWorld(arguments: ["box": [rect.minX, rect.minY, rect.width, rect.height]], """
+        const [x, y, w, h] = box;
+        const layer = document.getElementById("mdr-find-layer");
+        if (layer) {
+          let current = document.getElementById("mdr-find-current");
+          if (!current) {
+            current = document.createElement("div");
+            current.id = "mdr-find-current";
+            layer.appendChild(current);
+          }
+          current.style.cssText = `position:absolute;left:${x - 2}px;top:${y - 2}px;width:${w + 4}px;height:${h + 4}px;` +
+            "border-radius:4px;background:rgba(255,149,0,0.55);box-shadow:0 0 0 2px rgba(230,120,0,0.9)";
+        }
+        const view = window.innerHeight;
+        if (y < window.scrollY + 24 || y + h > window.scrollY + view - 24) {
+          window.scrollTo(window.scrollX, Math.max(0, y - view / 3));
+        }
+        """)
+    }
+
     private func previewTextFinder() -> NSTextFinder {
         if let previewFinder { return previewFinder }
         let finder = NSTextFinder()
         // WKWebView implements NSTextFinderClient's methods (including asynchronous
-        // matching) without declaring the protocol, so it's set through key-value coding.
-        finder.setValue(preview.webView, forKey: "client")
+        // matching) without declaring the protocol, so the client is set through key-value
+        // coding; PreviewFindClient passes the calls on and has the page draw the matches.
+        let client = PreviewFindClient(webView: preview.webView)
+        client.showMatches = { [weak self] rects in self?.showPreviewMatches(rects) }
+        client.showCurrent = { [weak self] rect in self?.showCurrentPreviewMatch(rect) }
+        previewFindClient = client // the finder doesn't keep its client
+        previewHost.findBarDidHide = { [weak self] in self?.showPreviewMatches([]) }
+        finder.setValue(client, forKey: "client")
         finder.findBarContainer = previewHost
         finder.isIncrementalSearchingEnabled = true
+        // The page draws the highlights (PreviewFindClient): no dimming over it.
         finder.incrementalSearchingShouldDimContentView = false
         previewFinder = finder
         return finder

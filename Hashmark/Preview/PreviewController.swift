@@ -268,6 +268,11 @@ final class PreviewController: NSObject {
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: world, completionHandler: completion)
     }
 
+    /// Runs `script` in the app's own script world with `arguments` as its variables.
+    func evaluateInBridgeWorld(arguments: [String: Any], _ script: String) {
+        webView.callAsyncJavaScript(script, arguments: arguments, in: nil, in: world, completionHandler: nil)
+    }
+
     /// Inserts HTML bypassing the sanitizer. Used only by tests to verify the
     /// other security layers independently.
     func _unsafeSetRawHTMLForTesting(_ html: String, completion: @escaping () -> Void) {
