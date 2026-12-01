@@ -4,6 +4,8 @@ import HashmarkCore
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     static func main() {
+        // Test runs keep their own preferences, apart from the real ones (before anything reads one).
+        if isRunningTests { TestDefaults.isolate() }
         OpenTrace.begin("process start")
         if isRunningTests {
             // Never block a test host with "reopen windows?" after a previous run crashed.
