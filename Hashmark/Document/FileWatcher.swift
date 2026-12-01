@@ -11,6 +11,7 @@ import HashmarkCore
 /// Bursts of events (an agent appending line by line) are coalesced.
 final class FileWatcher {
     let url: URL
+    private let onMissing: () -> Void
     private let handler: () -> Void
     private var fileSource: DispatchSourceFileSystemObject?
     private var directorySource: DispatchSourceFileSystemObject?
@@ -20,9 +21,10 @@ final class FileWatcher {
     /// Delay used to coalesce bursts of events into one reload.
     static let coalescing: TimeInterval = 0.008
 
-    init(url: URL, handler: @escaping () -> Void) {
+    init(url: URL, onMissing: @escaping () -> Void, handler: @escaping () -> Void) {
         self.url = url.standardizedFileURL
         self.handler = handler
+        self.onMissing = onMissing
         openDirectory()
         openFile()
     }
@@ -83,7 +85,7 @@ final class FileWatcher {
             // Re-attach to the file if it was replaced (atomic save) or recreated.
             let current = Self.inode(of: self.url.path)
             if self.fileSource == nil || current != self.watchedInode { self.openFile() }
-            if current != nil { self.handler() }
+            if current != nil { self.handler() } else { self.onMissing() }
         }
         pending = item
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coalescing, execute: item)

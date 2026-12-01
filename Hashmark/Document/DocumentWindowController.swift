@@ -350,6 +350,29 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     var documentDirectoryURL: URL? { markdownDocument?.fileURL?.deletingLastPathComponent() }
 
+    // MARK: The file on disk
+
+    /// The file was deleted while open: keep the text, say so in the status bar (no sheet), and
+    /// count the document as edited, so closing asks to save. Saving recreates the file.
+    func fileWasDeleted() {
+        guard let document = markdownDocument, !document.isDeletedFromDisk else { return }
+        document.isDeletedFromDisk = true
+        document.updateChangeCount(.changeDone)
+        deletedStateChanged()
+    }
+
+    /// The file is back at its path (recreated by another app): it's an ordinary change again.
+    func fileCameBack(with disk: String) {
+        guard let document = markdownDocument, document.isDeletedFromDisk else { return }
+        document.isDeletedFromDisk = false
+        if disk == textView.string || liveReload.diskText == textView.string { document.updateChangeCount(.changeCleared) }
+        deletedStateChanged()
+    }
+
+    func deletedStateChanged() {
+        updateSavedLabel(edited: markdownDocument?.isDocumentEdited ?? false)
+    }
+
     private func documentLocationChanged() {
         if isPreviewLoaded { preview.documentDirectory = documentDirectoryURL }
         liveReload.watch(markdownDocument?.fileURL)
@@ -1085,6 +1108,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private func updateSavedLabel(edited: Bool) {
         if markdownDocument?.fileURL == nil {
             savedLabel.stringValue = "Not saved"
+        } else if markdownDocument?.isDeletedFromDisk == true {
+            savedLabel.stringValue = "Deleted from disk – Save to restore it"
         } else {
             savedLabel.stringValue = edited ? "Edited" : "Saved"
         }

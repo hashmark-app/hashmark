@@ -12,10 +12,13 @@ final class MarkdownDocument: NSDocument {
     /// How the file is stored (encoding, byte-order mark): saving writes it back the same way.
     /// Read, saved, or taken from the file when another app changes it.
     var fileFormat = TextFileFormat.utf8
+    /// The file was deleted from disk while open (not moved): the text is kept, the document
+    /// counts as edited, and only an explicit Save recreates the file (never an autosave).
+    var isDeletedFromDisk = false
     /// Tests: answer "save as UTF-8?" without a sheet.
     var conversionResolver: (() -> Bool)?
     enum CloseChoice { case save, dontSave, cancel }
-    /// Tests: answer "save before closing?" (text its encoding can't hold) without a sheet.
+    /// Tests: answer "save before closing?" (deleted file, or text its encoding can't hold) without a sheet.
     var closeResolver: (() -> CloseChoice)?
 
     override class var autosavesInPlace: Bool { true }
@@ -98,19 +101,38 @@ final class MarkdownDocument: NSDocument {
         return data
     }
 
+    /// File ▸ Save restores the missing original directly, including extensionless files.
+    override func save(_ sender: Any?) {
+        guard isDeletedFromDisk, let url = fileURL, let type = fileType,
+              !FileManager.default.fileExists(atPath: url.path) else { return super.save(sender) }
+        save(to: url, ofType: type, for: .saveOperation) { error in
+            if let error, (error as NSError) != CocoaError(.userCancelled) as NSError { self.presentError(error) }
+        }
+    }
+
     override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
                        completionHandler: @escaping (Error?) -> Void) {
         if Thread.isMainThread { mainController?.commitEditing() }
         let autosave = saveOperation == .autosaveInPlaceOperation || saveOperation == .autosaveElsewhereOperation
             || saveOperation == .autosaveAsOperation
-        if fileFormat.canEncode(text) {
-            return super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+        // A file deleted from disk comes back only when someone saves it.
+        if saveOperation == .autosaveInPlaceOperation, url == fileURL,
+           isDeletedFromDisk || !FileManager.default.fileExists(atPath: url.path) {
+            return completionHandler(CocoaError(.userCancelled))
         }
+        let finish: (Error?) -> Void = { [weak self] error in
+            if error == nil, let self, self.isDeletedFromDisk, saveOperation == .saveOperation || saveOperation == .saveAsOperation {
+                self.isDeletedFromDisk = false
+                self.mainController?.deletedStateChanged()
+            }
+            completionHandler(error)
+        }
+        if fileFormat.canEncode(text) { return super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: finish) }
         // The text has characters the file's encoding can't hold: never convert unasked.
         if autosave { return completionHandler(CocoaError(.userCancelled)) }
         askToConvertToUTF8 { convert in
             guard convert else { return completionHandler(CocoaError(.userCancelled)) }
-            self.saveAsUTF8(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+            self.saveAsUTF8(to: url, ofType: typeName, for: saveOperation, completionHandler: finish)
         }
     }
 
@@ -124,11 +146,15 @@ final class MarkdownDocument: NSDocument {
         }
     }
 
-    /// Closing normally autosaves silently. Ask first when saving requires a conversion.
+    /// Closing normally autosaves (autosave in place) without asking. Two states can't autosave, so
+    /// closing asks instead, and nothing is lost unless someone chooses Don't Save: a file deleted
+    /// from disk (autosave doesn't bring it back), and text its encoding can't hold (autosave never
+    /// converts).
     override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
         if Thread.isMainThread { mainController?.commitEditing() }
+        if let url = fileURL, !FileManager.default.fileExists(atPath: url.path) { mainController?.fileWasDeleted() }
         let unencodable = !fileFormat.canEncode(text)
-        guard let url = fileURL, let typeName = fileType, unencodable else {
+        guard let url = fileURL, let typeName = fileType, isDeletedFromDisk || unencodable else {
             return super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
         }
         let reply: (Bool) -> Void = { shouldClose in
@@ -136,24 +162,37 @@ final class MarkdownDocument: NSDocument {
             typealias Callback = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
             unsafeBitCast(object.method(for: selector), to: Callback.self)(object, selector, self, shouldClose, contextInfo)
         }
-        askBeforeClosing { choice in
+        askBeforeClosing(unencodable: unencodable) { choice in
             switch choice {
             case .cancel: reply(false)
             case .dontSave: reply(true)
             case .save:
-                self.saveAsUTF8(to: url, ofType: typeName, for: .saveOperation) { reply($0 == nil) }
+                let finish: (Error?) -> Void = { error in
+                    if let error { self.presentError(error) }
+                    reply(error == nil)
+                }
+                if unencodable {
+                    self.saveAsUTF8(to: url, ofType: typeName, for: .saveOperation, completionHandler: finish)
+                } else {
+                    self.save(to: url, ofType: typeName, for: .saveOperation, completionHandler: finish)
+                }
             }
         }
     }
 
-    private func askBeforeClosing(_ answer: @escaping (CloseChoice) -> Void) {
+    private func askBeforeClosing(unencodable: Bool, _ answer: @escaping (CloseChoice) -> Void) {
         if let closeResolver { return answer(closeResolver()) }
         guard let window = mainController?.window else { return answer(.cancel) }
         let name = displayName ?? "This document"
         let alert = NSAlert()
-        alert.messageText = "“\(name)” can’t be saved as \(fileFormat.name)"
-        alert.informativeText = "It has characters that encoding can’t hold. Save it as Unicode (UTF-8) before closing? If you don’t, your changes are lost."
-        alert.addButton(withTitle: "Save as UTF-8")
+        if isDeletedFromDisk {
+            alert.messageText = "“\(name)” was deleted from disk. Save it again before closing?"
+            alert.informativeText = "If you don’t save it, its text is lost."
+        } else {
+            alert.messageText = "“\(name)” can’t be saved as \(fileFormat.name)"
+            alert.informativeText = "It has characters that encoding can’t hold. Save it as Unicode (UTF-8) before closing? If you don’t, your changes are lost."
+        }
+        alert.addButton(withTitle: unencodable ? "Save as UTF-8" : "Save")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Don’t Save")
         alert.beginSheetModal(for: window) { response in
@@ -163,6 +202,26 @@ final class MarkdownDocument: NSDocument {
             default: answer(.cancel)
             }
         }
+    }
+
+    /// Allow coordinated deletion to finish. The watcher verifies the actual outcome;
+    /// the writer may replace the file or abandon deletion.
+    override func accommodatePresentedItemDeletion(completionHandler: @escaping (Error?) -> Void) {
+        completionHandler(nil)
+    }
+
+    /// Finder's Move to Trash is a coordinated move, and NSDocument would follow the file into the
+    /// Trash: it counts as deleted instead (the document stays where the file was, to be saved there).
+    override func presentedItemDidMove(to newURL: URL) {
+        if Self.isInTrash(newURL) {
+            DispatchQueue.main.async { self.mainController?.fileWasDeleted() }
+            return
+        }
+        super.presentedItemDidMove(to: newURL)
+    }
+
+    static func isInTrash(_ url: URL) -> Bool {
+        url.standardizedFileURL.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
     }
 
     /// Asks (in a sheet) whether to save as UTF-8 a document its encoding can't hold.

@@ -50,11 +50,17 @@ final class LiveReloadController {
 
     func watch(_ url: URL?) {
         guard url?.standardizedFileURL != watcher?.url else { return }
-        watcher?.stop()
-        watcher = url.map { FileWatcher(url: $0) { [weak self] in self?.fileChanged() } }
+        stop()
+        watcher = url.map { url in
+            FileWatcher(url: url, onMissing: { [weak self] in self?.fileGone() }) { [weak self] in self?.fileChanged() }
+        }
     }
 
     func stop() {
+        goneCheck?.cancel()
+        goneCheck = nil
+        emptyFileCheck?.cancel()
+        emptyFileCheck = nil
         watcher?.stop()
         watcher = nil
     }
@@ -71,10 +77,31 @@ final class LiveReloadController {
     private var emptyFileCheck: DispatchWorkItem?
     static let emptyFileGrace: TimeInterval = 0.12
 
+    /// Allow atomic saves and delete-then-recreate writers to finish before showing "deleted".
+    static let goneGrace: TimeInterval = 0.5
+    private var goneCheck: DispatchWorkItem?
+
+    private func fileGone() {
+        emptyFileCheck?.cancel()
+        emptyFileCheck = nil
+        guard goneCheck == nil, let url = watcher?.url else { return }
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, self.watcher?.url == url else { return }
+            self.goneCheck = nil
+            if FileManager.default.fileExists(atPath: url.path) { return self.fileChanged() }
+            self.controller?.fileWasDeleted()
+        }
+        goneCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.goneGrace, execute: check)
+    }
+
     func fileChanged() {
+        goneCheck?.cancel()
+        goneCheck = nil
         guard let controller, let document = controller.markdownDocument, let url = document.fileURL,
               let data = try? Data(contentsOf: url),
               let (disk, format) = try? TextDecoding.decodeFile(data, preferring: document.fileFormat) else { return }
+        if document.isDeletedFromDisk { controller.fileCameBack(with: disk) }
         document.fileFormat = format
         emptyFileCheck?.cancel()
         emptyFileCheck = nil

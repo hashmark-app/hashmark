@@ -49,6 +49,22 @@ final class HashmarkUITests: XCTestCase {
         XCTAssertTrue(condition(), description)
     }
 
+    func testSaveRestoresDeletedDocument() throws {
+        let markdown = "# Meeting notes\n\nKeep this draft.\n"
+        try launch(with: markdown)
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        try FileManager.default.removeItem(at: fileURL)
+        let status = app.staticTexts["savedState"]
+        waitFor("Window explains how to restore the file") {
+            status.exists && (status.value as? String)?.contains("Save to restore") == true
+        }
+        XCTAssertEqual(editorText, markdown)
+        screenshot("deleted-file")
+        app.typeKey("s", modifierFlags: .command)
+        waitFor("Save recreated the file") { (try? Data(contentsOf: self.fileURL)) == Data(markdown.utf8) }
+        waitFor("Window reports saved") { status.value as? String == "Saved" }
+    }
+
     func testEditPreviewTaskToggleUndoSaveAndPrint() throws {
         try launch(with: "# UI Test\n\n- [ ] first task\n- [x] second task\n\nSome *text*.\n")
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
