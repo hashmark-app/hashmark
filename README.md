@@ -2,6 +2,13 @@
 
 A native macOS app (AppKit + WebKit) for writing, editing, viewing and printing Markdown. It opens untrusted files safely, collects nothing, and makes no network requests unless you ask.
 
+[hashmarkmd.com](https://hashmarkmd.com)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
+  <img src="docs/images/hero-light.webp" alt="Hashmark in Split view: the Markdown source of a sample README on the left and its live preview on the right, with headings, a bulleted list, a typeset math equation, a Mermaid flowchart and a table." width="100%">
+</picture>
+
 ## Features
 
 **Views**
@@ -55,6 +62,11 @@ hashmark cat CHANGELOG.md             # print it rendered for the terminal (plai
                                       # or with NO_COLOR; --color, --width N,
                                       # --front-matter to show YAML front matter)
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cli-cat-dark.webp">
+  <img src="docs/images/cli-cat-light.webp" alt="A terminal running hashmark cat README.md: colored headings, a bordered table, syntax-highlighted Swift code, task-list checkboxes and a labelled Tip callout." width="711">
+</picture>
 
 ## Security model for rendered HTML
 
