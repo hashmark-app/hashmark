@@ -1881,6 +1881,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.cli;
+				PRODUCT_MODULE_NAME = HashmarkCLI;
 				PRODUCT_NAME = hashmark;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -2285,6 +2286,7 @@
 					"@executable_path/../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.cli;
+				PRODUCT_MODULE_NAME = HashmarkCLI;
 				PRODUCT_NAME = hashmark;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;

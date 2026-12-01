@@ -138,6 +138,10 @@ targets:
     settings:
       base:
         PRODUCT_NAME: hashmark
+        # Its own module name: "hashmark.swiftmodule" and the app's "Hashmark.swiftmodule" are the
+        # same folder on a case-insensitive disk, and whichever built first won (a clean build
+        # could then fail to find the app's module for the tests).
+        PRODUCT_MODULE_NAME: HashmarkCLI
         PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark.cli
         LD_RUNPATH_SEARCH_PATHS: ["@executable_path/../Frameworks"]
         SKIP_INSTALL: YES
