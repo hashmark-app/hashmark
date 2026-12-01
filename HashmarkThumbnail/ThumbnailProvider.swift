@@ -1,7 +1,11 @@
 import AppKit
 import HashmarkCore
+import OSLog
 import QuickLookThumbnailing
 import WebKit
+
+/// `log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"'` shows each request.
+let thumbnailLog = Logger(subsystem: "com.toddw.Hashmark.Thumbnail", category: "thumbnail")
 
 /// Finder icons for markdown files: the top of the rendered page, drawn by the same
 /// renderer, sanitizer and stylesheet as the app (and the Space-bar preview).
@@ -9,7 +13,13 @@ import WebKit
 /// The page is inert: JavaScript is disabled, the CSP allows no network access
 /// (local images are inlined as data: URLs), and the web view never navigates.
 final class ThumbnailProvider: QLThumbnailProvider {
+    override init() {
+        super.init()
+        thumbnailLog.notice("provider started")
+    }
+
     override func provideThumbnail(for request: QLFileThumbnailRequest, _ handler: @escaping (QLThumbnailReply?, Error?) -> Void) {
+        thumbnailLog.notice("thumbnail requested, \(Int(request.maximumSize.width))x\(Int(request.maximumSize.height)) pt")
         let markdown: String
         do {
             let data = try Data(contentsOf: request.fileURL, options: .mappedIfSafe)
@@ -24,6 +34,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
         let size = CGSize(width: (height * 0.773).rounded(), height: height)
         DispatchQueue.main.async {
             PageSnapshotter.snapshot(html: html, aspect: size.width / size.height) { image in
+                thumbnailLog.notice("page drawn: \(image == nil ? "no (plain fallback)" : "yes", privacy: .public)")
                 handler(QLThumbnailReply(contextSize: size, currentContextDrawing: { () -> Bool in
                     let rect = NSRect(origin: .zero, size: size)
                     if let image {
