@@ -829,8 +829,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let splitView = splitViewController.splitView
         splitView.layoutSubtreeIfNeeded()
         let total = splitView.bounds.width
-        guard total > 0, splitView.subviews.count == 2 else { return }
-        let left = splitView.subviews[0].frame.width, right = splitView.subviews[1].frame.width
+        // The panes are the arranged subviews (`subviews` also holds AppKit's divider view).
+        let panes = splitView.arrangedSubviews
+        guard total > 0, panes.count == 2 else { return }
+        let left = panes[0].frame.width, right = panes[1].frame.width
         if left < total / 4 || right < total / 4 {
             splitView.setPosition(total / 2, ofDividerAt: 0)
         }
