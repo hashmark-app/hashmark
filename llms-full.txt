@@ -1,6 +1,6 @@
 # Hashmark: Markdown, perfected for the Mac
 
-Website: https://hashmark-app.github.io/hashmark/
+Website: https://hashmarkmd.com/
 Source: https://github.com/hashmark-app/hashmark (MIT license)
 Support: todd@shipyard.media
 

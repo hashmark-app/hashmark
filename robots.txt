@@ -26,4 +26,4 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://hashmark-app.github.io/hashmark/sitemap.xml
+Sitemap: https://hashmarkmd.com/sitemap.xml

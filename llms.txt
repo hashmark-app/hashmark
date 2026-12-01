@@ -11,13 +11,13 @@ Key facts, from the repository:
 
 ## Links
 
-- [Website](https://hashmark-app.github.io/hashmark/): the landing page
+- [Website](https://hashmarkmd.com/): the landing page
 - [GitHub repository](https://github.com/hashmark-app/hashmark): source code, issues and releases (MIT license)
 - [README](https://github.com/hashmark-app/hashmark/blob/main/README.md): full feature list, building and tests
 - [Benchmarks](https://github.com/hashmark-app/hashmark/blob/main/docs/benchmarks.md): open-time, parser and app-size measurements with method
 - [Security model](https://github.com/hashmark-app/hashmark#security-model-for-rendered-html): the independent layers that keep rendered Markdown from running scripts or reaching the network
 - [License](https://github.com/hashmark-app/hashmark/blob/main/LICENSE): MIT, copyright 2026 Todd Williams
-- [Full text for language models](https://hashmark-app.github.io/hashmark/llms-full.txt): the page content plus key README sections
+- [Full text for language models](https://hashmarkmd.com/llms-full.txt): the page content plus key README sections
 
 ## Command line
 

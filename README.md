@@ -25,40 +25,35 @@ Put these files at the root of the publishing source (for example a `docs/` fold
 root of a `gh-pages` branch), then choose that source under **Settings ▸ Pages**.
 
 All asset paths in `index.html` are relative, so the page works both as a project site
-(`https://hashmark-app.github.io/hashmark/`) and at the root of a custom domain.
+(`https://hashmark-app.github.io/hashmark/`) and at the root of the custom domain,
+`https://hashmarkmd.com/`.
 
-## Absolute URLs to update when the address changes
+## Absolute URLs
 
-A few things have to be absolute. They currently point at the project-site address
-`https://hashmark-app.github.io/hashmark/`:
+A few things have to be absolute. They point at `https://hashmarkmd.com/`:
 
 - `index.html`: `<link rel="canonical">`, `og:url`, `og:image`, `twitter:image` and the JSON-LD `url` and `image`
 - `llms.txt`, `llms-full.txt`, `robots.txt` (Sitemap line) and `sitemap.xml`
 - `404.html`: the favicon and the "Go to the Hashmark home page" link (a 404 page can be served at any
   depth, so relative links would break)
 
-After a custom domain is set up, GitHub redirects the github.io address to it, so these keep working,
-but they should be changed to the new domain so link previews show the right address.
+GitHub redirects the old project-site address (`https://hashmark-app.github.io/hashmark/`) to the
+custom domain.
 
-## Custom domain (not set up yet)
+## Custom domain
 
-The domain hasn't been chosen, so there is deliberately **no `CNAME` file** yet. When it is:
+The site is served at `https://hashmarkmd.com/`. The `CNAME` file next to `index.html` contains
+`hashmarkmd.com`.
 
-1. Add a file named `CNAME` next to `index.html` containing only the domain, for example:
+DNS at Cloudflare (DNS only, not proxied):
 
-   ```
-   hashmark.app
-   ```
+- Apex domain (`hashmarkmd.com`): `A` records to `185.199.108.153`, `185.199.109.153`,
+  `185.199.110.153`, `185.199.111.153`, and `AAAA` records to `2606:50c0:8000::153`,
+  `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
+- `www` subdomain: a `CNAME` record to `hashmark-app.github.io`.
 
-   (Setting the domain under **Settings ▸ Pages ▸ Custom domain** does the same thing.)
-2. At the DNS provider:
-   - Apex domain (`hashmark.app`): `A` records to `185.199.108.153`, `185.199.109.153`,
-     `185.199.110.153`, `185.199.111.153`, and `AAAA` records to `2606:50c0:8000::153`,
-     `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
-   - `www` subdomain: a `CNAME` record to `hashmark-app.github.io`.
-3. Verify the domain for the `hashmark-app` organization (**Organization settings ▸ Pages**) to prevent takeovers.
-4. Once the certificate is issued, turn on **Enforce HTTPS**.
-5. Update the absolute URLs listed above.
+Verify the domain for the `hashmark-app` organization (**Organization settings ▸ Pages**) to prevent
+takeovers. Once the certificate is issued, turn on **Enforce HTTPS**.
 
 ## When the app reaches the Mac App Store
 
