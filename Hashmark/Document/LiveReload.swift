@@ -73,7 +73,9 @@ final class LiveReloadController {
 
     func fileChanged() {
         guard let controller, let document = controller.markdownDocument, let url = document.fileURL,
-              let data = try? Data(contentsOf: url), let disk = try? TextDecoding.decode(data) else { return }
+              let data = try? Data(contentsOf: url),
+              let (disk, format) = try? TextDecoding.decodeFile(data, preferring: document.fileFormat) else { return }
+        document.fileFormat = format
         emptyFileCheck?.cancel()
         emptyFileCheck = nil
         if disk == diskText { return }

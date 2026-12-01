@@ -52,6 +52,7 @@
 		342703A99F07822B92298FA2 /* cli-rich.styled.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4A4BF8FEEC481E8637B2429B /* cli-rich.styled.txt */; };
 		347CB7FA236C198566845205 /* PreviewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC4656975DD87B9E722AD065 /* PreviewController.swift */; };
 		35726C27AEA486F3DCE166C6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 53CBE1F9843BEADC41F5A974 /* Assets.xcassets */; };
+		3702CF6053EA8B0CB2B8D954 /* FileEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43316FB36B2E20874B961B80 /* FileEncodingTests.swift */; };
 		37973E1C484AFB415E8000EE /* PerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91CDCEF8211AAF37A46B4140 /* PerformanceTests.swift */; };
 		39465BDB30C370A02ABA8E58 /* TestDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0451A391280D25C9FB95C069 /* TestDefaultsTests.swift */; };
 		39BBE47A37F98DBEE3A77930 /* TaskListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */; };
@@ -316,6 +317,7 @@
 		3AEF3B3AB835A84F56559FDF /* PreviewSecurityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewSecurityTests.swift; sourceTree = "<group>"; };
 		3F4D2002BB67167370A5E25F /* PreviewSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewSchemeHandler.swift; sourceTree = "<group>"; };
 		427CEB4F8E70C907BC8F7A94 /* cli-front-matter.plain.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-front-matter.plain.txt"; sourceTree = "<group>"; };
+		43316FB36B2E20874B961B80 /* FileEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileEncodingTests.swift; sourceTree = "<group>"; };
 		441D3743319856FC348A2125 /* cli-links.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "cli-links.md"; sourceTree = "<group>"; };
 		484EDDA31ECBC7BA73CD0129 /* KaTeX_Script-Regular.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Script-Regular.woff2"; sourceTree = "<group>"; };
 		4A4BF8FEEC481E8637B2429B /* cli-rich.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-rich.styled.txt"; sourceTree = "<group>"; };
@@ -666,6 +668,7 @@
 				74F529C1AB0E3D81828B7ADF /* DocumentTests.swift */,
 				CA8FBC239558EB66417FF43B /* EditorFeatureTests.swift */,
 				A49E3EE53F63278990AD3F9C /* ExtrasRenderingTests.swift */,
+				43316FB36B2E20874B961B80 /* FileEncodingTests.swift */,
 				F06750E4DFCC3471071B479E /* LargeDocumentTests.swift */,
 				32278B071C0D7B1E387C3F52 /* LazyMathTests.swift */,
 				ACDD7CA41EAB21E5910F6927 /* LiveReloadTests.swift */,
@@ -1268,6 +1271,7 @@
 				CAB8F6EF9A08F141A999408E /* DocumentTests.swift in Sources */,
 				C694D2A040AA75841828B70F /* EditorFeatureTests.swift in Sources */,
 				C16D5DDD7D58D66D2DAD1B4B /* ExtrasRenderingTests.swift in Sources */,
+				3702CF6053EA8B0CB2B8D954 /* FileEncodingTests.swift in Sources */,
 				3A6734B2D06E024362172C0F /* LargeDocumentTests.swift in Sources */,
 				10E63ECC230FC56FA0AE6D06 /* LazyMathTests.swift in Sources */,
 				9566E0EAAC13911CC9648520 /* LiveReloadTests.swift in Sources */,

@@ -9,6 +9,14 @@ final class MarkdownDocument: NSDocument {
     /// Texts recently handed to NSDocument for saving (any thread); seeing one of
     /// them on disk means the change is our own save, not another app's.
     let writeLog = WriteLog()
+    /// How the file is stored (encoding, byte-order mark): saving writes it back the same way.
+    /// Read, saved, or taken from the file when another app changes it.
+    var fileFormat = TextFileFormat.utf8
+    /// Tests: answer "save as UTF-8?" without a sheet.
+    var conversionResolver: (() -> Bool)?
+    enum CloseChoice { case save, dontSave, cancel }
+    /// Tests: answer "save before closing?" (text its encoding can't hold) without a sheet.
+    var closeResolver: (() -> CloseChoice)?
 
     override class var autosavesInPlace: Bool { true }
     override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { true }
@@ -84,8 +92,89 @@ final class MarkdownDocument: NSDocument {
     override func data(ofType typeName: String) throws -> Data {
         if Thread.isMainThread { mainController?.commitEditing() }
         let snapshot = text
+        // Never lossy: `save(to:…)` asks before a conversion this would need.
+        guard let data = fileFormat.encode(snapshot) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
         writeLog.record(snapshot)
-        return Data(snapshot.utf8)
+        return data
+    }
+
+    override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
+                       completionHandler: @escaping (Error?) -> Void) {
+        if Thread.isMainThread { mainController?.commitEditing() }
+        let autosave = saveOperation == .autosaveInPlaceOperation || saveOperation == .autosaveElsewhereOperation
+            || saveOperation == .autosaveAsOperation
+        if fileFormat.canEncode(text) {
+            return super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+        }
+        // The text has characters the file's encoding can't hold: never convert unasked.
+        if autosave { return completionHandler(CocoaError(.userCancelled)) }
+        askToConvertToUTF8 { convert in
+            guard convert else { return completionHandler(CocoaError(.userCancelled)) }
+            self.saveAsUTF8(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+        }
+    }
+
+    private func saveAsUTF8(to url: URL, ofType typeName: String, for operation: NSDocument.SaveOperationType,
+                            completionHandler: @escaping (Error?) -> Void) {
+        let originalFormat = fileFormat
+        fileFormat = .utf8
+        super.save(to: url, ofType: typeName, for: operation) { error in
+            if error != nil || operation == .saveToOperation { self.fileFormat = originalFormat }
+            completionHandler(error)
+        }
+    }
+
+    /// Closing normally autosaves silently. Ask first when saving requires a conversion.
+    override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
+        if Thread.isMainThread { mainController?.commitEditing() }
+        let unencodable = !fileFormat.canEncode(text)
+        guard let url = fileURL, let typeName = fileType, unencodable else {
+            return super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+        }
+        let reply: (Bool) -> Void = { shouldClose in
+            guard let object = delegate as? NSObject, let selector = shouldCloseSelector else { return }
+            typealias Callback = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
+            unsafeBitCast(object.method(for: selector), to: Callback.self)(object, selector, self, shouldClose, contextInfo)
+        }
+        askBeforeClosing { choice in
+            switch choice {
+            case .cancel: reply(false)
+            case .dontSave: reply(true)
+            case .save:
+                self.saveAsUTF8(to: url, ofType: typeName, for: .saveOperation) { reply($0 == nil) }
+            }
+        }
+    }
+
+    private func askBeforeClosing(_ answer: @escaping (CloseChoice) -> Void) {
+        if let closeResolver { return answer(closeResolver()) }
+        guard let window = mainController?.window else { return answer(.cancel) }
+        let name = displayName ?? "This document"
+        let alert = NSAlert()
+        alert.messageText = "“\(name)” can’t be saved as \(fileFormat.name)"
+        alert.informativeText = "It has characters that encoding can’t hold. Save it as Unicode (UTF-8) before closing? If you don’t, your changes are lost."
+        alert.addButton(withTitle: "Save as UTF-8")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Don’t Save")
+        alert.beginSheetModal(for: window) { response in
+            switch response {
+            case .alertFirstButtonReturn: answer(.save)
+            case .alertThirdButtonReturn: answer(.dontSave)
+            default: answer(.cancel)
+            }
+        }
+    }
+
+    /// Asks (in a sheet) whether to save as UTF-8 a document its encoding can't hold.
+    private func askToConvertToUTF8(_ answer: @escaping (Bool) -> Void) {
+        if let conversionResolver { return answer(conversionResolver()) }
+        guard let window = mainController?.window else { return answer(false) }
+        let alert = NSAlert()
+        alert.messageText = "“\(displayName ?? "This document")” can’t be saved as \(fileFormat.name)"
+        alert.informativeText = "It has characters that encoding can’t hold. Save it as Unicode (UTF-8) instead? Nothing is saved until you choose."
+        alert.addButton(withTitle: "Save as UTF-8")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { answer($0 == .alertFirstButtonReturn) }
     }
 
     /// External changes are handled by the window's LiveReloadController (fast, keeps
@@ -102,7 +191,8 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark("read")
         let t0 = CFAbsoluteTimeGetCurrent()
         let bytes = data.count
-        let decoded = try Self.decode(data)
+        let (decoded, format) = try TextDecoding.decodeFile(data, preferring: fileFormat)
+        fileFormat = format
         OpenTrace.mark(String(format: "decoded (%.1f ms, %d bytes, main=%d)", (CFAbsoluteTimeGetCurrent() - t0) * 1000, bytes, Thread.isMainThread ? 1 : 0))
         text = decoded
         ScriptEngine.shared.prewarmInBackground(ifNeededFor: decoded)

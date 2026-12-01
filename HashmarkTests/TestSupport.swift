@@ -6,6 +6,15 @@ import XCTest
 @testable import HashmarkCore
 
 extension XCTestCase {
+    /// Performs `body` as one user event would: inside its own undo group.
+    func asEvent(_ document: MarkdownDocument, _ body: () -> Void) {
+        let undo = document.undoManager!
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
     /// Spins the run loop until `condition` is true or the timeout passes.
     @discardableResult
     func spin(until condition: () -> Bool, timeout: TimeInterval = 10) -> Bool {
@@ -85,3 +94,53 @@ final class PreviewHarness {
     }
 }
 
+// MARK: Files on disk
+
+extension XCTestCase {
+    /// Writes `bytes` to a new file and opens it in a window; closed (unsaved) at teardown.
+    func openFile(_ bytes: Data, name: String = "Doc.md", in dir: URL? = nil) throws -> (MarkdownDocument, DocumentWindowController, URL) {
+        let folder = try dir ?? makeTempDirectory()
+        let url = folder.appendingPathComponent(name)
+        try bytes.write(to: url)
+        let document = try MarkdownDocument(contentsOf: url, ofType: "net.daringfireball.markdown")
+        document.makeWindowControllers()
+        document.showWindows()
+        addTeardownBlock {
+            document.updateChangeCount(.changeCleared)
+            document.close()
+        }
+        return (document, try XCTUnwrap(document.mainController), url)
+    }
+
+    /// Saves through NSDocument as File ▸ Save (or an autosave) would; the error, if any.
+    func saveDocument(_ document: MarkdownDocument, _ operation: NSDocument.SaveOperationType = .saveOperation) -> Error? {
+        var result: Error??
+        document.save(to: document.fileURL!, ofType: "net.daringfireball.markdown", for: operation) { result = .some($0) }
+        XCTAssertTrue(spin(until: { result != nil }, timeout: 10))
+        return result ?? nil
+    }
+
+    /// Types `text` at the end, as a keystroke would (one undo group, so the document is edited).
+    func typeAtEnd(_ text: String, in controller: DocumentWindowController) {
+        let view = controller.textView
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
+        asEvent(controller.markdownDocument!) { view.insertText(text, replacementRange: view.selectedRange()) }
+        XCTAssertTrue(spin(until: { controller.markdownDocument!.isDocumentEdited }, timeout: 3))
+    }
+
+    /// Asks the document whether it can close (the window's close button, or quitting); its answer.
+    func canClose(_ document: MarkdownDocument) -> Bool? {
+        let probe = CloseProbe()
+        document.canClose(withDelegate: probe, shouldClose: #selector(CloseProbe.document(_:shouldClose:contextInfo:)), contextInfo: nil)
+        _ = spin(until: { probe.answer != nil }, timeout: 10)
+        return probe.answer
+    }
+}
+
+/// Receives NSDocument's "should close" callback.
+final class CloseProbe: NSObject {
+    var answer: Bool?
+    @objc func document(_ document: NSDocument, shouldClose: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        answer = shouldClose
+    }
+}

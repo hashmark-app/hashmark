@@ -19,15 +19,6 @@ final class DocumentTests: XCTestCase {
         return document
     }
 
-    /// Performs `body` as one user event would: inside its own undo group.
-    private func asEvent(_ document: MarkdownDocument, _ body: () -> Void) {
-        let undo = document.undoManager!
-        undo.groupsByEvent = false
-        undo.beginUndoGrouping()
-        body()
-        undo.endUndoGrouping()
-    }
-
     func testOpenEditSaveRoundTrip() throws {
         let dir = try makeTempDirectory()
         let document = try openDocument(text: "# Title\n\n- [ ] task\n", in: dir)
