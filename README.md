@@ -86,26 +86,25 @@ Every number on the page comes from the app repository:
 If the benchmarks are rerun, update the numbers in the "Why" and "Speed" sections and the
 measurement note under the speed table.
 
-## Screenshots (none yet, on purpose)
+## Screenshots
 
-Every app screenshot must match the visitor's color mode: a real light capture in light mode and a real
-dark capture of the same view in dark mode, never recolored. No such pairs exist yet, so the page ships
-without screenshots. Captures needed, each in light AND dark, of a real document (no benchmark or test text):
+Every app screenshot matches the visitor's color mode: a real light capture in light mode and a real
+dark capture of the same view in dark mode, never recolored. The page has two pairs, from
+`docs/site-shots/` on `main`:
 
-1. Hero: the main window in Split view (editor + preview), toolbar visible.
-2. Rendering: a Quick Look preview and a Finder thumbnail of the same file.
-3. Command line: `hashmark cat` output in a light and a dark terminal.
+1. Hero: the main window in Split view with a sample README (`img/hero-{light,dark}-{1200,2400}`).
+2. Command line: `hashmark cat README.md` in a light and a dark terminal (`img/cat-{light,dark}-{711,1422}`).
 
-To add one, export AVIF and WebP for each mode, plus a light PNG fallback, and use:
+Each is exported as AVIF and WebP at 1x and 2x widths, plus a light PNG fallback, and used like this:
 
 ```html
 <picture>
-  <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-800.avif 800w, img/hero-dark-1400.avif 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
-  <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-800.webp 800w, img/hero-dark-1400.webp 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
-  <source type="image/avif" srcset="img/hero-light-800.avif 800w, img/hero-light-1400.avif 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
-  <source type="image/webp" srcset="img/hero-light-800.webp 800w, img/hero-light-1400.webp 1400w" sizes="(min-width: 1180px) 1080px, calc(100vw - 40px)">
-  <img src="img/hero-light-1000.png" width="1400" height="…" alt="…">
+  <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-1200.avif 1200w, img/hero-dark-2400.avif 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
+  <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-1200.webp 1200w, img/hero-dark-2400.webp 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
+  <source type="image/avif" srcset="img/hero-light-1200.avif 1200w, img/hero-light-2400.avif 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
+  <source type="image/webp" srcset="img/hero-light-1200.webp 1200w, img/hero-light-2400.webp 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
+  <img src="img/hero-light-1200.png" width="2400" height="1600" alt="…">
 </picture>
 ```
 
-The `.shot` styles in `style.css` (rounded corners and shadow) are still there for when they arrive.
+Quick Look and Finder thumbnail shots are not on the page yet. The `.duo` styles in `style.css` are kept for them.

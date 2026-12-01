@@ -108,7 +108,8 @@ h2 { font-size: clamp(34px, 5.4vw, 56px); line-height: 1.07; letter-spacing: -0.
 .btn-soon small { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: .95; }
 
 /* ---------- Screenshots ---------- */
-.shot img { border-radius: 12px; box-shadow: var(--shadow); width: 100%; }
+.shot { margin: 0; }
+.shot img { border-radius: 12px; box-shadow: var(--shadow); width: 100%; height: auto; }
 
 /* ---------- Hero ---------- */
 .hero { text-align: center; padding: 120px 20px 40px; overflow: hidden; }
@@ -219,6 +220,7 @@ kbd {
 .code pre { margin: 16px 0 0; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.1); overflow-x: auto; font-size: 13.5px; line-height: 1.65; letter-spacing: 0; }
 .code pre code { user-select: all; -webkit-user-select: all; }
 .code .c { color: #8e8e93; user-select: none; -webkit-user-select: none; }
+.cli-shot { max-width: 600px; margin: 56px auto 0; }
 .cli-shot img { border-radius: 14px; }
 .cli h2 { font-size: clamp(34px, 4.4vw, 48px); }
 
@@ -241,7 +243,7 @@ kbd {
   .stats { grid-template-columns: repeat(2, 1fr); row-gap: 40px; }
   .cli-grid { grid-template-columns: minmax(0, 1fr); gap: 56px; }
   .stats-size > div { grid-column: span 1; }
-  .cli-shot { max-width: 520px; margin: 0 auto; }
+  .cli-shot { max-width: 600px; margin: 0 auto; }
 }
 @media (max-width: 734px) {
   body { font-size: 16px; }
