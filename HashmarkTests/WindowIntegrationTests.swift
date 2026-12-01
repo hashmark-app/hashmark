@@ -262,6 +262,32 @@ final class WindowIntegrationTests: XCTestCase {
         XCTAssertNil(controller.previewFindBarForTesting)
     }
 
+    /// A cell being edited stays in edit mode, with its text, through a re-render: no moment
+    /// without it (that gap made testEditTableCellThroughPreview flaky, and dropped keys typed
+    /// into the cell meanwhile).
+    func testCellEditSurvivesARerenderWithoutAGap() throws {
+        let (_, controller) = try open()
+        _ = bridge(controller, """
+            const cell = [...document.querySelectorAll('td')].find(td => td.textContent.trim() === 'Apple');
+            cell.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            return 1;
+            """)
+        XCTAssertTrue(spin(until: {
+            (self.bridge(controller, "const c = document.querySelector('.mdr-editing'); return c ? c.textContent : '';") as? String) == "Apple"
+        }), "cell entered edit mode")
+        // Re-render with the page as the app would send it (no edit state in it), then look in
+        // the same turn.
+        let during = bridge(controller, """
+            document.querySelector('.mdr-editing').textContent = 'Apricot';
+            const page = document.getElementById('mdr-content').cloneNode(true);
+            for (const c of page.querySelectorAll('.mdr-editing')) { c.classList.remove('mdr-editing'); c.removeAttribute('contenteditable'); }
+            window.__mdr.update(page.innerHTML);
+            const c = document.querySelector('.mdr-editing');
+            return c ? c.textContent + '|' + c.getAttribute('contenteditable') : 'none';
+            """) as? String
+        XCTAssertEqual(during, "Apricot|plaintext-only", "still editing, with its text, right after the re-render")
+    }
+
     func testEditTableCellThroughPreview() throws {
         let (_, controller) = try open()
         // Click the "Apple" cell: it becomes editable and shows its markdown source.

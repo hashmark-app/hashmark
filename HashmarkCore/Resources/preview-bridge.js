@@ -124,8 +124,13 @@
     if (pendingFocus && pendingFocus.line === pos.line && pendingFocus.row === pos.row && pendingFocus.col === pos.col) {
       pendingFocus = null;
     }
+    enterEdit(cell, pos, source, carryText != null ? carryText : source);
+  };
+
+  // Puts `cell` in edit mode showing `text` (its markdown source is `source`), caret at the end.
+  const enterEdit = (cell, pos, source, text) => {
     editing = { cell, line: pos.line, row: pos.row, col: pos.col, original: source, html: cell.innerHTML };
-    cell.textContent = carryText != null ? carryText : source;
+    cell.textContent = text;
     cell.setAttribute("contenteditable", "plaintext-only");
     cell.classList.add("mdr-editing");
     cell.focus();
@@ -207,7 +212,8 @@
         }
       }
       // Keep an in-progress cell edit across re-renders.
-      const carry = editing ? { line: editing.line, row: editing.row, col: editing.col, text: editing.cell.innerText } : null;
+      const carry = editing ? { line: editing.line, row: editing.row, col: editing.col, text: editing.cell.innerText,
+                                original: editing.original } : null;
       editing = null;
       // See .mdr-large in preview.css.
       container.classList.toggle("mdr-large", html.length > 2000000);
@@ -228,8 +234,11 @@
       const target = carry || pendingFocus;
       if (target) {
         const cell = cellAt(findTable(target.line), target.row, target.col);
-        if (cell) beginEdit(cell, carry && target === carry ? carry.text : null);
-        else pendingFocus = null;
+        if (!cell) pendingFocus = null;
+        // The cell being edited carries on at once (its source is already known): asking the app
+        // for it again left a moment with no cell in edit mode, and keys typed then were lost.
+        else if (carry && target === carry) enterEdit(cell, carry, carry.original, carry.text);
+        else beginEdit(cell, null);
       }
       return true;
     },
