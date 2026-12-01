@@ -39,6 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let env = ProcessInfo.processInfo.environment
             UserDefaults.standard.set(env["MDR_VIM"] == "1", forKey: "VimMode")
             UserDefaults.standard.set(env["MDR_SIDEBAR"] == "1", forKey: "ShowSidebar")
+            // The sidebar's tab is remembered too; without this a run started on whichever tab
+            // the last one left (MDR_SIDEBAR_TAB=files: the Files tab).
+            UserDefaults.standard.set(env["MDR_SIDEBAR_TAB"] == "files" ? 1 : 0, forKey: "SidebarTab")
             UserDefaults.standard.set(env["MDR_FOCUS"] == "1", forKey: "FocusMode")
             UserDefaults.standard.set(env["MDR_TYPEWRITER"] == "1", forKey: "TypewriterMode")
             UserDefaults.standard.set(env["MDR_THEME"] ?? "github", forKey: "PreviewTheme")
