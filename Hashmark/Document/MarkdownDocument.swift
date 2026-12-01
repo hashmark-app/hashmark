@@ -103,6 +103,7 @@ final class MarkdownDocument: NSDocument {
 
     /// File ▸ Save restores the missing original directly, including extensionless files.
     override func save(_ sender: Any?) {
+        mainController?.liveReload.reconcileMissingFile()
         guard isDeletedFromDisk, let url = fileURL, let type = fileType,
               !FileManager.default.fileExists(atPath: url.path) else { return super.save(sender) }
         save(to: url, ofType: type, for: .saveOperation) { error in
@@ -115,9 +116,14 @@ final class MarkdownDocument: NSDocument {
         if Thread.isMainThread { mainController?.commitEditing() }
         let autosave = saveOperation == .autosaveInPlaceOperation || saveOperation == .autosaveElsewhereOperation
             || saveOperation == .autosaveAsOperation
+        var destination = url
+        if Thread.isMainThread, url == fileURL, saveOperation == .saveOperation || saveOperation == .autosaveInPlaceOperation {
+            mainController?.liveReload.reconcileMissingFile()
+            destination = fileURL ?? url
+        }
         // A file deleted from disk comes back only when someone saves it.
-        if saveOperation == .autosaveInPlaceOperation, url == fileURL,
-           isDeletedFromDisk || !FileManager.default.fileExists(atPath: url.path) {
+        if saveOperation == .autosaveInPlaceOperation, destination == fileURL,
+           isDeletedFromDisk || !FileManager.default.fileExists(atPath: destination.path) {
             return completionHandler(CocoaError(.userCancelled))
         }
         let finish: (Error?) -> Void = { [weak self] error in
@@ -127,12 +133,12 @@ final class MarkdownDocument: NSDocument {
             }
             completionHandler(error)
         }
-        if fileFormat.canEncode(text) { return super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: finish) }
+        if fileFormat.canEncode(text) { return super.save(to: destination, ofType: typeName, for: saveOperation, completionHandler: finish) }
         // The text has characters the file's encoding can't hold: never convert unasked.
         if autosave { return completionHandler(CocoaError(.userCancelled)) }
         askToConvertToUTF8 { convert in
             guard convert else { return completionHandler(CocoaError(.userCancelled)) }
-            self.saveAsUTF8(to: url, ofType: typeName, for: saveOperation, completionHandler: finish)
+            self.saveAsUTF8(to: destination, ofType: typeName, for: saveOperation, completionHandler: finish)
         }
     }
 
@@ -152,7 +158,7 @@ final class MarkdownDocument: NSDocument {
     /// converts).
     override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
         if Thread.isMainThread { mainController?.commitEditing() }
-        if let url = fileURL, !FileManager.default.fileExists(atPath: url.path) { mainController?.fileWasDeleted() }
+        mainController?.liveReload.reconcileMissingFile()
         let unencodable = !fileFormat.canEncode(text)
         guard let url = fileURL, let typeName = fileType, isDeletedFromDisk || unencodable else {
             return super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)

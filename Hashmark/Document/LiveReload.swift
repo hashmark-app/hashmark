@@ -89,10 +89,23 @@ final class LiveReloadController {
             guard let self, self.watcher?.url == url else { return }
             self.goneCheck = nil
             if FileManager.default.fileExists(atPath: url.path) { return self.fileChanged() }
-            self.controller?.fileWasDeleted()
+            self.reconcileMissingFile()
         }
         goneCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.goneGrace, execute: check)
+    }
+
+    /// Also used when Save or Close arrives before the grace period expires.
+    func reconcileMissingFile() {
+        guard let controller, let url = controller.markdownDocument?.fileURL,
+              watcher?.url == url.standardizedFileURL, !FileManager.default.fileExists(atPath: url.path) else { return }
+        if let moved = watcher?.movedURL, !MarkdownDocument.isInTrash(moved) {
+            controller.fileWasMoved(to: moved)
+            // The writer may already have edited the file at its new path.
+            fileChanged()
+        } else {
+            controller.fileWasDeleted()
+        }
     }
 
     func fileChanged() {

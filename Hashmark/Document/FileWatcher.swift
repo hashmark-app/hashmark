@@ -15,7 +15,7 @@ final class FileWatcher {
     private let handler: () -> Void
     private var fileSource: DispatchSourceFileSystemObject?
     private var directorySource: DispatchSourceFileSystemObject?
-    private var watchedInode: UInt64?
+    private var watchedFD: Int32?
     private var pending: DispatchWorkItem?
 
     /// Delay used to coalesce bursts of events into one reload.
@@ -37,32 +37,37 @@ final class FileWatcher {
         directorySource?.cancel()
         fileSource = nil
         directorySource = nil
+        watchedFD = nil
     }
 
-    private static func inode(of path: String) -> UInt64? {
-        var info = stat()
-        return stat(path, &info) == 0 ? UInt64(info.st_ino) : nil
+    /// F_GETPATH follows the open vnode across renames. Verify that the returned path
+    /// still names this descriptor's file; a replacement can reuse the name at any time.
+    private func watches(_ path: String) -> Bool {
+        guard let fd = watchedFD else { return false }
+        var opened = stat(), current = stat()
+        return fstat(fd, &opened) == 0 && opened.st_nlink > 0 && stat(path, &current) == 0
+            && opened.st_dev == current.st_dev && opened.st_ino == current.st_ino
+    }
+
+    var movedURL: URL? {
+        guard let fd = watchedFD else { return nil }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buffer) == 0 else { return nil }
+        let path = String(cString: buffer)
+        guard watches(path) else { return nil }
+        return URL(fileURLWithPath: path).standardizedFileURL
     }
 
     private func openFile() {
         fileSource?.cancel()
         fileSource = nil
-        watchedInode = nil
+        watchedFD = nil
         let fd = open(url.path, O_EVTONLY)
         guard fd >= 0 else { return } // missing right now (deleted, mid-rename): the folder watcher reopens it
-        watchedInode = Self.inode(of: url.path)
+        watchedFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd, eventMask: [.write, .extend, .attrib, .delete, .rename, .revoke, .link], queue: .main)
-        source.setEventHandler { [weak self, weak source] in
-            guard let self, let source else { return }
-            let flags = source.data
-            if !flags.isDisjoint(with: [.delete, .rename, .revoke]) {
-                // The file we were watching is gone or was replaced.
-                self.fileSource?.cancel()
-                self.fileSource = nil
-            }
-            self.schedule()
-        }
+        source.setEventHandler { [weak self] in self?.schedule() }
         source.setCancelHandler { close(fd) }
         source.resume()
         fileSource = source
@@ -83,9 +88,12 @@ final class FileWatcher {
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             // Re-attach to the file if it was replaced (atomic save) or recreated.
-            let current = Self.inode(of: self.url.path)
-            if self.fileSource == nil || current != self.watchedInode { self.openFile() }
-            if current != nil { self.handler() } else { self.onMissing() }
+            guard FileManager.default.fileExists(atPath: self.url.path) else {
+                // Keep the descriptor through the grace period, even if the item moves again.
+                return self.onMissing()
+            }
+            if !self.watches(self.url.path) { self.openFile() }
+            self.handler()
         }
         pending = item
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coalescing, execute: item)

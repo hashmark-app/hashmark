@@ -369,6 +369,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         deletedStateChanged()
     }
 
+    func fileWasMoved(to url: URL) {
+        markdownDocument?.fileURL = url
+        synchronizeWindowTitleWithDocumentName()
+    }
+
     func deletedStateChanged() {
         updateSavedLabel(edited: markdownDocument?.isDocumentEdited ?? false)
     }
