@@ -203,6 +203,51 @@ something useful is on screen in under a second while the rest renders.
   - progressive highlighting matches highlighting all at once;
   - a keystroke in a 10 MB document takes under 100 ms, and a Live-mode caret move under 20 ms.
 
+## Find (2026-11-30)
+
+Find and Replace use the system find bar (NSTextFinder) in whichever pane has focus. Tested
+with real key presses against the Release app (`HashmarkUITests/FindUITests.swift`, scheme
+`HashmarkReleaseUITests`), in light and dark:
+
+- Cmd-F opens the bar in the focused pane with its field focused; the match count shows;
+  Return, Cmd-G and Shift-Cmd-G move to the next and previous match (wrapping); Cmd-E uses
+  the selection; Esc (or Done) closes the bar and focus goes back to the pane.
+- Editor: Replace, Replace All (one undo step), Ignore Case and Full Word (also Starts With).
+  The system bar has no regular-expression option, so there is none.
+- Preview: every match is highlighted and the current one marked; the page scrolls to the
+  current match. No Replace (the preview isn't editable).
+
+While the field has focus, AppKit's incremental search moves the *current* match (highlighted,
+scrolled to) and the editor selects it when the bar closes; with the bar closed, Cmd-G selects
+the next match directly.
+
+Fixed on the way, one commit each: the preview's bar sat under the toolbar; Esc left focus
+nowhere (typing did nothing and Find Next was disabled); the preview neither showed all matches
+nor scrolled to the current one (WebKit gives match rectangles in page coordinates, which the
+system bar draws as view coordinates, and its `scrollFindMatchToVisible:` doesn't scroll here, so
+the page now draws the highlights and scrolls itself); typing a word in the preview searched every
+prefix in turn.
+
+Time to the first match in a 10 MB document (Release, load ~3; measured inside the app from
+when each key press arrives, since XCUITest's own event delivery and accessibility snapshots
+add 0.2–5 s and ~110–150 ms main-thread pauses per key press, at 10 KB too):
+
+| | 10 KB | 10 MB |
+| --- | ---: | ---: |
+| Preview: last key press to the word's matches | 13–49 ms | 168–294 ms |
+| Preview, the same without coalescing the searches typed | 13–51 ms | 296–638 ms |
+| Editor: each key press, search included (largest main-thread pause while typing) | under 30 ms | under 30 ms |
+| Editor: Esc to the match selected | 0–21 ms | 1–3 ms |
+| Main-thread pauses over 30 ms while typing, either pane | none | none |
+
+The preview searches in WebKit's web content process; the app's main thread spends under 1 ms
+on 1,000 matches.
+
+Screenshots (`find/`): the editor's bar with every match highlighted (`editor-find-light.png`,
+`editor-find-dark.png`), the replace bar with Ignore Case off and Full Word on
+(`editor-replace-options.png`), the preview's bar (`preview-find-light.png`,
+`preview-find-dark.png`) and the preview scrolled to the last match (`preview-find-current-*.png`).
+
 ## App size
 
 | Build | On disk | Zipped (`ditto -c -k`) | HashmarkCore binary |

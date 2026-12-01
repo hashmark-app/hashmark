@@ -100,6 +100,11 @@ xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -derivedDataPath build/D
 # UI tests (real mouse and keyboard; macOS asks you to authorize the test runner the first time)
 xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -derivedDataPath build/DerivedData -only-testing:HashmarkUITests test
 
+# The same against the Release build, as shipped (Find, light and dark, and Find timing in a 10 MB
+# document; TEST_RUNNER_HASHMARK_TRACE_DIR=<dir> keeps the app's trace for the timings)
+xcodebuild -project Hashmark.xcodeproj -scheme HashmarkReleaseUITests -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/DerivedData test
+
 # Open-time budget (release blocker: a warm open must take under 200 ms)
 scripts/measure-open.sh
 
