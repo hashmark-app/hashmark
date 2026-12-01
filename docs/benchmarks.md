@@ -264,6 +264,20 @@ appear in both builds at this load, including at 10 KB, where earlier runs at lo
 none. The CLI adds no work at launch (registering one notification observer); the table
 should be rerun on a quiet machine.
 
+Rerun on a quieter machine (2026-11-30, after the CLI polish; before = `4517cac`, after =
+`98dce9f`; the run started once the 1-minute load was under 2.5, but the builds and launches
+raise it to 3–6):
+
+| Run | Load (1 min) | Warm window (10 KB / 1 MB / 10 MB) | Warm preview | Cold launch | Longest freeze |
+| --- | ---: | --- | --- | --- | --- |
+| Before, round 1 | 5.2–11.8 | 88 / 104 / 151 ms | 122 / 119 / 179 ms | 508 ❌ / 484 / 471 ms | none over 100 ms |
+| After, round 1 | 3.3–6.6 | 81 / 103 / 132 ms | 102 / 118 / 135 ms | 408 / 394 / 398 ms | none over 100 ms |
+| Before, round 2 | 3.3–3.6 | 81 / 109 / 140 ms | 99 / 122 / 143 ms | 378 / 384 / 424 ms | none over 100 ms |
+| After, round 2 | 3.3–3.8 | 84 / 110 / 132 ms | 88 / 116 / 146 ms | 381 / 408 / 392 ms | none over 100 ms |
+
+With the CLI, all 12 cells are green in both rounds, and at the same load (round 2) it
+matches the build before it within noise: the CLI costs nothing at launch or open.
+
 Measured but not done: Swift reflection metadata off saves 0.15 MB, but string interpolation of
 enum values relies on it.
 
