@@ -61,12 +61,50 @@ curl -s https://example.com/notes.md | hashmark      # piped input opens as a ne
 hashmark cat CHANGELOG.md             # print it rendered for the terminal (plain when piped
                                       # or with NO_COLOR; --color, --width N,
                                       # --front-matter to show YAML front matter)
+hashmark --json headings README.md    # outline as JSON (also: stats, html, cat)
+hashmark mcp                          # read-only MCP server on stdin/stdout
 ```
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cli-cat-dark.webp">
   <img src="docs/images/cli-cat-light.webp" alt="A terminal running hashmark cat README.md: colored headings, a bordered table, syntax-highlighted Swift code, task-list checkboxes and a labelled Tip callout." width="711">
 </picture>
+
+### JSON and MCP
+
+`--json` goes before the subcommand. Success is one JSON object on standard output. Failure is
+one JSON object on standard error, and the exit code is unchanged (64 usage, 66 no input,
+69 unavailable, 1 other).
+
+```sh
+hashmark --json stats README.md
+hashmark --json headings README.md
+hashmark --json html --page README.md
+hashmark --json cat --width 80 README.md
+```
+
+`headings` lists level, title, 1-based line, and anchor. `stats` reports `words`, `characters`,
+`reading_minutes`, and `words_per_minute` (230, the same count as the status bar). `html` prints
+sanitized HTML (a fragment, or a page with `--page`). An error looks like
+`{"ok":false,"error":{"code":"needs_input","message":"..."}}`.
+
+`hashmark mcp` speaks Model Context Protocol (stdio, JSON-RPC, protocol `2024-11-05`). The tools
+are `render_markdown`, `render_html`, `outline`, `stats`, and `validate`. Each takes `markdown`
+or `path`, never both. They only read. They do not write files, open windows, or use the network.
+
+Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json`) or Cursor
+(`~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "hashmark": {
+      "command": "/usr/local/bin/hashmark",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ## Security model for rendered HTML
 

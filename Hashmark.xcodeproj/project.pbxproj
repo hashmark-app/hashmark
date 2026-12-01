@@ -56,6 +56,7 @@
 		2E5BFB4A5C966931D0B96FC4 /* MarkdownTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20740822875754557B38578 /* MarkdownTable.swift */; };
 		2E5C48F6FA6FCD2815FAB3F3 /* CLIParsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34D95237E15DBB06B44B9EEA /* CLIParsingTests.swift */; };
 		2EF3A16EBD483D5A464FA393 /* KaTeX_Main-Bold.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 8789E74AB96D7A0A5D99CF60 /* KaTeX_Main-Bold.woff2 */; };
+		2FEE2A1CA6AF891634AF639A /* MCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B517096465775AEB73801A /* MCPServer.swift */; };
 		3113BA02B65BC58370C56632 /* EditorModes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C679EA1090B078E3F430BC77 /* EditorModes.swift */; };
 		32FC51D844B089D3F6AF2193 /* LinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD2F1D32F17F943E29CD289E /* LinkPolicy.swift */; };
 		33060353337759C4E5E35CF2 /* KaTeX_Fraktur-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = C41C95CB92422C8054CF5417 /* KaTeX_Fraktur-Regular.woff2 */; };
@@ -76,6 +77,7 @@
 		3CB86B9EF449E44B9C7882F6 /* FileMovedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2517E5A82BA5519DF1D92067 /* FileMovedTests.swift */; };
 		3EF97BC250C90E9D03454FA7 /* SaveAfterExternalChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DB08349A902FD9E33C23D1B /* SaveAfterExternalChangeTests.swift */; };
 		40383862D3A895D5D4BC659A /* preview.css in Resources */ = {isa = PBXBuildFile; fileRef = C7314665B8B51362A7D74610 /* preview.css */; };
+		4097711824B009E6F65E1A9F /* CLIJSON.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B1A712DDAD22CBCB3840A1B /* CLIJSON.swift */; };
 		40B0493116CDE05E359EC59F /* KaTeX_Math-Italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 82723442C82BB986B3C2200C /* KaTeX_Math-Italic.woff2 */; };
 		41EB7B125B59E354F0D966DB /* KaTeX_Size4-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = C5FE1167CC092464E7E053E5 /* KaTeX_Size4-Regular.woff2 */; };
 		41F4253466BCB1C7F23CF57A /* MarkdownHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51DA26E82536A0BEDD6377D /* MarkdownHighlighter.swift */; };
@@ -90,6 +92,7 @@
 		51167F73774BC0F27BA7FD2C /* SectionMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789DAD00B3F6365052D9DF7E /* SectionMover.swift */; };
 		512FCCED6FFBF9A12E405031 /* CLIInvocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E4EFD40DF6E9357D07BF5E /* CLIInvocation.swift */; };
 		51B93ACC981EDDAB963E3F0D /* TestMedia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6F6F16A63EF95473BBFF63 /* TestMedia.swift */; };
+		531D996A6B3F01598261F501 /* MCPServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 937B4AA63FD265666710A134 /* MCPServerTests.swift */; };
 		58B84D148AD7D650B5B14806 /* KaTeX_Size2-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 7605C9B3BB03C87455C75717 /* KaTeX_Size2-Regular.woff2 */; };
 		5AB5D088314E9E5B34C06F65 /* cmark-gfm in Frameworks */ = {isa = PBXBuildFile; productRef = F14819AC85D5253C5EA4580B /* cmark-gfm */; };
 		5C93DD4938ABFB7521750E02 /* cmark-gfm-extensions in Frameworks */ = {isa = PBXBuildFile; productRef = 9861DAEB23F686CFB7444DA8 /* cmark-gfm-extensions */; };
@@ -114,6 +117,7 @@
 		7036100CE7E0B0C92777C635 /* SiteShotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53B67ACFFFF9A4A8325AA1E /* SiteShotsUITests.swift */; };
 		703BC62328164646F1E4B64E /* LiveLayoutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F00A81C90AB0FFA725A656 /* LiveLayoutManager.swift */; };
 		70431969B957E833BC10704B /* SectionMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789DAD00B3F6365052D9DF7E /* SectionMover.swift */; };
+		708520401BC7728A307FE89D /* CLIDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828DE57126597D7AE2A8E4D /* CLIDocument.swift */; };
 		717462D62EC6CA738FDA3F7A /* DocumentStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50462A4B9C8676EE8252685 /* DocumentStatistics.swift */; };
 		72B470105C1D3C58D3AB7B8D /* KaTeX_Size1-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 11CBCC2E22BB14799A7F0E77 /* KaTeX_Size1-Regular.woff2 */; };
 		72C937433727CDFB6563B811 /* HashmarkCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB38F6CBA1C5103DC5498874 /* HashmarkCore.framework */; };
@@ -189,6 +193,7 @@
 		C85741DA411DE7C0778629B4 /* PreviewTemplate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CB4AEDFA0133E0767EFD29B /* PreviewTemplate.swift */; };
 		C9310EEEDAAA190DC9022CCA /* HTMLToMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6D26BD1607340D535EA54A /* HTMLToMarkdown.swift */; };
 		C9626195ACCFB1C4A524A291 /* PreviewProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BAA36CC20A22305C4F2506E /* PreviewProvider.swift */; };
+		CA07FD26C32317043E923442 /* CLIJSONTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EFAC22B4B3596B8EF2B9D6 /* CLIJSONTests.swift */; };
 		CAB8F6EF9A08F141A999408E /* DocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F529C1AB0E3D81828B7ADF /* DocumentTests.swift */; };
 		CDFE5FB0289399F02A0DAC48 /* MermaidRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */; };
 		CF75C9E580E168A3F9BFADF5 /* cli-callouts.md in Resources */ = {isa = PBXBuildFile; fileRef = A2191450A5B8E97106324ED5 /* cli-callouts.md */; };
@@ -389,6 +394,7 @@
 		191DD2A81E7B9D31C0E09CDF /* cli-links.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-links.styled.txt"; sourceTree = "<group>"; };
 		1A6D26BD1607340D535EA54A /* HTMLToMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLToMarkdown.swift; sourceTree = "<group>"; };
 		1A7DEAEAC58A573AE264C72B /* KaTeX_Math-BoldItalic.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Math-BoldItalic.woff2"; sourceTree = "<group>"; };
+		1B1A712DDAD22CBCB3840A1B /* CLIJSON.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIJSON.swift; sourceTree = "<group>"; };
 		1CA355E99F802E0971018550 /* ReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderTests.swift; sourceTree = "<group>"; };
 		1CBA1A5EFD7B91B7365D64B7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1CC5C03B5C3AFE03F0740DAA /* CodeBlockIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeBlockIndex.swift; sourceTree = "<group>"; };
@@ -398,6 +404,7 @@
 		2517E5A82BA5519DF1D92067 /* FileMovedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileMovedTests.swift; sourceTree = "<group>"; };
 		25C30EE0B4728C8B4261194E /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		277E11B89077612BED1D68FE /* StagedRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedRender.swift; sourceTree = "<group>"; };
+		2828DE57126597D7AE2A8E4D /* CLIDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIDocument.swift; sourceTree = "<group>"; };
 		2B69DFC87E6792C4DAD4B0DE /* KaTeX_Size3-Regular.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Size3-Regular.woff2"; sourceTree = "<group>"; };
 		2DB08349A902FD9E33C23D1B /* SaveAfterExternalChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveAfterExternalChangeTests.swift; sourceTree = "<group>"; };
 		2E993E31A8A03BFAE2954068 /* HashmarkCLI */ = {isa = PBXFileReference; includeInIndex = 0; path = HashmarkCLI; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -476,6 +483,7 @@
 		91AD11B0ACE23FAECD1E5205 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		91CDCEF8211AAF37A46B4140 /* PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTests.swift; sourceTree = "<group>"; };
 		931D02072703AF64FB89E2FD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		937B4AA63FD265666710A134 /* MCPServerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServerTests.swift; sourceTree = "<group>"; };
 		9442AA56CEBF03323A381F45 /* CLIServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIServer.swift; sourceTree = "<group>"; };
 		9512AE01E1FFA6F360FFCBA8 /* TaskListEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditorTests.swift; sourceTree = "<group>"; };
 		98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MermaidRenderer.swift; sourceTree = "<group>"; };
@@ -491,6 +499,7 @@
 		A51DA26E82536A0BEDD6377D /* MarkdownHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHighlighter.swift; sourceTree = "<group>"; };
 		A565053DECC75CDB47473514 /* MarkdownTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTextView.swift; sourceTree = "<group>"; };
 		A57BA40E2D53CED566817871 /* HashmarkQuickLook.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HashmarkQuickLook.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A9EFAC22B4B3596B8EF2B9D6 /* CLIJSONTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIJSONTests.swift; sourceTree = "<group>"; };
 		AB76C3304437EB9F7DD52DE5 /* HashmarkiOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HashmarkiOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC0121007AE57D2B5E7009AF /* KaTeXHTML.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KaTeXHTML.swift; sourceTree = "<group>"; };
 		AC4F4BD7EDA246C2C8BC3FBA /* HashmarkUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HashmarkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -542,6 +551,7 @@
 		F20740822875754557B38578 /* MarkdownTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTable.swift; sourceTree = "<group>"; };
 		F36A062548EDD03231092BB4 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		F42DC3A37EA2EA4613DA10D2 /* cli-front-matter.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-front-matter.styled.txt"; sourceTree = "<group>"; };
+		F6B517096465775AEB73801A /* MCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServer.swift; sourceTree = "<group>"; };
 		F6D347992837B50E13CC976F /* HashmarkiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HashmarkiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F71F89456DAE059F5B6897A3 /* cli-tasks.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-tasks.styled.txt"; sourceTree = "<group>"; };
 		FAD616F8D6DF93F7A44A4B34 /* FeatureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureUITests.swift; sourceTree = "<group>"; };
@@ -634,7 +644,10 @@
 			isa = PBXGroup;
 			children = (
 				F02AE2904C32575BE0679726 /* CLIChannel.swift */,
+				2828DE57126597D7AE2A8E4D /* CLIDocument.swift */,
 				90E4EFD40DF6E9357D07BF5E /* CLIInvocation.swift */,
+				1B1A712DDAD22CBCB3840A1B /* CLIJSON.swift */,
+				F6B517096465775AEB73801A /* MCPServer.swift */,
 				7D0C5D42FD6107D03B624327 /* TerminalRenderer.swift */,
 			);
 			path = CLI;
@@ -825,6 +838,7 @@
 			children = (
 				0D55BEAB44DD0D758B52A1E6 /* BundleNamingTests.swift */,
 				DB1BA166F91F68D51CD3ED45 /* CLICatTests.swift */,
+				A9EFAC22B4B3596B8EF2B9D6 /* CLIJSONTests.swift */,
 				34D95237E15DBB06B44B9EEA /* CLIParsingTests.swift */,
 				EBDAE032E75759A8B1F0D020 /* CLIRoundTripTests.swift */,
 				74F529C1AB0E3D81828B7ADF /* DocumentTests.swift */,
@@ -837,6 +851,7 @@
 				32278B071C0D7B1E387C3F52 /* LazyMathTests.swift */,
 				ACDD7CA41EAB21E5910F6927 /* LiveReloadTests.swift */,
 				86E08C31F8B7F55C0640FADE /* MathFontsTests.swift */,
+				937B4AA63FD265666710A134 /* MCPServerTests.swift */,
 				7E24207D99396A21AC707346 /* PDFExportTests.swift */,
 				91CDCEF8211AAF37A46B4140 /* PerformanceTests.swift */,
 				3AEF3B3AB835A84F56559FDF /* PreviewSecurityTests.swift */,
@@ -1607,13 +1622,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				9788A2ACA2D8CF731347CF5C /* CLIChannel.swift in Sources */,
+				708520401BC7728A307FE89D /* CLIDocument.swift in Sources */,
 				512FCCED6FFBF9A12E405031 /* CLIInvocation.swift in Sources */,
+				4097711824B009E6F65E1A9F /* CLIJSON.swift in Sources */,
 				B6C4754DEFD2156ECA5564FE /* DiagramCache.swift in Sources */,
 				DA677484EB6706C6879241F7 /* Emoji.swift in Sources */,
 				88A6E0B9A7AD8704045D628B /* HTMLChunker.swift in Sources */,
 				3AB48A9551ED54B32D4BAB2A /* HTMLSanitizer.swift in Sources */,
 				C9310EEEDAAA190DC9022CCA /* HTMLToMarkdown.swift in Sources */,
 				BFE1E9AD11B5D6A9556BE069 /* KaTeXHTML.swift in Sources */,
+				2FEE2A1CA6AF891634AF639A /* MCPServer.swift in Sources */,
 				8A943CBB7C03C8DCC5746FA6 /* MarkdownPreprocessor.swift in Sources */,
 				436E7D0083DAA40107650307 /* MarkdownRenderer.swift in Sources */,
 				2E5BFB4A5C966931D0B96FC4 /* MarkdownTable.swift in Sources */,
@@ -1644,6 +1662,7 @@
 			files = (
 				290F58305B544E245300917F /* BundleNamingTests.swift in Sources */,
 				EFE38DCD707E9B954622C881 /* CLICatTests.swift in Sources */,
+				CA07FD26C32317043E923442 /* CLIJSONTests.swift in Sources */,
 				2E5C48F6FA6FCD2815FAB3F3 /* CLIParsingTests.swift in Sources */,
 				171B139DBCE20D3844255915 /* CLIRoundTripTests.swift in Sources */,
 				CAB8F6EF9A08F141A999408E /* DocumentTests.swift in Sources */,
@@ -1655,6 +1674,7 @@
 				3A6734B2D06E024362172C0F /* LargeDocumentTests.swift in Sources */,
 				10E63ECC230FC56FA0AE6D06 /* LazyMathTests.swift in Sources */,
 				9566E0EAAC13911CC9648520 /* LiveReloadTests.swift in Sources */,
+				531D996A6B3F01598261F501 /* MCPServerTests.swift in Sources */,
 				26674F1C78C36DF0C7ADD431 /* MathFontsTests.swift in Sources */,
 				67F5E12C1702F37C1DF8E9DA /* PDFExportTests.swift in Sources */,
 				37973E1C484AFB415E8000EE /* PerformanceTests.swift in Sources */,
