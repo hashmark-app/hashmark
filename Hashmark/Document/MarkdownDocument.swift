@@ -133,6 +133,7 @@ final class MarkdownDocument: NSDocument {
             }
             completionHandler(error)
         }
+        if Thread.isMainThread, destination == fileURL { syncModificationDateIfUnchanged(at: destination) }
         if fileFormat.canEncode(text) { return super.save(to: destination, ofType: typeName, for: saveOperation, completionHandler: finish) }
         // The text has characters the file's encoding can't hold: never convert unasked.
         if autosave { return completionHandler(CocoaError(.userCancelled)) }
@@ -140,6 +141,16 @@ final class MarkdownDocument: NSDocument {
             guard convert else { return completionHandler(CocoaError(.userCancelled)) }
             self.saveAsUTF8(to: destination, ofType: typeName, for: saveOperation, completionHandler: finish)
         }
+    }
+
+    /// Some writers advance mtime again after the watcher reads their last write. Only
+    /// acknowledge that timestamp when the bytes still match the version already shown.
+    private func syncModificationDateIfUnchanged(at url: URL) {
+        guard let known = mainController?.liveReload.diskText,
+              let date = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
+              date != fileModificationDate, let bytes = try? Data(contentsOf: url),
+              fileFormat.encode(known) == bytes else { return }
+        fileModificationDate = date
     }
 
     private func saveAsUTF8(to url: URL, ofType typeName: String, for operation: NSDocument.SaveOperationType,
