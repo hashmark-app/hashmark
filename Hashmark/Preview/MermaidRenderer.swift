@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#else
+import UIKit
+#endif
 import HashmarkCore
 import WebKit
 
@@ -25,7 +29,9 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     /// Whether the hidden web view that draws diagrams exists (it's made for the first diagram).
     var hasWebView: Bool { webView != nil }
+    #if canImport(AppKit)
     private var hostWindow: NSWindow?
+    #endif
     private var isReady = false
     private var queue: [String] = []
     private var inFlight: String?
@@ -140,8 +146,9 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         controller.add(ReadyHandler(self), contentWorld: world, name: "mdrMermaid")
         configuration.userContentController = controller
 
-        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1600, height: 1200), configuration: configuration)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1600, height: 1200), configuration: configuration)
         webView.navigationDelegate = self
+        #if canImport(AppKit)
         // Offscreen window: keeps layout (text measurement) running at full speed.
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1600, height: 1200),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -149,6 +156,14 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         window.contentView = webView
         window.orderOut(nil)
         hostWindow = window
+        #else
+        // In the app's window, far off screen: a web view outside any window may be suspended.
+        webView.frame.origin = CGPoint(x: -20_000, y: -20_000)
+        webView.isAccessibilityElement = false
+        webView.accessibilityElementsHidden = true
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        window?.addSubview(webView)
+        #endif
         self.webView = webView
         OpenTrace.mark("mermaid web view created")
         isReady = false
@@ -239,9 +254,13 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
         webView?.navigationDelegate = nil
         webView?.stopLoading()
+        #if canImport(AppKit)
         hostWindow?.contentView = nil
         hostWindow?.close()
         hostWindow = nil
+        #else
+        webView?.removeFromSuperview()
+        #endif
         webView = nil
         isReady = false
     }
