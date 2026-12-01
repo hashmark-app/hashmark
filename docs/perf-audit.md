@@ -20,9 +20,9 @@ The audit also turned up older bugs, which are listed separately.
   - **Parks** the preview at the middle for 15 s and watches for jumps.
   - **Records, per frame,** any unstyled editor text on screen, whether the preview's view is
     blank, the document height and the status-bar word count.
-  - **Runs these checks** on the whole document: Find (typed into the find bar, then Find
-    Next), preview Find, word count, Export HTML, Export PDF, Print (to PDF), and what
-    accessibility (VoiceOver) can read.
+  - **Runs these checks** on the whole document: word count, Export HTML, Export PDF, Print
+    (to PDF), and what accessibility (VoiceOver) can read. (Find was checked here until
+    2026-11-30; see "Find" below.)
 - **"Before"** is commit `7a61097`, the last commit before the performance work, with the same
   harness added.
 - **Screenshots.** This Mac doesn't allow screen recording for the terminal, so the frames are
@@ -99,6 +99,15 @@ the system find pasteboard are the defaults. It started between ~11:00 (when the
 found all three words) and 12:30, around the session crash. **Todd: please check by hand** —
 open a 1 MB document, wait a few seconds, ⌘F, type a word near the end, press Return.
 
+**Answered (2026-11-30): the harness, not the app.** The audit typed into the find bar from
+inside the app (the field editor's `insertText`, or key events sent through the window). Once
+the app is active, AppKit's find bar searches incrementally, and input made that way doesn't
+drive it, so nothing was found; earlier runs passed while the app wasn't active. With real key
+presses (XCUITest, against the Release app) Find works in both panes, including in a 10 MB
+document. The audit's Find checks (`HASHMARK_AUDIT_MODE=editor-find` and `preview-find`, and
+the Find steps of the full run) are retired; `HashmarkUITests/FindUITests.swift` covers Find
+instead, with the timings in `docs/benchmarks.md` ("Find").
+
 While looking, two find fixes were made anyway: validating the Find menu no longer creates
 the preview's text finder (it now exists only once the preview's find bar is shown), and Find
 actions that come up the responder chain from the editor's find bar go to the editor.
@@ -121,9 +130,10 @@ Final build, 10 MB audit document:
 
 | Feature | Result |
 | --- | --- |
-| Find in the editor (typed into the find bar, then Find Next) | `AUDITSTART` found in 0.8 ms, `AUDITMIDDLE` in 83 ms, `AUDITEND` in 172 ms |
-| Find in the preview (WebKit find, split view) | `AUDITEND` found in 0.96–1.2 s |
-| Find in preview-only mode | Edit ▸ Find opens the find bar over the preview; typing `AUDITEND` and Find Next selects it in 1.1 s, no main-thread stall (`HASHMARK_AUDIT_MODE=preview-find`, `VIEW_MODE=2`) |
+| Find in the editor (typed into the find bar, then Find Next; check since retired, see above) | `AUDITSTART` found in 0.8 ms, `AUDITMIDDLE` in 83 ms, `AUDITEND` in 172 ms |
+| Find in the preview (WebKit find, split view; check since retired) | `AUDITEND` found in 0.96–1.2 s |
+| Find in preview-only mode (check since retired) | Edit ▸ Find opens the find bar over the preview; typing `AUDITEND` and Find Next selects it in 1.1 s, no main-thread stall |
+| Find, now (`FindUITests`, real key presses, Release) | Editor and preview in a 10 MB document: see `docs/benchmarks.md` ("Find") |
 | Word count | Shows "Counting words…" for ~0.5 s, then 1,407,030, equal to a fresh count of the whole text |
 | Export HTML | Complete: 29 MB, contains start, middle and end. Rendered in the background: no freeze. |
 | Export PDF | Complete: 8,312 pages, 61 MB, contains start and end, in **21.9 s** with progress in the status bar (was ~24 minutes, no progress; see row 19) |
