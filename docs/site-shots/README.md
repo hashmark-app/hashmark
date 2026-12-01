@@ -10,8 +10,8 @@ headings, a list, a table, code, a task list, math, a Mermaid diagram and a call
 | --- | --- | --- |
 | `hero-light.png` | 2400 × 1600 | The main window (1200 × 800 points) in Split view with the toolbar: the editor on the left, the preview on the right with the math and the diagram drawn. Light appearance. |
 | `hero-dark.png` | 2400 × 1600 | The same in the dark appearance. |
-| `cat-light.png` | 1422 × 1840 | `hashmark cat README.md` in a light terminal (Terminal's Basic colors), 84 columns. |
-| `cat-dark.png` | 1422 × 1840 | The same in a dark terminal (Terminal's Pro colors). |
+| `cat-light.png` | 1422 × 1874 | `hashmark cat README.md` in a light terminal (Terminal's Basic colors), 84 columns. |
+| `cat-dark.png` | 1422 × 1874 | The same in a dark terminal (Terminal's Pro colors). |
 
 How they're made:
 
