@@ -28,7 +28,11 @@ final class PreviewFindHost: NSView, NSTextFinderBarContainer {
     var isFindBarVisible = false {
         didSet {
             if isFindBarVisible, let bar = findBarView, bar.superview !== self { addSubview(bar) }
-            if !isFindBarVisible { findBarView?.removeFromSuperview() }
+            if !isFindBarVisible {
+                let focusWasInBar = window?.focusIsIn(findBarView) ?? false
+                findBarView?.removeFromSuperview()
+                if focusWasInBar, let content { window?.returnFocus(to: content) }
+            }
             needsLayout = true
         }
     }
@@ -50,5 +54,54 @@ final class PreviewFindHost: NSView, NSTextFinderBarContainer {
             top = toolbar + height
         }
         content?.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+    }
+}
+
+/// The editor's scroll view. When its find bar closes (Esc or Done) while the bar has keyboard
+/// focus, focus goes back to the text view, as in TextEdit (otherwise it's left nowhere: typing
+/// goes nowhere and Find Next is disabled).
+final class FindBarScrollView: NSScrollView {
+    override var isFindBarVisible: Bool {
+        get { super.isFindBarVisible }
+        set {
+            let closing = super.isFindBarVisible && !newValue
+            let focusWasInBar = closing && (window?.focusIsIn(findBarView) ?? false)
+            super.isFindBarVisible = newValue
+            if focusWasInBar, let documentView { window?.returnFocus(to: documentView) }
+        }
+    }
+}
+
+extension NSWindow {
+    /// Whether keyboard focus is in `view` (a text field being edited counts through its field
+    /// editor), or nowhere (the window itself).
+    func focusIsIn(_ view: NSView?) -> Bool {
+        guard let responder = firstResponder else { return true }
+        if responder === self { return true }
+        var candidate = responder as? NSView
+        if let editor = responder as? NSTextView, editor.isFieldEditor { candidate = editor.delegate as? NSView ?? editor }
+        guard let view else { return false }
+        while let current = candidate {
+            if current === view { return true }
+            candidate = current.superview
+        }
+        return false
+    }
+
+    /// Makes `view` first responder once AppKit has finished closing the bar.
+    func returnFocus(to view: NSView) {
+        DispatchQueue.main.async { [weak self, weak view] in
+            guard let self, let view, view.window === self, self.focusIsLost else { return }
+            self.makeFirstResponder(view)
+        }
+    }
+
+    /// No view in this window has keyboard focus (the window itself has it, or a field editor
+    /// left over from a field that's gone).
+    var focusIsLost: Bool {
+        guard let responder = firstResponder, responder !== self else { return true }
+        if let editor = responder as? NSTextView, editor.isFieldEditor { return (editor.delegate as? NSView)?.window !== self }
+        if let view = responder as? NSView { return view.window !== self }
+        return false
     }
 }

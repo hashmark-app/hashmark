@@ -29,7 +29,7 @@ final class MarkdownTextView: NSTextView {
     }
 
     static func makeScrollable(font: NSFont) -> (NSScrollView, MarkdownTextView) {
-        let scrollView = NSScrollView()
+        let scrollView = FindBarScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
