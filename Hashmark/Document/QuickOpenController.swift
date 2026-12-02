@@ -258,7 +258,7 @@ final class QuickOpenController: NSWindowController, NSSearchFieldDelegate, NSTa
             DispatchQueue.main.async {
                 guard let self, self.searchGeneration == generation else { return }
                 let contentRows = hits.map { hit in
-                    Row(url: hit.url, title: hit.snippet, subtitle: L10n.format("%@ — line %lld", hit.url.lastPathComponent, hit.line), line: hit.line)
+                    Row(url: hit.url, title: hit.snippet, subtitle: L10n.position("%@ — line %lld", hit.url.lastPathComponent, hit.line), line: hit.line)
                 }
                 self.rows = self.nameRows + contentRows
                 self.reloadTable()

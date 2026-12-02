@@ -280,12 +280,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             cell.configure(title: heading.heading.title.isEmpty ? L10n.text("Untitled") : heading.heading.title,
                            image: nil, indent: CGFloat(heading.depth) * 12,
                            bold: heading.depth == 0, secondary: false)
-            cell.toolTip = L10n.format("Line %lld", heading.heading.line)
+            cell.toolTip = L10n.position("Line %lld", heading.heading.line)
         } else if let hit = item as? SearchHitItem {
             let symbol = hit.line == nil ? "doc.text" : "text.magnifyingglass"
             cell.configure(title: hit.title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: hit.line == nil ? L10n.text("Document") : L10n.text("Search result")),
                            indent: 0, bold: false, secondary: false)
-            cell.toolTip = hit.line.map { L10n.format("%@, line %lld", hit.url.lastPathComponent, $0) } ?? hit.url.path
+            cell.toolTip = hit.line.map { L10n.position("%@, line %lld", hit.url.lastPathComponent, $0) } ?? hit.url.path
         } else if let file = item as? FileItem {
             let icon = NSWorkspace.shared.icon(forFile: file.url.path)
             icon.size = NSSize(width: 16, height: 16)

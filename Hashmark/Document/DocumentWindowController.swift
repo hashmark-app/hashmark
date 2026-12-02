@@ -1156,7 +1156,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         } else {
             vimModeLabel.isHidden = true
             vimModeLabel.stringValue = ""
-            vimPositionLabel.stringValue = L10n.format("Ln %lld, Col %lld", line, column)
+            vimPositionLabel.stringValue = L10n.position("Ln %lld, Col %lld", line, column)
         }
     }
 

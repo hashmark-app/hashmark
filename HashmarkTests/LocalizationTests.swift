@@ -1,4 +1,5 @@
 import XCTest
+@testable import Hashmark
 
 /// Every catalog key has a translation in every shipping language. The catalogs are the contract:
 /// a missing language fails here, before a user sees English in a localized menu.
@@ -65,7 +66,7 @@ final class LocalizationTests: XCTestCase {
             .filter { $0.replacingOccurrences(of: #"%(\d\$)?[@a-z]+"#, with: "", options: .regularExpression).contains(where: \.isLetter) }
         }
         let string = #""((?:[^"\\]|\\.)*)""#
-        let calls = [#"L10n\.(?:text|format)\("#, #"modeLabel\("#, #"modeFormat\("#, #"localizedName\("#,
+        let calls = [#"L10n\.(?:text|format|position)\("#, #"modeLabel\("#, #"modeFormat\("#, #"localizedName\("#,
                      #"LocalizedStringResource = "#, #"IntentDescription\("#, #"@Parameter\(title: "#, #"shortTitle: "#]
         let targets: [(folders: [String], catalog: String)] = [
             (["Hashmark", "HashmarkCore"], "Hashmark/Resources/Localizable.xcstrings"),
@@ -107,6 +108,14 @@ final class LocalizationTests: XCTestCase {
             XCTAssertTrue(services.contains(title), "Services menu item “\(title)” is not in ServicesMenu.xcstrings")
         }
         XCTAssertGreaterThan(checked, 200)
+    }
+
+    /// Line and column numbers are positions: never grouped, whatever the locale. Grouped,
+    /// line 1234 would read "Ln 1,234, Col 5".
+    func testPositionsAreNotGrouped() {
+        XCTAssertEqual(L10n.position("Ln %lld, Col %lld", Int64(12345), Int64(7)), "Ln 12345, Col 7")
+        XCTAssertEqual(L10n.position("Line %lld", Int64(1234)), "Line 1234")
+        XCTAssertEqual(L10n.position("%@, line %lld", "a.md", Int64(1000)), "a.md, line 1000")
     }
 
     func testDevelopmentLanguageStaysEnglish() throws {
