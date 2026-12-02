@@ -161,6 +161,32 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
+    /// In a window with no file and no text yet: a quiet link to hashmarkmd.com/cli, closed for good.
+    private lazy var terminalTip: NSStackView = {
+        let title = L10n.text("Live in the terminal? Set up the hashmark command.")
+        let link = NSButton(title: title, target: self, action: #selector(openTerminalTip(_:)))
+        link.isBordered = false
+        link.attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        link.toolTip = TerminalTip.url.absoluteString
+        link.setAccessibilityIdentifier("terminalTip")
+        link.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill",
+                                            accessibilityDescription: L10n.text("Hide this tip")) ?? NSImage(),
+                             target: self, action: #selector(closeTerminalTip(_:)))
+        close.isBordered = false
+        close.contentTintColor = .secondaryLabelColor
+        close.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
+        close.toolTip = L10n.text("Hide this tip")
+        close.setAccessibilityIdentifier("terminalTipClose")
+        let stack = NSStackView(views: [link, close])
+        stack.spacing = 4
+        stack.isHidden = true
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }()
     private let vimModeLabel = NSTextField(labelWithString: "")
     private let vimPositionLabel = NSTextField(labelWithString: "")
     private(set) var statistics = DocumentStatistics(words: 0, characters: 0, readingMinutes: 0)
@@ -405,6 +431,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private func documentLocationChanged() {
         if isPreviewLoaded { preview.documentDirectory = documentDirectoryURL }
         updateFolderAccess()
+        updateTerminalTip()
         liveReload.watch(markdownDocument?.fileURL)
         sidebar.setDocumentURL(markdownDocument?.fileURL)
         if highlighter.live != nil, highlighter.live?.documentDirectory != documentDirectoryURL {
@@ -460,6 +487,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         // Also in editor-only mode, where the preview never draws: Allow Folder Access… shows
         // as soon as the text points at local files. After the open, not on its path.
         DispatchQueue.main.async { [weak self] in self?.updateFolderAccess() }
+        updateTerminalTip()
     }
 
     func commitEditing() {
@@ -469,6 +497,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     func textDidChange(_ notification: Notification) {
         guard !isApplyingDocumentText else { return }
         markdownDocument?.editorDidChangeText(textView.string)
+        if !terminalTip.isHidden { updateTerminalTip() }
         scheduleRender(immediately: false)
         updateStatistics(immediately: false)
         textView.updateFocusDimming()
@@ -844,6 +873,22 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         updateFolderAccess()
     }
 
+    // MARK: Terminal tip
+
+    private func updateTerminalTip() {
+        terminalTip.isHidden = !TerminalTip.shows(hasFile: markdownDocument?.fileURL != nil,
+                                                  isEmpty: (textView.textStorage?.length ?? 0) == 0)
+    }
+
+    @objc func openTerminalTip(_ sender: Any?) {
+        NSWorkspace.shared.open(TerminalTip.url)
+    }
+
+    @objc func closeTerminalTip(_ sender: Any?) {
+        TerminalTip.dismiss()
+        terminalTip.isHidden = true
+    }
+
     // MARK: Folder access (App Sandbox)
 
     /// Shows Allow Folder Access… when the sandbox granted only the file and the document needs
@@ -1090,6 +1135,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         savedLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         wordCountLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusBar.addSubview(folderAccessButton)
+        statusBar.addSubview(terminalTip)
         container.addSubview(content)
         container.addSubview(separator)
         container.addSubview(statusBar)
@@ -1116,7 +1162,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             vimModeLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             vimPositionLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -10),
             vimPositionLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            terminalTip.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            terminalTip.leadingAnchor.constraint(greaterThanOrEqualTo: savedLabel.trailingAnchor, constant: 14),
+            terminalTip.trailingAnchor.constraint(lessThanOrEqualTo: vimPositionLabel.leadingAnchor, constant: -14),
         ])
+        let centered = terminalTip.centerXAnchor.constraint(equalTo: statusBar.centerXAnchor)
+        centered.priority = .defaultLow
+        centered.isActive = true
         return container
     }
 
