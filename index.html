@@ -224,7 +224,7 @@
       <div><dt>Cold launch</dt><dd><b>374</b> ms</dd><dd class="note">Launch to a visible document</dd></div>
     </dl>
     <dl class="stats stats-size">
-      <div><dt>On disk</dt><dd><b>12.1</b> MB</dd><dd class="note">Universal app, command-line tool included</dd></div>
+      <div><dt>On disk</dt><dd><b>12.1</b> MB</dd><dd class="note">Universal app</dd></div>
       <div><dt>Zipped</dt><dd><b>6.3</b> MB</dd><dd class="note">The whole app, compressed</dd></div>
     </dl>
     <p class="method">Medians of three runs of <code>scripts/measure-large.sh</code> on a Release build, M2 (Mac14,15), macOS 27.2.1, measured November&nbsp;30, 2026. Sizes from <code>scripts/measure-size.sh</code>. Method and raw numbers: <a href="https://github.com/hashmark-app/hashmark/blob/main/docs/benchmarks.md">docs/benchmarks.md</a>.</p>
@@ -236,30 +236,16 @@
     <div class="cli-copy">
       <p class="kicker">Command line</p>
       <h2 id="cli-title">Markdown, right from your terminal.</h2>
-      <p class="sub">Open files and folders, make Hashmark your Git editor, or print beautifully rendered Markdown without leaving the&nbsp;shell.</p>
+      <p class="sub">Open Markdown files in Hashmark without leaving the&nbsp;shell. A full command line tool, with editing and conversion, comes later through&nbsp;Homebrew.</p>
       <div class="code" role="group" aria-labelledby="cli-snippet">
         <p class="code-title" id="cli-snippet">Install the CLI</p>
-        <p class="code-step">In Hashmark, choose <b>Hashmark ▸ Install Command Line Tool…</b> Then:</p>
-<pre><code><span class="c"># Open a file, or a folder with its Files sidebar</span>
-hashmark README.md
-hashmark .
+        <p class="code-step">Paste this into Terminal (<a href="/cli/">details</a>):</p>
+<pre><code>curl -fsSL https://hashmarkmd.com/install-cli.sh | sh
 
-<span class="c"># Use Hashmark as your Git editor</span>
-git config --global core.editor "hashmark --wait"
-
-<span class="c"># Print rendered Markdown in the terminal</span>
-hashmark cat CHANGELOG.md</code></pre>
+<span class="c"># Then open a file, or several</span>
+hashmark README.md</code></pre>
       </div>
     </div>
-    <figure class="shot cli-shot">
-      <picture>
-        <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="img/cat-dark-711.avif 711w, img/cat-dark-1422.avif 1422w" sizes="(min-width: 640px) 600px, calc(100vw - 40px)">
-        <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="img/cat-dark-711.webp 711w, img/cat-dark-1422.webp 1422w" sizes="(min-width: 640px) 600px, calc(100vw - 40px)">
-        <source type="image/avif" srcset="img/cat-light-711.avif 711w, img/cat-light-1422.avif 1422w" sizes="(min-width: 640px) 600px, calc(100vw - 40px)">
-        <source type="image/webp" srcset="img/cat-light-711.webp 711w, img/cat-light-1422.webp 1422w" sizes="(min-width: 640px) 600px, calc(100vw - 40px)">
-        <img src="img/cat-light-711.png" width="1422" height="1874" loading="lazy" decoding="async" alt="A terminal running hashmark cat README.md: colored headings, a bordered table, syntax-highlighted Swift code, task-list checkboxes and a labelled Tip callout.">
-      </picture>
-    </figure>
   </div>
 </section>
 

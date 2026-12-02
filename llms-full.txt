@@ -58,17 +58,20 @@ Every release must pass Hashmark's own open-time scripts: a warm open under 200 
 - Rendered preview: 145 ms (warm open, 10 KB document)
 - Preview of a 10 MB file: 197 ms (warm open, first screen)
 - Cold launch: 374 ms (launch to a visible document, 10 KB document)
-- On disk: 12.1 MB (universal app, command-line tool included)
+- On disk: 12.1 MB (universal app)
 - Zipped: 6.3 MB
 
 ### Command line
 
-In Hashmark, choose Hashmark ▸ Install Command Line Tool…, then:
+Paste this into Terminal (details: https://hashmarkmd.com/cli):
+
+    curl -fsSL https://hashmarkmd.com/install-cli.sh | sh
+
+Then:
 
     hashmark README.md
-    hashmark .
-    git config --global core.editor "hashmark --wait"
-    hashmark cat CHANGELOG.md
+
+A full command line tool, with editing and conversion, comes later through Homebrew.
 
 ### Open source
 
@@ -119,18 +122,13 @@ Questions or feedback: todd@shipyard.media. Issues: https://github.com/hashmark-
 
 ### Command line (README)
 
-Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link to the tool inside
-the app; macOS asks for an administrator password). Hashmark ▸ Uninstall Command Line Tool…
-removes it.
+The hashmark command is a small shell script, separate from the App Store app, that opens files
+in Hashmark. Install it with `curl -fsSL https://hashmarkmd.com/install-cli.sh | sh`
+(https://hashmarkmd.com/cli).
 
 ```sh
 hashmark README.md                    # open a file (or several)
-hashmark .                            # open a folder: its README, with the Files sidebar
-git config --global core.editor "hashmark --wait"   # --wait returns when the window closes
-curl -s https://example.com/notes.md | hashmark      # piped input opens as a new document
-hashmark cat CHANGELOG.md             # print it rendered for the terminal (plain when piped
-                                      # or with NO_COLOR; --color, --width N,
-                                      # --front-matter to show YAML front matter)
+hashmark                              # open Hashmark
 ```
 
 ### Security model for rendered HTML

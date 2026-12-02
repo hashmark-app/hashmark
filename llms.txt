@@ -6,7 +6,7 @@ Key facts, from the repository:
 
 - Price: free. No subscription, no in-app purchases, no ads. Planned App Store privacy label: Data Not Collected.
 - Speed (docs/benchmarks.md, Release build, M2 Mac, 2026-11-30, medians): warm open of a 10 KB document shows the window in 140 ms and the rendered preview in 145 ms; a 10 MB document's preview appears in 197 ms warm; cold launch to a visible document takes 374 ms. Release bars: warm open under 200 ms, cold launch under 500 ms.
-- Size: 12.09 MB on disk, 6.26 MB zipped, universal (arm64 + x86_64), command-line tool included.
+- Size: 12.09 MB on disk, 6.26 MB zipped, universal (arm64 + x86_64).
 - Features: Editor, Split, Preview and Live views; GitHub Flavored Markdown with alerts, footnotes and emoji; syntax-highlighted code (about 40 languages); KaTeX math; Mermaid diagrams; clickable task lists; tables editable in the preview; smart paste; live reload when another app changes the file (about 50 ms); Quick Look previews and Finder thumbnails; outline sidebar; Open Quickly; command palette; focus and typewriter modes; Vim key bindings; print and export to PDF or HTML.
 
 ## Links
@@ -21,13 +21,12 @@ Key facts, from the repository:
 
 ## Command line
 
-Install with Hashmark ▸ Install Command Line Tool… (adds /usr/local/bin/hashmark). Then:
+Install the hashmark command (https://hashmarkmd.com/cli): `curl -fsSL https://hashmarkmd.com/install-cli.sh | sh`. It's a small script, separate from the App Store app, that puts `hashmark` in /usr/local/bin or ~/.local/bin. Then:
 
-- `hashmark file.md`: open a file (or several)
-- `hashmark .`: open a folder, showing its README and the Files sidebar
-- `git config --global core.editor "hashmark --wait"`: use Hashmark as the Git editor; `--wait` returns when the window closes
-- `curl -s https://example.com/notes.md | hashmark`: piped input opens as a new document
-- `hashmark cat CHANGELOG.md`: print the file rendered for the terminal (plain when piped or with NO_COLOR; options `--color`, `--width N`, `--front-matter`)
+- `hashmark file.md`: open a file (or several) in Hashmark
+- `hashmark`: open Hashmark
+
+A full command line tool, with editing and conversion, comes later through Homebrew.
 
 ## Support
 

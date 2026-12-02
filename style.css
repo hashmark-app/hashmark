@@ -217,6 +217,7 @@ kbd {
 .code-title { font-size: 13px; font-weight: 600; color: #a1a1a6; letter-spacing: 0; text-transform: uppercase; letter-spacing: .06em; }
 .code-step { margin-top: 10px; font-size: 15px; color: #d2d2d7; }
 .code-step b { color: #fff; font-weight: 600; }
+.code-step a { color: #fff; text-decoration: underline; }
 .code pre { margin: 16px 0 0; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.1); overflow-x: auto; font-size: 13.5px; line-height: 1.65; letter-spacing: 0; }
 .code pre code { user-select: all; -webkit-user-select: all; }
 .code .c { color: #8e8e93; user-select: none; -webkit-user-select: none; }
@@ -245,6 +246,8 @@ kbd {
 .policy .body { margin-top: 36px; }
 .policy .body p { margin: 0 0 1.15em; color: var(--text-2); font-size: 19px; line-height: 1.5; text-wrap: pretty; }
 .policy .body p:last-child { margin-bottom: 0; }
+.policy .body .code { margin: 28px 0; }
+.policy .body p code { font-size: .9em; }
 /* ---------- Responsive ---------- */
 @media (max-width: 1000px) {
   .why-grid { grid-template-columns: repeat(2, 1fr); }
