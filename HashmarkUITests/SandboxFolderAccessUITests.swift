@@ -10,8 +10,8 @@ final class SandboxFolderAccessUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // The runner's Documents folder: outside the Debug exception for the runner's tmp folder,
-        // so the only grant is the one Launch Services gives for the opened file.
+        // The runner's Documents folder, outside the Debug exception for the runner's tmp folder.
+        // The app can still read it (same signing team), so the launch marks it ungranted.
         let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
         folder = documents.appendingPathComponent("sandbox-ui-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("images"), withIntermediateDirectories: true)
@@ -32,6 +32,9 @@ final class SandboxFolderAccessUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
         app.launchEnvironment["MDR_UI_TESTING"] = "1"
+        // Same-team signing lets the app read this runner's container, so the folder is marked
+        // ungranted (Debug only) until it's chosen in the Open panel.
+        app.launchEnvironment["HASHMARK_UITEST_UNGRANTED_FOLDER"] = folder.path
         app.launch()
         // The app beside this runner in the build folder, opened the way Finder opens a file.
         let appURL = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Hashmark.app")

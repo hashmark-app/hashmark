@@ -236,8 +236,24 @@ enum SandboxAccess {
     static func canAccessFolder(_ folder: URL) -> Bool {
         guard isSandboxed else { return true }
         begin(folder)
+        #if DEBUG
+        // UI tests: the app and the test runner are signed by the same team, so the app can read
+        // the runner's container and no folder there is ungranted. This one counts as ungranted
+        // until it, or a folder containing it, is chosen in the Open panel.
+        if let ungranted = ProcessInfo.processInfo.environment["HASHMARK_UITEST_UNGRANTED_FOLDER"] {
+            let path = folder.resolvingSymlinksInPath().standardizedFileURL.path
+            if path == URL(fileURLWithPath: ungranted).resolvingSymlinksInPath().standardizedFileURL.path {
+                return panelGrants.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+            }
+        }
+        #endif
         return (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil
     }
+
+    #if DEBUG
+    /// Folders chosen in the Open panel during this run (for HASHMARK_UITEST_UNGRANTED_FOLDER).
+    private static var panelGrants: Set<String> = []
+    #endif
 
     /// Asks for `folder` with an Open panel (a sheet on `window`) and keeps the grant. Choosing a
     /// folder that contains it counts. Calls back with whether the folder can now be used.
@@ -255,6 +271,9 @@ enum SandboxAccess {
             guard response == .OK, let chosen = panel.url?.resolvingSymlinksInPath().standardizedFileURL else { return completion(false) }
             store(bookmark(for: chosen), path: chosen.path)
             if chosen.startAccessingSecurityScopedResource() { open[chosen.path] = chosen }
+            #if DEBUG
+            panelGrants.insert(chosen.path)
+            #endif
             completion(canAccessFolder(folder))
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: finish) } else { finish(panel.runModal()) }
