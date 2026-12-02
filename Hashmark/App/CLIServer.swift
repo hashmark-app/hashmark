@@ -1,3 +1,6 @@
+// Only in builds that embed the `hashmark` command (Debug). The App Store app ships without the
+// command, so it doesn't listen for it.
+#if DEBUG
 import AppKit
 import HashmarkCore
 
@@ -159,3 +162,4 @@ final class CLIServer: NSObject {
             CLIChannel.closedName(token: token), object: nil, userInfo: nil, deliverImmediately: true)
     }
 }
+#endif
