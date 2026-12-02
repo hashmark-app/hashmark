@@ -62,7 +62,7 @@ final class MarkdownTextView: NSTextView {
         importsGraphics = false
         allowsUndo = true
         usesFindBar = true
-        isIncrementalSearchingEnabled = true
+        isIncrementalSearchingEnabled = FindBarSupport.searchesIncrementally // not on macOS 27.0 and 27.1
         isAutomaticQuoteSubstitutionEnabled = false
         isAutomaticDashSubstitutionEnabled = false
         isAutomaticTextReplacementEnabled = false

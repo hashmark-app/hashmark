@@ -1657,7 +1657,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         previewHost.findBarDidHide = { [weak self] in self?.showPreviewMatches([]) }
         finder.setValue(client, forKey: "client")
         finder.findBarContainer = previewHost
-        finder.isIncrementalSearchingEnabled = true
+        finder.isIncrementalSearchingEnabled = FindBarSupport.searchesIncrementally // not on macOS 27.0 and 27.1
         // The page draws the highlights (PreviewFindClient): no dimming over it.
         finder.incrementalSearchingShouldDimContentView = false
         previewFinder = finder
