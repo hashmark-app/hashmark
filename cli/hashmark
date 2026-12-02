@@ -1,0 +1,39 @@
+#!/bin/sh
+# hashmark: open Markdown files in Hashmark from the terminal.
+#   hashmark                 open Hashmark
+#   hashmark README.md ...   open files in Hashmark
+# Install and uninstall: https://hashmarkmd.com/cli
+# Not part of the App Store app. It only asks macOS to open the files with Hashmark.
+
+case "$1" in
+  -h|--help)
+    echo "Usage: hashmark [file ...]"
+    echo "Opens the files in Hashmark, or opens Hashmark when no file is given."
+    echo "More: https://hashmarkmd.com/cli"
+    exit 0 ;;
+esac
+
+# Absolute paths, so the files are found whatever the app's own folder is. A name that starts
+# with "-" becomes ./-name this way, so it is never read as an option to open.
+for arg do
+  shift
+  case "$arg" in
+    /*) path="$arg" ;;
+    *) path="$PWD/$arg" ;;
+  esac
+  if [ ! -e "$path" ]; then
+    echo "hashmark: no such file: $arg" >&2
+    exit 1
+  fi
+  set -- "$@" "$path"
+done
+
+if ! err=$(open -a Hashmark "$@" 2>&1); then
+  case "$err" in
+    *"Unable to find application"*|*"Unable to find app"*)
+      echo "hashmark: Hashmark isn't installed. Get it from the Mac App Store: https://hashmarkmd.com" >&2 ;;
+    *)
+      echo "hashmark: $err" >&2 ;;
+  esac
+  exit 1
+fi

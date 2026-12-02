@@ -16,7 +16,7 @@ final class CLIInstallerTests: XCTestCase {
         let uninstall = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         XCTAssertFalse(CLIInstaller.validateUninstall(uninstall, embedded: false))
         XCTAssertTrue(uninstall.isHidden)
-        XCTAssertEqual(CLIInstaller.docsURL.fragment, "getting-the-command")
+        XCTAssertEqual(CLIInstaller.docsURL.absoluteString, "https://hashmarkmd.com/cli")
     }
 
     func testWithTheToolTheMenuInstalls() {

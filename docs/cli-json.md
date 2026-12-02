@@ -15,13 +15,20 @@ hashmark --json cat --width 80 README.md
 
 ## Getting the command
 
-The App Store app does not include `hashmark`. That app is sandboxed, and App Store review
-requires every program inside it to be sandboxed too; a sandboxed command started from Terminal
-(or by git, or by an MCP client) can't read the files it's given. So the Release build leaves
-the tool out, and Hashmark ▸ Get the Command Line Tool… opens this page. A separate download of
-the command is planned; it isn't published yet.
+The App Store app does not include the full `hashmark` tool described here. That app is
+sandboxed, and App Store review requires every program inside it to be sandboxed too; a
+sandboxed command started from Terminal (or by git, or by an MCP client) can't read the files
+it's given. So the Release build leaves the tool out. A full command line tool, with editing
+and conversion, comes later through Homebrew.
 
-Until then, build it from this repository. A Debug build of the app embeds it
+For 1.0 there is a small launcher instead: `cli/hashmark`, a shell script that opens files in
+Hashmark (`open -a Hashmark`). Hashmark ▸ Get the Command Line Tool… opens
+[hashmarkmd.com/cli](https://hashmarkmd.com/cli), which installs it with
+`curl -fsSL https://hashmarkmd.com/install-cli.sh | sh` (`cli/install-cli.sh`: `/usr/local/bin`
+if writable, otherwise `~/.local/bin`, never sudo). The site serves copies of both files from
+the `gh-pages` branch; change them here first.
+
+To use the full tool now, build it from this repository. A Debug build of the app embeds it
 (`HASHMARK_EMBED_CLI`, set for Debug in `project.yml`):
 
 ```sh

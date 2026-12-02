@@ -7,9 +7,9 @@ import AppKit
 /// Only builds that embed the tool offer this (HASHMARK_EMBED_CLI: Debug). The App Store app is
 /// sandboxed, and a sandboxed tool started from Terminal can't read the files it's given, so the
 /// Release app ships without it: there the menu item is Get the Command Line Tool…, which opens
-/// the docs (docs/cli-json.md).
+/// hashmarkmd.com/cli, the install page for the small `hashmark` launcher script (cli/hashmark).
 enum CLIInstaller {
-    static let docsURL = URL(string: "https://github.com/hashmark-app/hashmark/blob/main/docs/cli-json.md#getting-the-command")!
+    static let docsURL = URL(string: "https://hashmarkmd.com/cli")!
 
     /// Whether this build carries the tool at Contents/Helpers/hashmark.
     static var isEmbedded: Bool { FileManager.default.isExecutableFile(atPath: toolURL.path) }

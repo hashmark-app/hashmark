@@ -33,7 +33,7 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Files shows a rendered thumbnail of each note.
 - VoiceOver reads headings with their level, and math as words. Links open in your browser. Images from the web load only if you turn them on.
 
-**Command line** (not in the App Store app: the sandbox rules it out; build it from this repository, see [Getting the command](docs/cli-json.md#getting-the-command))
+**Command line** (for 1.0, a small `hashmark` launcher that opens files in Hashmark: install it from [hashmarkmd.com/cli](https://hashmarkmd.com/cli). The full tool below isn't in the App Store app, since the sandbox rules it out; build it from this repository, see [Getting the command](docs/cli-json.md#getting-the-command))
 - `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
 - `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Only the export tools write files: each writes to the path you give it and never replaces an existing file unless the call passes `overwrite: true`. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
 
@@ -100,7 +100,9 @@ No tracking, no account, no analytics. Hashmark makes no network request of its 
 
 ## Command line
 
-The App Store app doesn't include the `hashmark` command (see
+With the App Store app, install the `hashmark` launcher from
+[hashmarkmd.com/cli](https://hashmarkmd.com/cli): `hashmark file.md` opens files in Hashmark. The
+full tool isn't in the App Store app (see
 [Getting the command](docs/cli-json.md#getting-the-command)). In a Debug build from this
 repository, Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link to the
 tool inside the app; macOS asks for an administrator password), and Hashmark ▸ Uninstall Command
