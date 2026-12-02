@@ -160,6 +160,7 @@
 		886E0D3B560059E812744F5C /* StagedRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 277E11B89077612BED1D68FE /* StagedRender.swift */; };
 		88A6E0B9A7AD8704045D628B /* HTMLChunker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D612B7350682A7995FC5376 /* HTMLChunker.swift */; };
 		890207334D7E4C85D212119B /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461C530A00D064B77627AECE /* SceneDelegate.swift */; };
+		894DBB34A9428D3A72D5E6B6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 57AB7FE4A19D5334389E3D8F /* Assets.xcassets */; };
 		89DDB6D3BD84FB9CA9F10A2C /* TableEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3834B999250A2B6CC13FDEF4 /* TableEditor.swift */; };
 		8A943CBB7C03C8DCC5746FA6 /* MarkdownPreprocessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E42402A86F850571FC39CA3 /* MarkdownPreprocessor.swift */; };
 		8AF0927FDA1A76183D38A104 /* KaTeX_Main-BoldItalic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 815E35AFA88206A9A6129434 /* KaTeX_Main-BoldItalic.woff2 */; };
@@ -510,6 +511,7 @@
 		546A8D28252188A6301298B3 /* cli-callouts.plain.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-callouts.plain.txt"; sourceTree = "<group>"; };
 		55D65788900C94DCB256388D /* MarkdownRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
 		56F4150AA111CAACADB98BF9 /* cli-rich.plain.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-rich.plain.txt"; sourceTree = "<group>"; };
+		57AB7FE4A19D5334389E3D8F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		589EE995DE8F248085F1E6D4 /* VideoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTests.swift; sourceTree = "<group>"; };
 		58D0534A9AF630BAF15B6CB6 /* IOSQuickLookPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSQuickLookPage.swift; sourceTree = "<group>"; };
 		58D23D09D87E5D658E4A7FD7 /* Hashmark.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hashmark.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -892,6 +894,7 @@
 		5C3D73BCCB019682B112D9C1 /* HashmarkiOS */ = {
 			isa = PBXGroup;
 			children = (
+				57AB7FE4A19D5334389E3D8F /* Assets.xcassets */,
 				91AD11B0ACE23FAECD1E5205 /* Info.plist */,
 				7937925D8AF623E2B11886E6 /* InfoPlist.xcstrings */,
 				769CC6FFC8B62274508FCB44 /* Localizable.xcstrings */,
@@ -1689,6 +1692,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				894DBB34A9428D3A72D5E6B6 /* Assets.xcassets in Resources */,
 				AFBA9CBFA36C763CAE5F4F81 /* InfoPlist.xcstrings in Resources */,
 				6F6181479C7CE4C522FE29B1 /* Localizable.xcstrings in Resources */,
 				248D5FF7CA5E6955D8B091AC /* PrivacyInfo.xcprivacy in Resources */,
@@ -2690,7 +2694,7 @@
 		C56C68F85F2FA077EC62BC3A /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = HashmarkiOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -2758,7 +2762,7 @@
 		CE57E1D01C65DF054B80C596 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = HashmarkiOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
