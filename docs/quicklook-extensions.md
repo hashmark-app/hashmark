@@ -47,9 +47,10 @@ Look; `pluginkit -e use|default`).
 ## iOS
 
 The iPhone and iPad reader embeds its own preview and thumbnail extensions
-(`HashmarkiOSQuickLook`, `HashmarkiOSThumbnail`). Files uses the thumbnail extension for
-`.md` and `.markdown`. Both draw with `IOSQuickLookPage`, the reader's renderer and CSS,
-light and dark.
+(`HashmarkiOSQuickLook`, `HashmarkiOSThumbnail`). Each claims `net.daringfireball.markdown`
+only, not `public.plain-text`, so a `.txt` file keeps the system thumbnail. The app does
+not export another Markdown type. Files uses the thumbnail extension for `.md` and
+`.markdown`. Both draw with `IOSQuickLookPage`, the reader's renderer and CSS, light and dark.
 
 A thumbnail is the first 2,000 characters of the file. A preview is the first 64 KB, and at
 most eight equations. The rest of a long file is not rendered into the extension.

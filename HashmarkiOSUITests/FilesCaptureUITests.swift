@@ -26,6 +26,8 @@ final class FilesCaptureUITests: XCTestCase {
 
         let tidepool = files.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'Tidepool'")).firstMatch
         XCTAssertTrue(tidepool.waitForExistence(timeout: 15), "Tidepool note in the folder")
+        let plain = files.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'Plain Note'")).firstMatch
+        XCTAssertTrue(plain.waitForExistence(timeout: 8), "a .txt file sits beside the notes")
         // Give Files a moment to ask the thumbnail extension before the shot.
         sleep(4)
         XCUIDevice.shared.appearance = .light
