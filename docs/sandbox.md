@@ -2,8 +2,8 @@
 
 The Mac app ships in the App Store, so it is sandboxed. `Hashmark/Resources/Hashmark.entitlements`
 was an empty dictionary; App Store Connect rejects an unsandboxed Mac app. The keys below are
-the whole of the app's sandbox. `project.yml` and `project.pbxproj` were not edited: the app
-target already points `CODE_SIGN_ENTITLEMENTS` at that file.
+the whole of the app's sandbox. Release builds (and the App Store archive) use `Hashmark.entitlements`. Debug builds use
+`Hashmark-Debug.entitlements`: the same keys plus two that only the tests need (below).
 
 ## Entitlements
 
@@ -24,49 +24,64 @@ Not included, and why:
 
 Quick Look and the thumbnail extension already had their own sandbox entitlements. Those files were not changed.
 
+## Debug builds and tests
+
+`Hashmark-Debug.entitlements` adds, for Debug only:
+
+- `network.server`: the preview security tests run a local HTTP server on 127.0.0.1 inside the
+  test host (the app) to prove the preview makes no request it shouldn't.
+- `temporary-exception.files.home-relative-path.read-write` for
+  `~/Library/Containers/com.toddw.HashmarkUITests.xctrunner/Data/tmp/` only: the UI tests hand
+  the app a document by path (`MDR_OPEN_FILE`) from the test runner's temp folder, and a path is
+  not a grant. Nothing else is opened up, and the App Store app doesn't have it.
+
+`SandboxFolderAccessUITests` opens a note from the runner's Documents folder (outside that
+exception) through Launch Services, the way Finder does, so the app gets the file and not its
+folder, and checks Allow Folder Access… end to end. The unit tests run inside the sandboxed app.
+The 10 MB audit document is made at build time (`scripts/make-audit-doc.py` cannot run inside
+the sandbox). The tests that drive the `hashmark` ↔ app channel skip under the sandbox (below).
+
 ## What the sandbox changes in the app
 
-`SandboxAccess` stores an app-scoped bookmark when a document's window is made, and again on save. `read(from:ofType:)` starts that bookmark before reading, which is the path window restore and Open Recent take. Pasting an image calls `MediaImporter.save`, which starts the folder bookmark before creating `images/`.
+**A file, not its folder.** Opening a document (Open panel, Finder, Open Recent, Spotlight,
+Shortcuts) grants that file. Its folder is not granted, and these need it: images and videos
+beside the document in the preview, the Files sidebar and search across files, and pasting or
+dropping an image (saved to `images/` beside the document). When a document points at local
+files, or the Files sidebar is showing, and the folder isn't accessible, the status bar shows
+**Allow Folder Access…**. It opens an Open panel on that folder; choosing it (or a folder
+above it) grants it, and the grant is kept. Pasting or dropping an image asks the same way
+before saving. File ▸ Open Folder… is already a grant.
 
-A path in `MDR_OPEN_FILE` is not a sandbox grant. UI tests and `scripts/perf-audit.sh` that open a temp file by environment variable fail under the sandbox until they hand the app a real security-scoped bookmark. That is recorded in `build/sandbox/`, not hidden with a temporary exception.
+**Remembered access.** `SandboxAccess` keeps app-scoped bookmarks: for each opened file, its
+folder when the folder is accessible, and every folder granted with Allow Folder Access… or Open
+Folder…. Bookmarks are made two seconds after a window opens, not while it opens, and a save in
+place doesn't make one. A read that the sandbox refuses (window restore, Open Recent without a
+fresh grant) starts the bookmark for the file or any folder above it and reads again.
 
-## The bundled `hashmark` CLI and `hashmark mcp`
+**Unchanged:** Save and Save As (NSDocument), live reload (the open file's grant covers
+in-place writes, atomic saves and delete + recreate), Export as PDF and HTML (save panels),
+Print, Services (pasteboard text), Spotlight indexing, Shortcuts (Shortcuts hands over a
+security-scoped URL), and the Quick Look and thumbnail extensions (already sandboxed).
 
-`hashmark` lives at `Hashmark.app/Contents/Helpers/hashmark`. App Store review requires every executable in the bundle to be sandboxed. A sandboxed command started from Terminal does not receive the files the shell can see: argument paths, `hashmark cat`, `hashmark mcp` reading a path, and `export_pdf` writing an arbitrary output path all fail with "Operation not permitted". Standard input still works, because it is a pipe, not a path. `open` of a path fails in the tool's own existence check before the app is asked. Install Command Line Tool still creates `/usr/local/bin/hashmark` as a symlink; the administrator prompt is AppleScript, which the sandbox allows, but the tool it points at is the sandboxed one.
+## The `hashmark` command and `hashmark mcp`
 
-A sandboxed tool needs its own entitlements file, which the HashmarkCLI target does not have. Adding one is a new file, and pointing the target at it is a `project.yml` change (`CODE_SIGN_ENTITLEMENTS`), then `xcodegen generate`. That was not done: a key cannot live only in an entitlements file the target does not reference, and `project.yml` was left for Claude. The file the tool needs is:
+Not in the App Store app (decided for 1.0). App Store review requires every program in the app
+to be sandboxed, and a sandboxed command started from Terminal, git or an MCP client can't read
+the files it's given. Release builds don't embed `Contents/Helpers/hashmark`
+(`HASHMARK_EMBED_CLI`), and Hashmark ▸ Get the Command Line Tool… opens
+[docs/cli-json.md](cli-json.md#getting-the-command). A separate, notarized download is planned.
 
-```xml
-<key>com.apple.security.app-sandbox</key><true/>
-<key>com.apple.security.inherit</key><true/>
-```
+Debug builds still embed the tool. Its commands that only read and render (`cat`, `headings`,
+`stats`, `html`, and the MCP tools that render, validate or write HTML) work from Terminal. The
+ones that ask the app (`hashmark file.md`, `--wait`, piped input, MCP `export_pdf` and
+`open_in_hashmark`) don't work with the sandboxed app yet: a path the tool names isn't a grant,
+and a sandboxed app can't reply over distributed notifications with a userInfo dictionary.
+Before the separate download ships, the channel needs reworking: open files through Launch
+Services (which grants them), reply without userInfo, and export PDFs where the user chose.
+`CLIRoundTripTests` and the app side of `MCPEndToEndTests` skip under the sandbox until then.
 
-`inherit` applies only when the app launches the tool as a child. It does not apply to Terminal, git's `core.editor`, or an MCP client. Wiring that file needs `CODE_SIGN_ENTITLEMENTS` on the HashmarkCLI target in `project.yml`, then `xcodegen generate`. That was not done here: the instruction was not to edit `project.yml` unless a key cannot live in the entitlements file. This key cannot. Claude should add that one line and regenerate the project.
+## Not yet verified by hand
 
-### What was measured
-
-Measured on this build: `codesign -d --entitlements` on `Contents/Helpers/hashmark` has no sandbox key. `hashmark cat` of a file on the Desktop printed the file (`build/sandbox/flows/cli-cat.out`). A pipe into `hashmark cat` also printed (`cli-stdin.out`). That is the unsandboxed tool. Review will reject the bundle once they look at the helper. The three options below are what to do next, assuming the tool is then sandboxed, which is the requirement. None of them is implemented as a behavior change.
-
-### Option A — Keep the tool in the bundle, sandboxed with `inherit`, and narrow the README
-
-The app launches nothing today; Terminal, git, and MCP clients launch the symlink. After the project line, those launches are sandboxed and cannot read or write arbitrary paths. Stdin still works (`curl … | hashmark` opens an untitled document, because the tool writes the pipe into its own temp spool and the app reads that). `hashmark` with no path still brings the app forward. `hashmark cat file.md`, `hashmark --json headings file.md`, and `hashmark mcp` tools that take a path do not.
-
-Tradeoff: the App Store text stays true (every executable sandboxed, no temporary exception). The README's `hashmark README.md`, git `core.editor`, and path-based MCP tools become false and have to be cut or rewritten to "opens the app; files are chosen in the app". Install Command Line Tool stays, and its menu text has to say what no longer works.
-
-### Option B — Ship the tool only inside the app, and have the app spawn it
-
-Same entitlements as A. The app, which holds the bookmarks, launches `hashmark` with `posix_spawn` so `inherit` applies, and passes the paths it already has access to. Terminal users do not get a working `hashmark file.md`. MCP clients cannot spawn it usefully either, unless they talk to the app and the app spawns the tool.
-
-Tradeoff: review is clean. The command-line story in the README is no longer true for Terminal or MCP. This is the option if the CLI is only a helper the app itself runs.
-
-### Option C — Take the CLI and MCP server out of the App Store build
-
-The Mac App Store app has no `Contents/Helpers/hashmark`. A Developer ID build, outside the store, ships the tool unsandboxed (or with a temporary exception that review would reject). The store listing does not mention `hashmark`, `hashmark mcp`, or Install Command Line Tool.
-
-Tradeoff: the store app's text stays true because it does not claim the command. People who want the terminal tool install a second, notarized build. Two builds to keep in sync. This is the only option that keeps `hashmark file.md` and `hashmark mcp` working as the README describes them today.
-
-### Recommendation
-
-Option A for the store build, with the README and the Install Command Line Tool alert rewritten to the sandbox's real limits: the command opens the app and accepts a pipe; it does not read or write paths the person did not open in the app. Option C if Todd wants `hashmark mcp` and `hashmark file.md` to keep working — those cannot be true of a sandboxed executable started from Terminal, and a temporary exception to make them true is what review rejects.
-
-Do not add `com.apple.security.inherit` without the project line: an entitlements file the target does not reference is not signed into the tool.
+Window restore across a real quit and relaunch, Open Recent from the menu, a click on a Spotlight
+result, and a run of the Shortcuts actions in the Shortcuts app, each with a file outside the
+app's container. The code paths are covered by unit tests; the system flows are not.
