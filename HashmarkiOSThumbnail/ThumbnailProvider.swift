@@ -19,11 +19,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
         thumbnailLog.notice("thumbnail requested, \(Int(request.maximumSize.width), privacy: .public) pt, file \(request.fileURL.lastPathComponent, privacy: .public)")
         let markdown: String
         do {
-            let data = try Data(contentsOf: request.fileURL, options: .mappedIfSafe)
-            let text = data.count <= 1_048_576
-                ? ((try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self))
-                : String(decoding: data.prefix(65_536), as: UTF8.self)
-            markdown = String(text.prefix(2_000))
+            markdown = try IOSQuickLookPage.markdownStart(of: request.fileURL, characters: 2_000)
         } catch {
             handler(nil, error)
             return

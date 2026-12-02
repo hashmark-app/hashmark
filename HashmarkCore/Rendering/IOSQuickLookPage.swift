@@ -13,6 +13,43 @@ public enum IOSQuickLookPage {
     #mdr-content { padding-left: 16px; padding-right: 16px; }
     """
 
+    /// The start of a file as the reader would decode it (BOM, UTF-16, legacy encodings),
+    /// cut to `characters`. Reads at most `characters × 4` bytes (64 KB at most), so a long
+    /// file is never loaded whole into an extension.
+    public static func markdownStart(of url: URL, characters: Int) throws -> String {
+        let limit = min(characters * 4, 65_536)
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limit) ?? Data()
+        let isWhole = try data.count < limit || (handle.read(upToCount: 1) ?? Data()).isEmpty
+        return String(decodeStart(data, isWhole: isWhole).prefix(characters))
+    }
+
+    /// `data` decoded like the reader decodes a file. A cut-off start is first trimmed to a
+    /// character boundary: half a UTF-8 character would otherwise make the whole prefix fail
+    /// as UTF-8 and decode as Windows Latin 1.
+    static func decodeStart(_ data: Data, isWhole: Bool) -> String {
+        var bytes = data
+        if !isWhole {
+            if bytes.starts(with: [0xFF, 0xFE]) || bytes.starts(with: [0xFE, 0xFF]) {
+                if !bytes.count.isMultiple(of: 2) { bytes = bytes.dropLast() }
+            } else {
+                // Back up over continuation bytes to the last lead byte; drop its character if it's incomplete.
+                var index = bytes.endIndex
+                var continuation = 0
+                while index > bytes.startIndex, continuation < 4 {
+                    index -= 1
+                    let byte = bytes[index]
+                    if byte & 0xC0 == 0x80 { continuation += 1; continue }
+                    let length = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC0 ? 2 : 1
+                    if continuation + 1 < length { bytes = bytes[..<index] }
+                    break
+                }
+            }
+        }
+        return (try? TextDecoding.decode(Data(bytes))) ?? String(decoding: bytes, as: UTF8.self)
+    }
+
     /// The reader's page. A thumbnail passes `eagerMathLimit` so a long file does not
     /// typeset every equation into the icon. With no equations in what is drawn, the
     /// page omits KaTeX's stylesheet (it is hundreds of kilobytes, and an icon never shows it).

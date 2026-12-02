@@ -8,9 +8,13 @@ import UniformTypeIdentifiers
 let previewLog = Logger(subsystem: "com.toddw.Hashmark.QuickLook", category: "preview")
 
 /// Files Quick Look for a Markdown document: the same page the reader shows.
-/// A long file is drawn from its first 64 KB so a 1 MB note stays inside the preview limit.
+/// A long file is drawn from its first 32,000 characters (64 KB read at most), so a 1 MB note
+/// stays inside the preview limit.
 /// The reply is data (`QLIsDataBasedPreview`).
 final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
+    /// How much of a file the preview draws.
+    static let characters = 32_000
+
     override init() {
         super.init()
         previewLog.notice("provider started")
@@ -19,13 +23,9 @@ final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
     func providePreview(for request: QLFilePreviewRequest) async throws -> QLPreviewReply {
         previewLog.notice("preview requested, \(request.fileURL.lastPathComponent, privacy: .public)")
         let url = request.fileURL
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let text = data.count <= 65_536
-            ? ((try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self))
-            : String(decoding: data.prefix(65_536), as: UTF8.self)
-        let markdown = String(text.prefix(32_000))
+        let markdown = try IOSQuickLookPage.markdownStart(of: url, characters: Self.characters)
         let html = IOSQuickLookPage.html(markdown: markdown, title: url.deletingPathExtension().lastPathComponent, eagerMathLimit: 8)
-        logPeak(bytes: data.count)
+        logPeak(bytes: markdown.utf8.count)
         let reply = QLPreviewReply(dataOfContentType: .html, contentSize: CGSize(width: 390, height: 844)) { reply in
             reply.stringEncoding = .utf8
             reply.title = url.lastPathComponent

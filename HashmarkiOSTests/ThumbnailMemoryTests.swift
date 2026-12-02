@@ -19,11 +19,9 @@ final class ThumbnailMemoryTests: XCTestCase {
         try Data(body.utf8).write(to: url)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
 
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let text = data.count <= 1_048_576
-            ? ((try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self))
-            : String(decoding: data.prefix(65_536), as: UTF8.self)
-        let markdown = String(text.prefix(2_000))
+        // What the thumbnail extension reads: the same call, the same cap.
+        let markdown = try IOSQuickLookPage.markdownStart(of: url, characters: 2_000)
+        let size = try XCTUnwrap(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
         let html = IOSQuickLookPage.html(markdown: markdown, title: "one-mb", eagerMathLimit: 0)
 
         XCTAssertLessThanOrEqual(markdown.utf8.count, 2_000)
@@ -34,13 +32,38 @@ final class ThumbnailMemoryTests: XCTestCase {
         // The extension's own peak is logged while Files asks for this file
         // (`page drawn, peak N MB` from com.toddw.Hashmark.Thumbnail). The thumbnail
         // limit is 120 MB. This assertion is the page-size bound the extension uses.
-        print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(data.count) byte file")
+        print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(size) byte file")
 
         // The preview extension builds this same page from the first 64 KB. Drawing it
         // here is the work that page does. The extension's own peak is the log line.
-        let previewHTML = IOSQuickLookPage.html(markdown: String(text.prefix(32_000)), title: "one-mb", eagerMathLimit: 8)
+        let previewHTML = IOSQuickLookPage.html(markdown: try IOSQuickLookPage.markdownStart(of: url, characters: 32_000), title: "one-mb", eagerMathLimit: 8)
         XCTAssertLessThan(previewHTML.utf8.count, 500_000)
-        print("PREVIEW-PAGE \(previewHTML.utf8.count) bytes from \(data.count) byte file")
+        print("PREVIEW-PAGE \(previewHTML.utf8.count) bytes from \(size) byte file")
+    }
+
+    /// A long file's start is cut at a character boundary and decoded like the reader decodes
+    /// it: half an "é" at the cut doesn't turn the whole prefix into Windows Latin 1, and a
+    /// UTF-16 file keeps its encoding.
+    func testTheStartOfALongFileDecodesLikeTheReader() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+
+        // 1 byte of "#", then "é" (2 bytes) over and over: the 8,000-byte read ends mid-character.
+        let utf8 = dir.appendingPathComponent("utf8.md")
+        try Data(("#" + String(repeating: "é", count: 300_000)).utf8).write(to: utf8)
+        let start = try IOSQuickLookPage.markdownStart(of: utf8, characters: 2_000)
+        XCTAssertEqual(start, "#" + String(repeating: "é", count: 1_999))
+
+        let utf16 = dir.appendingPathComponent("utf16.md")
+        var bytes = Data([0xFF, 0xFE])
+        bytes.append(("# Tidepool\n\n" + String(repeating: "Tide é ", count: 40_000)).data(using: .utf16LittleEndian)!)
+        try bytes.write(to: utf16)
+        XCTAssertTrue(try IOSQuickLookPage.markdownStart(of: utf16, characters: 2_000).hasPrefix("# Tidepool\n\nTide é"))
+
+        let short = dir.appendingPathComponent("short.md")
+        try Data("# Short café".utf8).write(to: short)
+        XCTAssertEqual(try IOSQuickLookPage.markdownStart(of: short, characters: 2_000), "# Short café")
     }
 
     /// The image Files would show: the thumbnail extension's snapshot of the rendered page.
