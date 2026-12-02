@@ -86,6 +86,18 @@ final class IntegrationTests: XCTestCase {
         XCTAssertNil(DocumentSpotlight.url(from: other))
     }
 
+    /// An unchanged file is sent to Spotlight once per session; a changed one again.
+    func testAnUnchangedFileIsIndexedOnce() throws {
+        let file = try makeTempDirectory().appendingPathComponent("Indexed.md")
+        try Data("# Indexed\n".utf8).write(to: file)
+        func index() -> Bool { DocumentSpotlight.queue.sync { DocumentSpotlight.index(url: file, markdown: "# Indexed\n") } }
+        XCTAssertTrue(index())
+        XCTAssertFalse(index(), "the same file, unchanged")
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file.path)
+        XCTAssertTrue(index(), "changed on disk")
+        CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: [file.path]) { _ in }
+    }
+
     /// Clicking one of Hashmark's items in Spotlight continues a CSSearchableItemActionType
     /// activity named by the item's identifier, which is the file's path.
     func testASpotlightResultOpensItsFile() {

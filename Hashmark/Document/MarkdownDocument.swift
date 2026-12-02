@@ -37,20 +37,21 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark("window controller created")
     }
 
-    /// Spotlight and Handoff, after the preview has rendered. Nothing here runs on the open path.
+    /// Spotlight and Handoff, a moment after the preview has rendered. The work runs on
+    /// DocumentSpotlight's background queue (efficiency cores), so it never competes with a
+    /// document that is opening, and an unchanged file is indexed once per session.
     func publishActivity() {
         guard let url = fileURL else { return }
         let markdown = text
-        let fileName = url.lastPathComponent
-        DispatchQueue.global(qos: .utility).async {
-            let title = DocumentIndex.title(of: markdown, fileName: fileName)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+        DocumentSpotlight.queue.async { [weak self] in
+            let title = DocumentIndex.title(of: markdown, fileName: url.lastPathComponent)
+            DispatchQueue.main.async {
+                guard let self, self.fileURL == url else { return }
                 let activity = DocumentSpotlight.activity(for: url, title: title)
                 self.windowControllers.first?.window?.userActivity = activity
                 activity.becomeCurrent()
             }
-            DocumentSpotlight.index(url: url, markdown: markdown)
+            DocumentSpotlight.index(url: url, markdown: markdown, title: title)
         }
     }
 

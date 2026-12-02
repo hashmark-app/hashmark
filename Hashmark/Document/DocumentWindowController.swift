@@ -289,8 +289,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
                 self.setupAfterPreviewContent = nil
                 DispatchQueue.main.async(execute: setup)
             }
-            // After the preview the timing test measures. Indexing itself is off the main thread.
-            DispatchQueue.main.async { [weak self] in
+            // Well after the preview the timing tests measure; the work itself is off the main thread.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 self?.markdownDocument?.publishActivity()
             }
         }

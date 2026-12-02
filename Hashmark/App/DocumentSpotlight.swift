@@ -11,9 +11,15 @@ enum DocumentSpotlight {
     /// Core Spotlight items for files Hashmark indexed. Distinct from the system's own .md index.
     static let domainIdentifier = "com.toddw.Hashmark.documents"
 
+    /// Where titles are worked out and items sent: background QoS, one at a time.
+    static let queue = DispatchQueue(label: "com.toddw.Hashmark.spotlight", qos: .background)
+    /// Files indexed this session, by path, with the modification date they were indexed at.
+    /// Touched only on `queue`.
+    private static var indexed: [String: Date] = [:]
+
     /// The searchable item for one file. Tests read this; `index` sends it to Spotlight.
-    static func item(url: URL, markdown: String) -> CSSearchableItem {
-        let title = DocumentIndex.title(of: markdown, fileName: url.lastPathComponent)
+    static func item(url: URL, markdown: String, title: String? = nil) -> CSSearchableItem {
+        let title = title ?? DocumentIndex.title(of: markdown, fileName: url.lastPathComponent)
         let attributes = CSSearchableItemAttributeSet(contentType: .plainText)
         attributes.title = title
         attributes.displayName = title
@@ -24,12 +30,20 @@ enum DocumentSpotlight {
         return CSSearchableItem(uniqueIdentifier: url.path, domainIdentifier: domainIdentifier, attributeSet: attributes)
     }
 
-    /// Indexes one file. No-ops for an untitled document, and never reads more than the cap.
-    static func index(url: URL, markdown: String) {
-        guard url.isFileURL, !url.path.isEmpty else { return }
-        let item = item(url: url, markdown: markdown)
+    /// Indexes one file, unless this session already indexed it unchanged. Call on `queue`.
+    /// Returns whether an item was sent.
+    @discardableResult
+    static func index(url: URL, markdown: String, title: String? = nil) -> Bool {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard url.isFileURL, !url.path.isEmpty else { return false }
+        // From the file system each time (a URL caches its resource values).
+        let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        if let modified, indexed[url.path] == modified { return false }
+        let item = item(url: url, markdown: markdown, title: title)
         item.expirationDate = Date.distantFuture
         CSSearchableIndex.default().indexSearchableItems([item]) { _ in }
+        if let modified { indexed[url.path] = modified }
+        return true
     }
 
     /// The activity Spotlight and Handoff resume to open this file.
