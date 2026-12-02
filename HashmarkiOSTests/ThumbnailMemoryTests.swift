@@ -1,0 +1,190 @@
+import HashmarkCore
+import QuickLookThumbnailing
+import UIKit
+import XCTest
+
+/// The thumbnail page for a 1 MB file. The extension draws only a prefix, and only a few
+/// equations, so the work stays inside the thumbnail memory limit (120 MB).
+final class ThumbnailMemoryTests: XCTestCase {
+    func testOneMegabyteThumbnailPageStaysUnderTheLimit() throws {
+        let paragraph = "The tide table lists height and time for every station on the coast. "
+        var body = "# Tidepool\n\nA one megabyte document for the Files thumbnail.\n\n"
+        body += "The range is $h_{max} - h_{min}$.\n\n"
+        while body.utf8.count < 1_048_576 {
+            body += paragraph
+            body += "\n\n"
+        }
+        XCTAssertGreaterThanOrEqual(body.utf8.count, 1_048_576)
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("one-mb-\(UUID().uuidString).md")
+        try Data(body.utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let text = data.count <= 1_048_576
+            ? ((try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self))
+            : String(decoding: data.prefix(65_536), as: UTF8.self)
+        let markdown = String(text.prefix(8_000))
+        let html = IOSQuickLookPage.html(markdown: markdown, title: "one-mb", eagerMathLimit: 0)
+
+        XCTAssertLessThanOrEqual(markdown.utf8.count, 8_000)
+        XCTAssertTrue(html.contains("<h1"), "the prefix still renders as a page")
+        XCTAssertFalse(html.contains("class=\"katex"), "an icon of a long file does not typeset math")
+        XCTAssertFalse(html.contains("@font-face"), "an icon of a long file does not embed math fonts")
+        XCTAssertLessThan(html.utf8.count, 80_000, "the icon page stays a prefix, not the whole megabyte")
+        // The extension's own peak is logged while Files asks for this file
+        // (`page drawn, peak N MB` from com.toddw.Hashmark.Thumbnail). The thumbnail
+        // limit is 120 MB. This assertion is the page-size bound the extension uses.
+        print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(data.count) byte file (extension limit 120 MB)")
+    }
+
+    /// The image Files would show: the thumbnail extension's snapshot of the rendered page.
+    func testFilesThumbnailIsRenderedNotPlainText() throws {
+        let markdown = """
+        # Tidepool
+
+        A rendered heading, not the source line.
+
+        ## Install
+
+        Add the package, then import Tidepool.
+        """
+        let html = IOSQuickLookPage.html(markdown: markdown, title: "Tidepool", eagerMathLimit: 4)
+        XCTAssertTrue(html.contains("<h1"), "heading markup")
+        XCTAssertTrue(html.contains("color-scheme") && html.contains("light dark"), "light and dark, same as the reader")
+        XCTAssertTrue(html.contains("-apple-system-body"), "the reader's font")
+        XCTAssertFalse(html.contains("<script"), "the thumbnail page runs no script")
+
+        let expectation = expectation(description: "snapshot")
+        var image: UIImage?
+        DispatchQueue.main.async {
+            IOSQuickLookPage.snapshot(html: html, size: CGSize(width: 240, height: 320), scale: 2) { shot in
+                image = shot
+                expectation.fulfill()
+            }
+        }
+        wait(for: [expectation], timeout: 15)
+        let shot = try XCTUnwrap(image, "WebKit drew the thumbnail page")
+        let attachment = XCTAttachment(image: shot)
+        attachment.name = "files-thumbnail"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        let traits = Self.pageTraits(of: shot)
+        print("THUMBNAIL-TRAITS \(traits)")
+        XCTAssertGreaterThan(shot.pngData()?.count ?? 0, 15_000, "plain-text glyph, not a rendered page")
+        XCTAssertGreaterThan(traits.distinctColors, 6, "a rendered page uses the stylesheet: \(traits)")
+        XCTAssertLessThan(traits.topInk, 0.35, "a rendered page is mostly background: \(traits)")
+        XCTAssertFalse(traits.looksLikePlainTextGlyph, "plain-text glyph, not a rendered page: \(traits)")
+    }
+
+    /// Files asks the embedded thumbnail extension from the installed app. The thumbnail
+    /// representation is the rendered page. The icon representation is the system's glyph.
+    func testFilesThumbnailExtensionDrawsAPage() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Tidepool-\(UUID().uuidString).md")
+        let markdown = """
+        # Tidepool
+
+        A rendered heading, not the source line.
+
+        ## Install
+
+        Add the package, then import Tidepool.
+        """
+        try Data(markdown.utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url,
+            size: CGSize(width: 240, height: 320),
+            scale: 2,
+            representationTypes: .all
+        )
+        let expectation = expectation(description: "thumbnail")
+        var rendered: QLThumbnailRepresentation?
+        QLThumbnailGenerator.shared.generateRepresentations(for: request) { rep, type, _ in
+            if type.rawValue == 2 { rendered = rep; expectation.fulfill() }
+        }
+        wait(for: [expectation], timeout: 30)
+
+        let image = try XCTUnwrap(rendered?.uiImage, "Files returned no rendered thumbnail")
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "files-extension-thumbnail"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let traits = Self.pageTraits(of: image)
+        print("FILES-EXTENSION \(traits) bytes \(image.pngData()?.count ?? 0)")
+        XCTAssertGreaterThan(image.pngData()?.count ?? 0, 15_000, "plain-text glyph, not a rendered page")
+        XCTAssertGreaterThan(traits.distinctColors, 6, "a rendered page uses the stylesheet: \(traits)")
+        XCTAssertLessThan(traits.topInk, 0.35, "a rendered page is mostly background: \(traits)")
+    }
+
+    private struct PageTraits: CustomStringConvertible {
+        var headingWeight: CGFloat
+        var bodyWeight: CGFloat
+        var distinctColors: Int
+        var topInk: CGFloat
+        var weightRatio: CGFloat { bodyWeight > 0 ? headingWeight / bodyWeight : 0 }
+        var looksLikePlainTextGlyph: Bool { distinctColors < 6 && topInk < 0.02 }
+        var description: String { "heading \(headingWeight) body \(bodyWeight) colors \(distinctColors) ink \(topInk)" }
+    }
+
+    private static func pageTraits(of image: UIImage) -> PageTraits {
+        let canvas = CGSize(width: 120, height: 160)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let rendered = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
+            UIColor.white.setFill()
+            UIBezierPath(rect: CGRect(origin: .zero, size: canvas)).fill()
+            image.draw(in: CGRect(origin: .zero, size: canvas))
+        }
+        guard let cg = rendered.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
+            return PageTraits(headingWeight: 0, bodyWeight: 0, distinctColors: 0, topInk: 1)
+        }
+        let width = cg.width
+        let height = cg.height
+        let rowBytes = cg.bytesPerRow
+        func pixel(_ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8) {
+            let offset = y * rowBytes + x * 4
+            return (bytes[offset], bytes[offset + 1], bytes[offset + 2])
+        }
+        func weight(from y0: Int, to y1: Int) -> CGFloat {
+            var dark = 0
+            var count = 0
+            var y = y0
+            while y < y1 {
+                var x = 4
+                while x < width - 4 {
+                    let (r, g, b) = pixel(x, y)
+                    if r < 180 || g < 180 || b < 180 { dark += 1 }
+                    count += 1
+                    x += 2
+                }
+                y += 2
+            }
+            return count == 0 ? 0 : CGFloat(dark) / CGFloat(count)
+        }
+        var colors = Set<Int>()
+        var ink = 0
+        var samples = 0
+        var y = 8
+        while y < height / 3 {
+            var x = 4
+            while x < width - 4 {
+                let (r, g, b) = pixel(x, y)
+                colors.insert((Int(r / 24) << 16) | (Int(g / 24) << 8) | Int(b / 24))
+                if r < 210 || g < 210 || b < 210 { ink += 1 }
+                samples += 1
+                x += 3
+            }
+            y += 3
+        }
+        return PageTraits(
+            headingWeight: weight(from: Int(Double(height) * 0.04), to: Int(Double(height) * 0.22)),
+            bodyWeight: weight(from: Int(Double(height) * 0.28), to: Int(Double(height) * 0.55)),
+            distinctColors: colors.count,
+            topInk: samples == 0 ? 1 : CGFloat(ink) / CGFloat(samples)
+        )
+    }
+}

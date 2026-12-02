@@ -514,7 +514,7 @@ public enum HTMLSanitizer {
         "<span class=\"mdr-math mdr-math-pending\(display ? " mdr-math-display" : "")\" data-tex=\"" + escapeAttribute(tex) + "\"></span>"
     }
 
-    static let mathPlaceholderPrefix = "<span class=\"mdr-math mdr-math-pending"
+    public static let mathPlaceholderPrefix = "<span class=\"mdr-math mdr-math-pending"
 
     /// The HTML with every math placeholder rendered: for export, print and anything else
     /// shown without the preview's bridge.
