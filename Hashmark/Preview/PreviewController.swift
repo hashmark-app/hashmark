@@ -121,6 +121,11 @@ final class PreviewController: NSObject {
         }
     }
 
+    /// Loads the page again so local images resolve, after access to the folder was granted.
+    func reloadLocalFiles() {
+        reloadTemplate()
+    }
+
     private func reloadTemplate() {
         isReady = false
         schemeHandler.setDocumentDirectory(documentDirectory)

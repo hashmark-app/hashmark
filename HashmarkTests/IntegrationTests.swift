@@ -36,6 +36,26 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(DocumentIndex.spotlightContent("short"), "short")
     }
 
+    /// The status bar offers folder access only for a document that points at files beside it.
+    func testLocalFileReferencesAreRecognized() {
+        for markdown in ["![](images/a.png)", "[notes](notes.md)", "![x]( ../shared/b.jpg)", "<img src=\"a.png\">", "[x](<two words.md>)"] {
+            XCTAssertTrue(SandboxAccess.referencesLocalFiles(markdown), markdown)
+        }
+        for markdown in ["[web](https://example.com)", "[top](#install)", "[mail](mailto:a@example.com)",
+                         "![x](data:image/png;base64,AA)", "[abs](/etc/hosts)", "no links at all", "<img src=\"https://x/y.png\">"] {
+            XCTAssertFalse(SandboxAccess.referencesLocalFiles(markdown), markdown)
+        }
+    }
+
+    /// Looking for a bookmark walks up to the root and stops there ("/" has no parent).
+    func testLookingForAFolderGrantEndsAtTheRoot() throws {
+        let start = Date()
+        _ = SandboxAccess.begin(URL(fileURLWithPath: "/"))
+        _ = SandboxAccess.begin(URL(fileURLWithPath: "/no/such/folder/file.md"))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertTrue(SandboxAccess.canAccessFolder(try makeTempDirectory()), "the app's own temp folder")
+    }
+
     /// A file opened once is bookmarked. A later read uses that bookmark, and an image saved
     /// beside the file is inside the folder bookmark (the sandbox grant for related files).
     func testARememberedFileAndItsSiblingImageStayReadable() throws {

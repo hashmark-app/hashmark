@@ -15281,6 +15281,242 @@
           }
         }
       }
+    },
+    "Allow Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Allow Access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir acceso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser l’accès"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff erlauben"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセスを許可"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许访问"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir Acesso"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접근 허용"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti accesso"
+          }
+        }
+      }
+    },
+    "Allow Folder Access…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Allow Folder Access…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir acceso a la carpeta…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser l’accès au dossier…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf Ordner erlauben…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダへのアクセスを許可…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许访问文件夹…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir Acesso à Pasta…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더 접근 허용…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti accesso alla cartella…"
+          }
+        }
+      }
+    },
+    "Images beside this document, the Files sidebar and pasted images need access to its folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Images beside this document, the Files sidebar and pasted images need access to its folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las imágenes junto a este documento, la barra lateral Archivos y las imágenes pegadas necesitan acceso a su carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les images à côté de ce document, la barre latérale Fichiers et les images collées ont besoin d’accéder à son dossier."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder neben diesem Dokument, die Seitenleiste „Dateien“ und eingefügte Bilder benötigen Zugriff auf seinen Ordner."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この書類の横にあるイメージ、ファイルサイドバー、ペーストしたイメージには、書類のフォルダへのアクセスが必要です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文稿旁的图像、“文件”边栏和粘贴的图像需要访问其文件夹。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As imagens ao lado deste documento, a barra lateral Arquivos e as imagens coladas precisam de acesso à pasta dele."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 문서 옆의 이미지, 파일 사이드바, 붙여넣은 이미지에는 문서 폴더에 대한 접근 권한이 필요합니다."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le immagini accanto a questo documento, la barra laterale File e le immagini incollate richiedono l’accesso alla sua cartella."
+          }
+        }
+      }
+    },
+    "Hashmark needs access to the folder “%@” to show the images beside this document, list its files and save pasted images there. Choose that folder and click Allow Access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Hashmark needs access to the folder “%@” to show the images beside this document, list its files and save pasted images there. Choose that folder and click Allow Access."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashmark necesita acceso a la carpeta “%@” para mostrar las imágenes junto a este documento, enumerar sus archivos y guardar ahí las imágenes pegadas. Elige esa carpeta y haz clic en Permitir acceso."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashmark a besoin d’accéder au dossier « %@ » pour afficher les images à côté de ce document, lister ses fichiers et y enregistrer les images collées. Choisissez ce dossier et cliquez sur Autoriser l’accès."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashmark benötigt Zugriff auf den Ordner „%@“, um die Bilder neben diesem Dokument anzuzeigen, seine Dateien aufzulisten und eingefügte Bilder dort zu sichern. Wähle diesen Ordner und klicke auf „Zugriff erlauben“."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この書類の横にあるイメージを表示し、ファイルを一覧表示し、ペーストしたイメージを保存するには、Hashmarkにフォルダ「%@」へのアクセスが必要です。そのフォルダを選択して「アクセスを許可」をクリックしてください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashmark 需要访问文件夹“%@”，才能显示此文稿旁的图像、列出其中的文件并将粘贴的图像存储到那里。请选择该文件夹，然后点按“允许访问”。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Hashmark precisa de acesso à pasta “%@” para mostrar as imagens ao lado deste documento, listar seus arquivos e salvar nela as imagens coladas. Escolha essa pasta e clique em Permitir Acesso."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashmark에서 이 문서 옆의 이미지를 표시하고, 파일을 나열하고, 붙여넣은 이미지를 저장하려면 “%@” 폴더에 접근해야 합니다. 해당 폴더를 선택하고 접근 허용을 클릭하십시오."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hashmark ha bisogno di accedere alla cartella “%@” per mostrare le immagini accanto a questo documento, elencarne i file e salvarvi le immagini incollate. Scegli quella cartella e fai clic su Consenti accesso."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

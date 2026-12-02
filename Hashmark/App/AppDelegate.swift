@@ -166,9 +166,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 ///
 /// Opening a file (the Open panel, Finder, Spotlight, Shortcuts, or a document restored by
 /// AppKit) grants access for this process. A bookmark is what makes Open Recent and the next
-/// launch able to read it again. Related files beside the document (images/, videos/, a sibling
-/// the preview links) are reached by bookmarking the document's folder, which is the scope the
-/// user already granted by opening the file.
+/// launch able to read it again.
+///
+/// Opening one file grants that file only, not its folder. Related files beside the document
+/// (images/ and videos/, local images in the preview, the Files sidebar, search across files)
+/// need the folder: `requestFolder` asks for it with an Open panel, and the grant is kept as a
+/// bookmark. A folder opened with File ▸ Open Folder… is already a grant.
 enum SandboxAccess {
     private static let key = "SecurityScopedBookmarks"
     /// Resolved URLs kept alive for the process. Stopping one drops access to that file.
@@ -189,19 +192,72 @@ enum SandboxAccess {
         _ = begin(scoped)
     }
 
+    private static var pending: Set<URL> = []
+
+    /// `remember`, a moment later and once per file: never on the path that opens a window.
+    static func rememberSoon(_ url: URL) {
+        guard isSandboxed, url.isFileURL, pending.insert(url.standardizedFileURL).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            pending.remove(url.standardizedFileURL)
+            remember(url)
+        }
+    }
+
     /// Starts security-scoped access for a file opened without a fresh user choice: Open Recent,
     /// window restore, or a path named by the command-line tool. True when the file can be read.
     @discardableResult
     static func begin(_ url: URL) -> Bool {
         let scoped = url.resolvingSymlinksInPath().standardizedFileURL
         if open[scoped.path] != nil { return true }
-        if let resolved = resolve(path: scoped.path) ?? resolve(path: scoped.deletingLastPathComponent().path) {
-            let started = resolved.startAccessingSecurityScopedResource()
-            if started { open[scoped.path] = resolved }
-            return started || FileManager.default.isReadableFile(atPath: scoped.path)
+        // The file's own bookmark, or one for any folder that contains it.
+        var candidate = scoped
+        while true {
+            if let resolved = resolve(path: candidate.path) {
+                let started = open[candidate.path] != nil || resolved.startAccessingSecurityScopedResource()
+                if started { open[candidate.path] = resolved; open[scoped.path] = resolved }
+                return started || FileManager.default.isReadableFile(atPath: scoped.path)
+            }
+            // Up to the root, then stop ("/" has no parent; deletingLastPathComponent gives "/..").
+            if candidate.pathComponents.count <= 1 { break }
+            candidate = candidate.deletingLastPathComponent().standardizedFileURL
         }
         // Already inside a grant (the Open panel, or a test writing its own temp file).
         return FileManager.default.isReadableFile(atPath: scoped.path)
+    }
+
+    /// Whether this process can list `folder` (and so read and write beside the document).
+    /// Always true outside the sandbox.
+    static func canAccessFolder(_ folder: URL) -> Bool {
+        guard isSandboxed else { return true }
+        begin(folder)
+        return (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) != nil
+    }
+
+    /// Asks for `folder` with an Open panel (a sheet on `window`) and keeps the grant. Choosing a
+    /// folder that contains it counts. Calls back with whether the folder can now be used.
+    static func requestFolder(_ folder: URL, for window: NSWindow?, completion: @escaping (Bool) -> Void) {
+        guard !canAccessFolder(folder) else { return completion(true) }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.directoryURL = folder
+        panel.prompt = L10n.text("Allow Access")
+        panel.message = L10n.format("Hashmark needs access to the folder “%@” to show the images beside this document, list its files and save pasted images there. Choose that folder and click Allow Access.", folder.lastPathComponent)
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .OK, let chosen = panel.url?.resolvingSymlinksInPath().standardizedFileURL else { return completion(false) }
+            store(bookmark(for: chosen), path: chosen.path)
+            if chosen.startAccessingSecurityScopedResource() { open[chosen.path] = chosen }
+            completion(canAccessFolder(folder))
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: finish) } else { finish(panel.runModal()) }
+    }
+
+    /// Whether `markdown` points at files beside it: a relative image, video or link target.
+    static func referencesLocalFiles(_ markdown: String) -> Bool {
+        markdown.range(of: #"\]\(\s*<?(?![a-zA-Z][a-zA-Z0-9+.-]*:|#|/)[^)\s]"#, options: .regularExpression) != nil
+            || markdown.range(of: #"src\s*=\s*["'](?![a-zA-Z][a-zA-Z0-9+.-]*:|/)"#, options: .regularExpression) != nil
     }
 
     /// Whether this process is running inside the App Sandbox.

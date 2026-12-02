@@ -237,10 +237,17 @@ extension MarkdownTextView {
         setSelectedRange(NSRange(location: selection.location + (insertion as NSString).length, length: 0))
     }
 
+    /// The document's folder, saving an untitled document first and, in the sandbox, asking for
+    /// the folder when only the file was granted: images are saved beside the document.
     private func withDocumentDirectory(_ body: @escaping (URL) -> Void) {
-        if let directory = host?.documentDirectoryURL { return body(directory) }
+        let withAccess: (URL) -> Void = { [weak self] directory in
+            SandboxAccess.requestFolder(directory, for: self?.window) { granted in
+                if granted { body(directory) } else { NSSound.beep() }
+            }
+        }
+        if let directory = host?.documentDirectoryURL { return withAccess(directory) }
         host?.saveDocumentForMedia { [weak self] in
-            if let directory = self?.host?.documentDirectoryURL { body(directory) }
+            if let directory = self?.host?.documentDirectoryURL { withAccess(directory) }
         }
     }
 }

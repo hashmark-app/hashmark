@@ -149,6 +149,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let statusBar = NSView()
     private let wordCountLabel = NSTextField(labelWithString: "")
     private let savedLabel = NSTextField(labelWithString: "")
+    /// In the sandbox, when only the file was granted and the document needs its folder.
+    private lazy var folderAccessButton: NSButton = {
+        let button = NSButton(title: L10n.text("Allow Folder Access…"), target: self, action: #selector(allowFolderAccess(_:)))
+        button.bezelStyle = .recessed
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        button.toolTip = L10n.text("Images beside this document, the Files sidebar and pasted images need access to its folder.")
+        button.setAccessibilityIdentifier("folderAccess")
+        button.isHidden = true
+        button.translatesAutoresizingMaskIntoConstraints = false
+        return button
+    }()
     private let vimModeLabel = NSTextField(labelWithString: "")
     private let vimPositionLabel = NSTextField(labelWithString: "")
     private(set) var statistics = DocumentStatistics(words: 0, characters: 0, readingMinutes: 0)
@@ -299,6 +311,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 self?.markdownDocument?.publishActivity()
             }
+            DispatchQueue.main.async { [weak self] in self?.updateFolderAccess() }
         }
         preview.onOpenDocument = Self.open
         preview.onTableMessage = { [weak self] message in self?.handleTable(message) }
@@ -391,6 +404,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     private func documentLocationChanged() {
         if isPreviewLoaded { preview.documentDirectory = documentDirectoryURL }
+        updateFolderAccess()
         liveReload.watch(markdownDocument?.fileURL)
         sidebar.setDocumentURL(markdownDocument?.fileURL)
         if highlighter.live != nil, highlighter.live?.documentDirectory != documentDirectoryURL {
@@ -824,6 +838,30 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         sidebar.tab = .files
         sidebar.refreshFiles()
         if ensureSidebarItem().isCollapsed { toggleOutlineSidebar(sender) }
+        updateFolderAccess()
+    }
+
+    // MARK: Folder access (App Sandbox)
+
+    /// Shows Allow Folder Access… when the sandbox granted only the file and the document needs
+    /// its folder: it points at local files, or the Files sidebar is showing.
+    func updateFolderAccess() {
+        guard SandboxAccess.isSandboxed, let folder = documentDirectoryURL else {
+            folderAccessButton.isHidden = true
+            return
+        }
+        let needsFolder = SandboxAccess.referencesLocalFiles(textView.string) || sidebar.tab == .files
+        folderAccessButton.isHidden = !needsFolder || SandboxAccess.canAccessFolder(folder)
+    }
+
+    @objc func allowFolderAccess(_ sender: Any?) {
+        guard let folder = documentDirectoryURL else { return }
+        SandboxAccess.requestFolder(folder, for: window) { [weak self] granted in
+            guard let self, granted else { return }
+            if self.isPreviewLoaded { self.preview.reloadLocalFiles() }
+            self.sidebar.refreshFiles()
+            self.updateFolderAccess()
+        }
     }
 
     // MARK: View modes
@@ -1048,6 +1086,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         vimPositionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         savedLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         wordCountLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        statusBar.addSubview(folderAccessButton)
         container.addSubview(content)
         container.addSubview(separator)
         container.addSubview(statusBar)
@@ -1067,7 +1106,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             wordCountLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             savedLabel.leadingAnchor.constraint(equalTo: wordCountLabel.trailingAnchor, constant: 14),
             savedLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
-            vimModeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: savedLabel.trailingAnchor, constant: 14),
+            folderAccessButton.leadingAnchor.constraint(equalTo: savedLabel.trailingAnchor, constant: 14),
+            folderAccessButton.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            vimModeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: folderAccessButton.trailingAnchor, constant: 14),
             vimModeLabel.trailingAnchor.constraint(equalTo: vimPositionLabel.leadingAnchor, constant: -14),
             vimModeLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             vimPositionLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -10),
