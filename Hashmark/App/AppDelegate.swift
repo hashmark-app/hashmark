@@ -84,7 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
-        ProcessInfo.processInfo.environment["MDR_OPEN_FILE"] == nil && ProcessInfo.processInfo.environment["HASHMARK_SELFTEST"] == nil
+        let environment = ProcessInfo.processInfo.environment
+        return environment["MDR_OPEN_FILE"] == nil && environment["HASHMARK_SELFTEST"] == nil
+            && environment[CLIChannel.backgroundLaunchVariable] == nil
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }

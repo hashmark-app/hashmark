@@ -62,7 +62,7 @@ hashmark cat CHANGELOG.md             # print it rendered for the terminal (plai
                                       # or with NO_COLOR; --color, --width N,
                                       # --front-matter to show YAML front matter)
 hashmark --json headings README.md    # outline as JSON (also: stats, html, cat)
-hashmark mcp                          # read-only MCP server on stdin/stdout
+hashmark mcp                          # MCP server on stdin/stdout (render, validate, export…)
 ```
 
 <picture>
@@ -88,10 +88,12 @@ hashmark --json cat --width 80 README.md
 sanitized HTML (a fragment, or a page with `--page`). An error looks like
 `{"ok":false,"error":{"code":"needs_input","message":"..."}}`.
 
-`hashmark mcp` speaks Model Context Protocol (stdio, JSON-RPC, protocol `2024-11-05`). The tools
-are `render_markdown`, `render_html`, `outline`, `stats`, and `validate`. Each takes `markdown`
-or `path`, never both. They only read. They do not write files, open windows, or use the network.
-The JSON objects, error codes, and client setup are in [docs/cli-json.md](docs/cli-json.md).
+`hashmark mcp` is a Model Context Protocol server (stdio). Its tools: `render_markdown`,
+`render_html`, `outline`, `stats`, `validate` (broken math, Mermaid that doesn't parse, bad
+tables, dead relative links and anchors, each with its line), `export_html` and `export_pdf`
+(written only to the path you give, never over a file unless asked), and `open_in_hashmark`.
+None uses the network. The JSON objects, error codes and client setup are in
+[docs/cli-json.md](docs/cli-json.md).
 
 ## Security model for rendered HTML
 

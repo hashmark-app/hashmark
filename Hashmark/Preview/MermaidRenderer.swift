@@ -107,15 +107,19 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
         }
         guard start else { return }
         DispatchQueue.global(qos: .utility).async {
-            let script = mermaidScript()
+            let script = mermaidScript(in: scriptBundle)
             preparedLock.withLock { prepared = script; preparing = false }
         }
     }
 
+    /// The bundle mermaid.min.js.lzfse is in: the app's (the `hashmark` tool, which lives inside
+    /// the app, points this at it).
+    static var scriptBundle: Bundle = .main
+
     /// The script: prepared already, or decompressed now.
     private static func loadScript() -> String? {
         if let script = preparedLock.withLock({ prepared }) { return script }
-        return mermaidScript()
+        return mermaidScript(in: scriptBundle)
     }
 
     /// mermaid.min.js, shipped LZFSE-compressed (1.7 MB instead of 5.8 MB; decompressing takes ~7 ms).

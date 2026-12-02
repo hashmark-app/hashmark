@@ -33,6 +33,13 @@ final class CLIServer: NSObject {
         case "open":
             let paths = info[CLIChannel.Key.paths] as? [String] ?? []
             open(paths.map { URL(fileURLWithPath: $0) }, token: token, wait: wait)
+        case "export-pdf":
+            guard let input = info[CLIChannel.Key.file] as? String, let output = info[CLIChannel.Key.output] as? String else {
+                return acknowledge(token, error: "nothing to export")
+            }
+            exportPDF(from: URL(fileURLWithPath: input), to: URL(fileURLWithPath: output),
+                      title: info[CLIChannel.Key.title] as? String, overwrite: info[CLIChannel.Key.overwrite] as? Bool ?? false,
+                      token: token)
         default:
             acknowledge(token, error: "unknown request")
         }
@@ -90,6 +97,31 @@ final class CLIServer: NSObject {
             acknowledge(token)
         } catch {
             acknowledge(token, error: error.localizedDescription)
+        }
+    }
+
+    /// Exports a Markdown file to a PDF at `output`, as File ▸ Export as PDF would, without
+    /// opening a window. Acknowledged when the PDF is written, or with what went wrong. Writes
+    /// only to `output`: a .pdf in an existing folder, never over a file unless `overwrite`.
+    func exportPDF(from input: URL, to output: URL, title: String?, overwrite: Bool, token: String) {
+        let output = output.standardizedFileURL
+        var isFolder: ObjCBool = false
+        guard output.pathExtension.lowercased() == "pdf" else { return acknowledge(token, error: "the output must be a .pdf file") }
+        guard FileManager.default.fileExists(atPath: output.deletingLastPathComponent().path, isDirectory: &isFolder),
+              isFolder.boolValue else { return acknowledge(token, error: "the folder for the output doesn't exist") }
+        guard overwrite || !FileManager.default.fileExists(atPath: output.path) else {
+            return acknowledge(token, error: "a file is already at the output path")
+        }
+        guard let data = FileManager.default.contents(atPath: input.path) else { return acknowledge(token, error: "can't read the document") }
+        let spooled = CLIChannel.isSpooledFile(input)
+        if spooled { try? FileManager.default.removeItem(at: input) }
+        let text = (try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self)
+        let name = title ?? (spooled ? "Untitled" : input.deletingPathExtension().lastPathComponent)
+        PDFExporter.export(markdown: text, title: name, directory: spooled ? nil : input.deletingLastPathComponent(), to: output) { [weak self] result in
+            switch result {
+            case .success: self?.acknowledge(token)
+            case .failure(let error): self?.acknowledge(token, error: error.localizedDescription)
+            }
         }
     }
 

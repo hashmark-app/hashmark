@@ -102,8 +102,8 @@ targets. `characters` is the Swift character count of the decoded text. `reading
 }
 ```
 
-`html` is a sanitized fragment. With `--page` it is a standalone page (`page` is then `true`):
-scripts forbidden, no network. `--front-matter` includes YAML front matter; it is hidden by
+`html` is a sanitized fragment. With `--page` it is a self-contained page (`page` is then
+`true`): math fonts inside it, scripts forbidden, nothing loaded from outside it. `--front-matter` includes YAML front matter; it is hidden by
 default.
 
 ### version
@@ -163,13 +163,28 @@ Exit codes: 0 success, 64 usage (`EX_USAGE`), 66 no input (`EX_NOINPUT`), 69 una
 
 ## MCP
 
-`hashmark mcp` is a Model Context Protocol server on standard input and output (JSON-RPC 2.0,
-newline delimited, protocol `2024-11-05`). It handles `initialize`, `notifications/initialized`,
-`ping`, `tools/list`, and `tools/call`.
+`hashmark mcp` is a Model Context Protocol server on standard input and output: JSON-RPC 2.0,
+one message per line. It handles `initialize`, `ping`, `tools/list` and `tools/call`, answers
+requests in order, and never answers a notification (a message without an `id`, which is also
+never run). It speaks protocol `2025-06-18`, `2025-03-26` and `2024-11-05`, answering with the
+client's version when it's one of these. It stops at the end of its input.
 
-The server is read-only. The tools render, list headings, count, and check a document. They do
-not write files, open windows, or use the network. A tool takes `markdown` or `path`, never both.
-A missing file is a tool error (`isError: true`). The tool text is the same JSON as `--json`.
+What the tools may do:
+
+- `render_markdown`, `render_html`, `outline`, `stats` and `validate` only read: a document
+  given as `markdown` (text) or `path` (a file), never both.
+- `export_html` and `export_pdf` write one file, at the `output` path the caller gives: it must
+  have the right extension (`.html`, `.pdf`), its folder must exist, it can't be the document
+  itself, and an existing file is never replaced unless `overwrite` is true.
+- `open_in_hashmark` opens a file or folder in the Hashmark app.
+
+No tool uses the network. `tools/list` marks each one with MCP's hints (`readOnlyHint`,
+`destructiveHint: false`, `openWorldHint: false`). Paths may be absolute, `~/…`, or relative to
+the server's working directory. A document may be up to 64 MB.
+
+The Mermaid check in `validate` runs in a hidden web view inside the `hashmark` process (no
+window, no Dock icon), with the app's copy of Mermaid. `export_pdf` and `open_in_hashmark` ask
+the Hashmark app (launched if needed; for an export, in the background and without a window).
 
 Point the client at the `hashmark` binary inside the app.
 
@@ -198,49 +213,74 @@ command = "/Applications/Hashmark.app/Contents/Helpers/hashmark"
 args = ["mcp"]
 ```
 
+### Results and errors
+
+A tool's result is one JSON object as text, the same object `--json` prints, with `isError`
+false. A tool that fails has `isError` true and the error object:
+`{"ok":false,"error":{"code":"…","message":"…"}}`.
+
+| Code | When |
+| --- | --- |
+| `invalid_arguments` | a missing, unknown or wrongly typed argument; both `markdown` and `path`; a bad `output` |
+| `no_input` | no file (or a folder) at `path` |
+| `not_text` | the file isn't text in an encoding Hashmark reads |
+| `too_large` | the file is over 64 MB |
+| `output_exists` | a file is already at `output` and `overwrite` isn't true |
+| `write_failed` | `export_html` couldn't write `output` |
+| `export_failed` | the app couldn't make the PDF |
+| `open_failed` | the app couldn't open the file |
+| `unavailable` | the Hashmark app can't be found or didn't answer |
+
+Protocol errors are JSON-RPC errors: `-32700` (not JSON), `-32600` (not a request), `-32601`
+(unknown method), `-32602` (unknown tool, or `tools/call` without a name).
+
 ### Tools
 
-No property is required. `additionalProperties` is false on every schema.
+Every tool takes `markdown` or `path` (except `open_in_hashmark`, which takes `path`).
+`additionalProperties` is false on every schema.
 
-**render_markdown** — terminal rendering, the same as `hashmark cat`.
+**render_markdown**: the document as `hashmark cat` prints it.
+Arguments: `styled` (ANSI styling, default false), `width` (wrap at this many columns, at least
+20; default no wrapping), `front_matter` (default false).
+Result: `{"command":"cat","text":"…","styled":false,"width":null,"ok":true}`.
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `markdown` | string | Markdown source. Use this or `path`, not both. |
-| `path` | string | Path of a Markdown file to read. Use this or `markdown`, not both. |
-| `styled` | boolean | ANSI styling. Default false. |
-| `width` | integer | Wrap at this many columns (at least 20). Omit for no wrapping. |
-| `front_matter` | boolean | Include YAML front matter. Default false. |
+**render_html**: sanitized HTML, as the preview shows it. A fragment, or with `page: true` a
+self-contained page (math fonts inside it, no scripts, nothing loaded from outside it).
+Arguments: `page`, `title`, `front_matter`.
+Result: `{"command":"html","html":"…","page":false,"ok":true}`.
 
-**render_html** — sanitized HTML. A fragment, or a page with `page: true` (no scripts, no network).
+**outline**: the headings, as the outline sidebar lists them.
+Result: `{"command":"outline","headings":[{"level":1,"title":"…","line":1,"anchor":"…"}],"ok":true}`.
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `markdown` | string | Markdown source. Use this or `path`, not both. |
-| `path` | string | Path of a Markdown file to read. Use this or `markdown`, not both. |
-| `front_matter` | boolean | Include YAML front matter. Default false. |
-| `page` | boolean | Wrap the fragment in a standalone HTML page. Default false. |
-| `title` | string | Page title, used only with `page: true`. |
+**stats**: the status bar's counts (230 words a minute).
+Result: `{"command":"stats","words":0,"characters":0,"reading_minutes":0,"words_per_minute":230,"ok":true}`.
 
-**outline** — headings: `level`, `title`, 1-based `line`, `anchor`.
+**validate**: what renders wrong. Each problem has a `kind`, a 1-based source `line` and a
+`message`:
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `markdown` | string | Markdown source. Use this or `path`, not both. |
-| `path` | string | Path of a Markdown file to read. Use this or `markdown`, not both. |
-| `front_matter` | boolean | Ignored. Headings come from the body. |
+| Kind | Problem |
+| --- | --- |
+| `math` | KaTeX can't typeset it (KaTeX's message) |
+| `mermaid` | the diagram doesn't parse (Mermaid's message) |
+| `table` | the delimiter row doesn't match the header (not a table at all), a row has more cells than the header (dropped) or fewer (empty), or rows of pipes have no delimiter row (shown as text) |
+| `link` | a relative link or image whose file doesn't exist |
+| `anchor` | a `#anchor` link with no heading or anchor of that name in the document |
 
-**stats** — `words`, `characters`, `reading_minutes`, `words_per_minute` (230).
+`checked` says what could be checked: relative links only for a `path` (they resolve from its
+folder), Mermaid only with the app's renderer.
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `markdown` | string | Markdown source. Use this or `path`, not both. |
-| `path` | string | Path of a Markdown file to read. Use this or `markdown`, not both. |
+```json
+{"command":"validate","valid":false,"ok":true,
+ "problems":[{"kind":"math","line":3,"message":"KaTeX parse error: Expected '}', got 'EOF' at end of input: \\frac{1}{"}],
+ "checked":{"anchors":true,"links":true,"math":true,"mermaid":true,"tables":true}}
+```
 
-**validate** — the file can be read and rendered. Reports `valid`, `headings` (a count),
-`words`, and `characters`. Does not modify the file.
+**export_html**: File ▸ Export as HTML. Arguments: `output` (required), `overwrite`, `title`.
+Result: `{"command":"export_html","path":"/…/out.html","bytes":12345,"ok":true}`.
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `markdown` | string | Markdown source. Use this or `path`, not both. |
-| `path` | string | Path of a Markdown file to read. Use this or `markdown`, not both. |
+**export_pdf**: File ▸ Export as PDF, made by the app (paginated, with math and diagrams).
+Arguments: `output` (required), `overwrite`, `title`.
+Result: `{"command":"export_pdf","path":"/…/out.pdf","bytes":12345,"ok":true}`.
+
+**open_in_hashmark**: opens `path` in the app.
+Result: `{"command":"open","path":"/…/notes.md","ok":true}`.

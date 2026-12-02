@@ -127,11 +127,13 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
   HashmarkCLI:
     # The `hashmark` command line tool (HashmarkCLI/main.swift; parsing and rendering are in
-    # HashmarkCore/CLI). Uses the app's HashmarkCore framework.
+    # HashmarkCore/CLI). Uses the app's HashmarkCore framework. `hashmark mcp` checks Mermaid
+    # diagrams with the app's renderer (a hidden web view; the script comes from the app bundle).
     type: tool
     platform: macOS
     sources:
       - path: HashmarkCLI
+      - path: Hashmark/Preview/MermaidRenderer.swift
     dependencies:
       - target: HashmarkCore
         embed: false

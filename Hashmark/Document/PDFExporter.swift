@@ -33,6 +33,26 @@ final class PDFExporter: NSObject {
     /// Keeps a running export alive until it finishes.
     private static var running: Set<PDFExporter> = []
 
+    /// File ▸ Export as PDF for a document that isn't open (the `hashmark` tool's export): the
+    /// whole document rendered, diagrams drawn, printed in parts and joined into `url`. Relative
+    /// images resolve from `directory`. Calls `completion` on the main thread.
+    static func export(markdown: String, title: String, directory: URL?, to url: URL,
+                       completion: @escaping (Result<Void, Error>) -> Void) {
+        MarkdownRenderer.renderInBackground(markdown, options: RenderOptions()) { rendered in
+            DispatchQueue.main.async {
+                let finish = {
+                    let html = HTMLSanitizer.resolvingDiagrams(in: rendered.html, sources: rendered.pendingDiagrams)
+                    let printInfo = NSPrintInfo.shared.copy() as! NSPrintInfo
+                    make(html: html, title: title, directory: directory, printInfo: printInfo) { exporter in
+                        exporter.run(to: url, completion: completion)
+                    }
+                }
+                let unfinished = rendered.pendingDiagrams.filter { HTMLSanitizer.diagramMarkup(for: $0) == nil }
+                if unfinished.isEmpty { finish() } else { MermaidRenderer.shared.render(unfinished) { finish() } }
+            }
+        }
+    }
+
     /// Splits the HTML into parts in the background (tens of MB take a moment), then calls back on the main thread.
     static func make(html: String, title: String, directory: URL?, printInfo: NSPrintInfo,
                      completion: @escaping (PDFExporter) -> Void) {

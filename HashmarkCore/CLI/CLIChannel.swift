@@ -15,10 +15,19 @@ public enum CLIChannel {
         Notification.Name("com.toddw.Hashmark.cli.closed.\(token)")
     }
 
+    /// Set in the environment of an app the tool launched only to do a job (an export): the app
+    /// then opens no untitled window at launch.
+    public static let backgroundLaunchVariable = "HASHMARK_CLI_BACKGROUND"
+
     public enum Key {
         public static let token = "token"
-        /// "open" (paths) or "untitled" (file: piped input, written to the spool directory).
+        /// "open" (paths), "untitled" (file: piped input, written to the spool directory) or
+        /// "export-pdf" (file: the Markdown; output: where the PDF goes; title).
         public static let action = "action"
+        public static let output = "output"
+        /// Export only: replace a file already at `output` (otherwise that's an error).
+        public static let overwrite = "overwrite"
+        public static let title = "title"
         public static let paths = "paths"
         public static let file = "file"
         public static let wait = "wait"

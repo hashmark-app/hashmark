@@ -2,7 +2,7 @@ import AppKit
 import HashmarkCore
 
 /// `hashmark`: open documents in Hashmark from the terminal, wait for them (EDITOR), open piped
-/// input, print a document, or serve read-only tools over MCP. See `CLIInvocation` for the grammar.
+/// input, print a document, or serve Hashmark's tools over MCP. See `CLIInvocation` for the grammar.
 
 enum ExitCode {
     static let ok: Int32 = 0
@@ -15,11 +15,7 @@ enum ExitCode {
 /// Human text on standard error, or one JSON object when `--json` was set. Always exits.
 func fail(_ message: String, _ code: Int32, jsonCode: String = "error") -> Never {
     if jsonOutput {
-        let payload = CLIJSON.error(code: jsonCode, message: message)
-        // standardError can be the same descriptor as standard output (a terminal). Writing the
-        // JSON there would land on standard output. Duplicate it so the error stays on stderr.
-        let err = FileHandle(fileDescriptor: dup(STDERR_FILENO), closeOnDealloc: true)
-        err.write(CLIJSON.data(payload))
+        FileHandle.standardError.write(CLIJSON.data(CLIJSON.error(code: jsonCode, message: message)))
     } else {
         FileHandle.standardError.write(Data("hashmark: \(message)\n".utf8))
     }
@@ -62,8 +58,7 @@ case .stats(let request):
 case .html(let request):
     exit(DocumentCommand.html(request))
 case .mcp:
-    MCPServer.run()
-    exit(ExitCode.ok)
+    MCPHost.serve() // never returns
 case .open(let request):
     exit(Opener.run(request))
 }
@@ -82,7 +77,8 @@ func emit(json: [String: Any], plain: String) {
 enum Cat {
     static func run(_ request: CatRequest) -> Int32 {
         let text = readDocument(path: request.path)
-        let terminal = isatty(STDOUT_FILENO) != 0
+        // JSON is read by programs: styling and wrapping only when asked for.
+        let terminal = !jsonOutput && isatty(STDOUT_FILENO) != 0
         let styled: Bool
         switch request.color {
         case .always: styled = true
@@ -191,19 +187,13 @@ enum AppLocator {
             .sorted { ($0.launchDate ?? .distantPast) > ($1.launchDate ?? .distantPast) }
     }
 
-    /// The app launched (or brought forward, if it's already running).
-    static func launch(_ url: URL) -> NSRunningApplication? {
-        var launched: NSRunningApplication?
-        var done = false
+    /// The app launched (or brought forward, if it's already running). `background`: not brought
+    /// forward, and no untitled window at launch (it's been started to do a job, such as an export).
+    static func launch(_ url: URL, background: Bool = false) async -> NSRunningApplication? {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, _ in
-            launched = app
-            done = true
-        }
-        let deadline = Date().addingTimeInterval(15)
-        while !done && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-        return launched
+        configuration.activates = !background
+        if background { configuration.environment = [CLIChannel.backgroundLaunchVariable: "1"] }
+        return try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
     }
 }
 
@@ -211,11 +201,7 @@ enum AppLocator {
 
 enum Opener {
     static func run(_ request: OpenRequest) -> Int32 {
-        guard let appURL = AppLocator.appURL else { fail("can't find Hashmark.app", ExitCode.unavailable, jsonCode: "unavailable") }
-        // HASHMARK_CLI_NO_ACTIVATE=1 leaves the app where it is (the tests use it: making the test
-        // host frontmost changes how AppKit behaves in later tests).
-        let activate = ProcessInfo.processInfo.environment["HASHMARK_CLI_NO_ACTIVATE"] != "1"
-        var userInfo: [String: Any] = [CLIChannel.Key.wait: request.wait, CLIChannel.Key.activate: activate]
+        var userInfo: [String: Any] = [CLIChannel.Key.wait: request.wait]
         if request.readStandardInput {
             let data = FileHandle.standardInput.readDataToEndOfFile()
             do {
@@ -237,19 +223,16 @@ enum Opener {
             userInfo[CLIChannel.Key.action] = "open"
             userInfo[CLIChannel.Key.paths] = paths
         }
-        // The running app; if several copies of it are running, the newest that answers.
-        let copies = AppLocator.runningCopies(of: appURL)
-        for (index, app) in copies.enumerated() {
-            let last = index == copies.count - 1
-            if let result = send(userInfo, to: app, wait: request.wait, timeout: last ? 20 : 4) { return finishOpen(request, result) }
+        do {
+            try AppChannel.deliver(userInfo, wait: request.wait)
+        } catch AppChannel.Failure.unavailable(let message) {
+            fail(message, ExitCode.unavailable, jsonCode: "unavailable")
+        } catch AppChannel.Failure.failed(let message) {
+            fail(message, ExitCode.failure, jsonCode: "open_failed")
+        } catch {
+            fail(error.localizedDescription, ExitCode.failure, jsonCode: "open_failed")
         }
-        guard copies.isEmpty, let app = AppLocator.launch(appURL) else {
-            fail("Hashmark didn't respond", ExitCode.unavailable, jsonCode: "unavailable")
-        }
-        guard let result = send(userInfo, to: app, wait: request.wait, timeout: 20) else {
-            fail("Hashmark didn't respond", ExitCode.unavailable, jsonCode: "unavailable")
-        }
-        return finishOpen(request, result)
+        return finishOpen(request, ExitCode.ok)
     }
 
     /// After a successful open, `--json` reports what was asked for. The human output stays empty.
@@ -277,36 +260,98 @@ enum Opener {
         return file
     }
 
-    /// Sends the request to one app process; nil if it didn't answer within `timeout`.
-    static func send(_ info: [String: Any], to app: NSRunningApplication, wait: Bool, timeout: TimeInterval) -> Int32? {
+}
+
+/// Requests to the running app (launched if needed) over `CLIChannel`. Throws instead of exiting,
+/// so the MCP server can report a failure and carry on.
+enum AppChannel {
+    enum Failure: Error {
+        /// No app, or it didn't answer.
+        case unavailable(String)
+        /// The app answered with an error.
+        case failed(String)
+    }
+
+    /// Delivers `info` and returns once the app has acknowledged it (and, with `wait`, once the
+    /// documents' windows have closed). For the one-shot commands: it turns the run loop until
+    /// the asynchronous delivery is done.
+    static func deliver(_ info: [String: Any], wait: Bool, background: Bool = false, timeout: TimeInterval = 20) throws {
+        var result: Result<Void, Error>?
+        Task { @MainActor in
+            do {
+                try await request(info, wait: wait, background: background, timeout: timeout)
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+        }
+        while result == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        try result?.get()
+    }
+
+    /// The same, for code already running on the main actor (the MCP server): it waits by
+    /// suspending, so the main thread stays free to receive the app's answer.
+    /// `background`: launch without activating or opening an untitled window (exports).
+    /// `timeout`: how long the app may take to acknowledge.
+    @MainActor
+    static func request(_ info: [String: Any], wait: Bool, background: Bool = false, timeout: TimeInterval = 20) async throws {
+        guard let appURL = AppLocator.appURL else { throw Failure.unavailable("can't find Hashmark.app") }
+        // HASHMARK_CLI_NO_ACTIVATE=1 leaves the app where it is (the tests use it: making the test
+        // host frontmost changes how AppKit behaves in later tests).
+        let activate = !background && ProcessInfo.processInfo.environment["HASHMARK_CLI_NO_ACTIVATE"] != "1"
+        var userInfo = info
+        userInfo[CLIChannel.Key.activate] = activate
+        let copies = AppLocator.runningCopies(of: appURL)
+        for (index, app) in copies.enumerated() {
+            let last = index == copies.count - 1
+            if try await send(userInfo, to: app, wait: wait, timeout: last ? max(timeout, 20) : 4) { return }
+        }
+        guard copies.isEmpty, let app = await AppLocator.launch(appURL, background: background) else {
+            throw Failure.unavailable("Hashmark didn't respond")
+        }
+        guard try await send(userInfo, to: app, wait: wait, timeout: max(timeout, 20)) else { throw Failure.unavailable("Hashmark didn't respond") }
+    }
+
+    /// Answers to one request, filled in by the notification observers. Only touched on the main
+    /// thread (distributed notifications arrive on its run loop), hence unchecked.
+    private final class Answer: @unchecked Sendable {
+        var acknowledged = false, closed = false
+        var error: String?
+    }
+
+    /// Sends the request to one app process; false if it didn't answer within `timeout`.
+    @MainActor
+    private static func send(_ info: [String: Any], to app: NSRunningApplication, wait: Bool, timeout: TimeInterval) async throws -> Bool {
         let token = UUID().uuidString
         var userInfo = info
         userInfo[CLIChannel.Key.token] = token
         let center = DistributedNotificationCenter.default()
-        var acknowledged = false, closed = false
-        var error: String?
-        let ackObserver = center.addObserver(forName: CLIChannel.acknowledgementName(token: token), object: nil, queue: .main) { note in
-            acknowledged = true
-            error = note.userInfo?[CLIChannel.Key.error] as? String
+        let answer = Answer()
+        // No queue: the observers run on the main thread as the notifications arrive, whether or
+        // not the main queue is busy.
+        let ackObserver = center.addObserver(forName: CLIChannel.acknowledgementName(token: token), object: nil, queue: nil) { note in
+            answer.error = note.userInfo?[CLIChannel.Key.error] as? String
+            answer.acknowledged = true
         }
-        let closedObserver = center.addObserver(forName: CLIChannel.closedName(token: token), object: nil, queue: .main) { _ in closed = true }
+        let closedObserver = center.addObserver(forName: CLIChannel.closedName(token: token), object: nil, queue: nil) { _ in answer.closed = true }
         defer {
             center.removeObserver(ackObserver)
             center.removeObserver(closedObserver)
         }
-        // The request is posted until it's acknowledged (the app may still be starting).
+        // The request is posted until it's acknowledged (the app may still be starting; it acts on
+        // each token once).
         let name = CLIChannel.requestName(processIdentifier: app.processIdentifier)
         let deadline = Date().addingTimeInterval(timeout)
-        while !acknowledged {
-            guard Date() < deadline, !app.isTerminated else { return nil }
+        while !answer.acknowledged {
+            guard Date() < deadline, !app.isTerminated else { return false }
             center.postNotificationName(name, object: nil, userInfo: userInfo, deliverImmediately: true)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        if let error { fail(error, ExitCode.failure, jsonCode: "open_failed") }
+        if let error = answer.error { throw Failure.failed(error) }
         if info[CLIChannel.Key.activate] as? Bool ?? true { app.activate() }
-        guard wait else { return ExitCode.ok }
+        guard wait else { return true }
         signal(SIGINT, SIG_DFL)
-        while !closed && !app.isTerminated { RunLoop.main.run(until: Date().addingTimeInterval(0.25)) }
-        return ExitCode.ok
+        while !answer.closed && !app.isTerminated { try? await Task.sleep(nanoseconds: 250_000_000) }
+        return true
     }
 }
