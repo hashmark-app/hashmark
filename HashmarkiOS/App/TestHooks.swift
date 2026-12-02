@@ -88,6 +88,21 @@ enum ReaderSample {
     - **1.1**: heights in feet or metres.
     - **1.0**: first release.
 
+    ## Stations
+
+    Every station has an id, a name and the datum its heights are measured from.
+
+    | Id | Station | Datum |
+    | --- | --- | --- |
+    | TP-001 | Kelp Point | Chart datum |
+    | TP-002 | Gull Reef | Chart datum |
+    | TP-003 | Driftwood Bay | Mean low water |
+    | TP-004 | Lantern Cove | Chart datum |
+    | TP-005 | Saltmarsh Inlet | Mean low water |
+    | TP-006 | Heron Spit | Chart datum |
+
+    Heights are in metres unless you ask for feet.
+
     ## License
 
     MIT. The tide tables are the ones you load.
