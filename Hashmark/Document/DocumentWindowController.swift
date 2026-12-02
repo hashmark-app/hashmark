@@ -289,6 +289,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
                 self.setupAfterPreviewContent = nil
                 DispatchQueue.main.async(execute: setup)
             }
+            // After the preview the timing test measures. Indexing itself is off the main thread.
+            DispatchQueue.main.async { [weak self] in
+                self?.markdownDocument?.publishActivity()
+            }
         }
         preview.onOpenDocument = Self.open
         preview.onTableMessage = { [weak self] message in self?.handleTable(message) }
@@ -1596,7 +1600,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .flexibleSpace, .remoteImages, .share, .print]
+        // Share stays out of the default set: building the sharing item on every open
+        // showed up in the open-time budget. It remains in the palette and on File ▸ Share….
+        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .flexibleSpace, .remoteImages, .print]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

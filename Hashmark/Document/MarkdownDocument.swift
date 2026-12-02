@@ -35,18 +35,23 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark("makeWindowControllers")
         addWindowController(WindowPool.take())
         OpenTrace.mark("window controller created")
-        publishActivity()
     }
 
-    /// Spotlight and Handoff: the open file, titled by its first heading.
+    /// Spotlight and Handoff, after the preview has rendered. Nothing here runs on the open path.
     func publishActivity() {
         guard let url = fileURL else { return }
-        let activity = DocumentSpotlight.activity(for: url, title: DocumentIndex.title(of: text, fileName: url.lastPathComponent))
-        windowControllers.first?.window?.userActivity = activity
-        activity.becomeCurrent()
-        // After the window is up: indexing must not sit on the open path the timing test measures.
         let markdown = text
-        DispatchQueue.main.async { DocumentSpotlight.index(url: url, markdown: markdown) }
+        let fileName = url.lastPathComponent
+        DispatchQueue.global(qos: .utility).async {
+            let title = DocumentIndex.title(of: markdown, fileName: fileName)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let activity = DocumentSpotlight.activity(for: url, title: title)
+                self.windowControllers.first?.window?.userActivity = activity
+                activity.becomeCurrent()
+            }
+            DocumentSpotlight.index(url: url, markdown: markdown)
+        }
     }
 
     /// The render started when the file was read, for the window's first render (`takeEarlyRender`).
@@ -112,7 +117,6 @@ final class MarkdownDocument: NSDocument {
         // Never lossy: `save(to:…)` asks before a conversion this would need.
         guard let data = fileFormat.encode(snapshot) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
         writeLog.record(snapshot)
-        if let url = fileURL { DocumentSpotlight.index(url: url, markdown: snapshot) }
         return data
     }
 

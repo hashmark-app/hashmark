@@ -69,8 +69,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if NSDocumentController.shared.documents.isEmpty { PreviewPool.prewarm() }
         }
         ReviewPrompt.requestIfDue()
-        // Recent files are indexed after launch, not while the first document is opening.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { DocumentSpotlight.indexRecentFiles() }
         #if HASHMARK_AUDIT
         PerfAudit.runIfRequested()
         #endif

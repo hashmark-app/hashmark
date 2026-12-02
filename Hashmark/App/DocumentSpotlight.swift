@@ -36,7 +36,7 @@ enum DocumentSpotlight {
         CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: [url.path]) { _ in }
     }
 
-    /// Reindexes every recent file that is still on disk. Called at launch, off the first frame.
+    /// Reindexes recent files on a utility queue. Nothing here runs during document open.
     static func indexRecentFiles() {
         let urls = NSDocumentController.shared.recentDocumentURLs
         DispatchQueue.global(qos: .utility).async {
