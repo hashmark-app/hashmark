@@ -31,11 +31,14 @@ final class AccessibilityAuditUITests: XCTestCase {
         try app.performAccessibilityAudit { issue in
             let element = issue.element
             // A hit-area issue on the document's own text is WebKit exposing a glyph, not a control.
-            if issue.auditType == .hitRegion, element?.elementType == .staticText,
+            if issue.auditType == .hitRegion, let element, element.elementType == .staticText,
                page.exists, page.staticTexts.matching(NSPredicate(format: "label == %@", element.label)).count > 0 { return true }
             if issue.auditType == .sufficientElementDescription, issue.compactDescription.contains("human-readable"),
                let element, element.elementType == .staticText,
                page.exists, page.staticTexts.matching(NSPredicate(format: "label == %@", element.label)).count > 0 { return true }
+            // The document browser is the system's (UIDocumentBrowserViewController): its own
+            // controls, such as the list view's column headers, use a DOC. identifier.
+            if let identifier = element?.identifier, identifier.hasPrefix("DOC.") { return true }
             let line = "AUDIT \(name): \(issue.compactDescription) | \(element.map { "\($0.elementType.rawValue) '\($0.label)' id=\($0.identifier)" } ?? "no element")"
             lines.append(line)
             print(line)
