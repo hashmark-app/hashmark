@@ -1,0 +1,68 @@
+# Build and unit tests on every pull request and every push to main.
+#
+# Ad-hoc signing (Config/Signing.xcconfig without a Signing.local.xcconfig): no team, no secrets.
+# Left out, because a hosted runner can't run them:
+#   - HashmarkUITests and HashmarkiOSUITests (UI tests and accessibility audits): they need
+#     Automation Mode and Accessibility permission, which need a person at the Mac.
+#   - HashmarkTests/PerformanceTests: wall-clock open-time limits; a shared VM isn't the Mac they
+#     are set for.
+# The CLI round trips (CLIRoundTripTests, MCPEndToEndTests' app requests) skip themselves in the
+# sandboxed Debug app, as they do locally.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and unit tests
+    # GitHub's Xcode 27 image (Apple silicon). Its default is Xcode 27.1; the project is built
+    # with 27.2, selected below.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Mac unit tests
+        run: |
+          xcodebuild test -project Hashmark.xcodeproj -scheme Hashmark \
+            -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+            -resultBundlePath build/mac-unit.xcresult \
+            -only-testing:HashmarkTests -skip-testing:HashmarkTests/PerformanceTests
+
+      - name: Direct build (the direct download's configuration, ad-hoc signed)
+        run: |
+          xcodebuild build -project Hashmark.xcodeproj -scheme Hashmark -configuration Direct \
+            -destination 'generic/platform=macOS' -derivedDataPath build/DerivedData
+          test -x build/DerivedData/Build/Products/Direct/Hashmark.app/Contents/Helpers/hashmark
+
+      - name: iOS unit tests
+        run: |
+          xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
+            -resultBundlePath build/ios-unit.xcresult \
+            -only-testing:HashmarkiOSTests
+
+      - name: Keep the test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: build/*.xcresult
+          retention-days: 7
