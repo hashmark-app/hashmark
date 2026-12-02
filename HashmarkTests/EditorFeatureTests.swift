@@ -362,6 +362,10 @@ final class PolishTests: XCTestCase {
         XCTAssertEqual(stats(1440).summary, "331,200 words", "a day or more: word count only")
         XCTAssertTrue(stats(1440).detail(locale: en).hasSuffix("Reading time: 1 day (at 230 words a minute)"))
         XCTAssertTrue(stats(1439).detail(locale: en).contains("Reading time: 23 hr, 59 min"))
+        // The tooltip groups its counts in the locale it's given.
+        let counts = DocumentStatistics(words: 1_234, characters: 5_678, readingMinutes: 5)
+        XCTAssertTrue(counts.detail(locale: Locale(identifier: "de_DE")).contains("1.234"), counts.detail(locale: Locale(identifier: "de_DE")))
+        XCTAssertTrue(counts.detail(locale: Locale(identifier: "de_DE")).contains("5.678"))
     }
 
     /// The 10 MB audit document (1,407,030 words): 6,118 minutes, shown as days and hours.

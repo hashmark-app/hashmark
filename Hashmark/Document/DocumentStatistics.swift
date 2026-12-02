@@ -41,13 +41,8 @@ struct DocumentStatistics: Equatable {
 
     /// The status bar's tooltip: the full counts, including a reading time of any length.
     func detail(locale: Locale = .current) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.locale = locale
-        let w = formatter.string(from: NSNumber(value: words)) ?? String(words)
-        let c = formatter.string(from: NSNumber(value: characters)) ?? String(characters)
-        let wordText = Self.count(words, one: "1 word", other: "%@ words")
-        let characterText = Self.count(characters, one: "1 character", other: "%@ characters")
+        let wordText = Self.count(words, one: "1 word", other: "%@ words", locale: locale)
+        let characterText = Self.count(characters, one: "1 character", other: "%@ characters", locale: locale)
         var text = L10n.format("%1$@, %2$@", wordText, characterText)
         if let time = Self.readingTimeText(minutes: readingMinutes, locale: locale) {
             text += "\n" + L10n.format("Reading time: %@ (at %lld words a minute)", time, Self.wordsPerMinute)
@@ -58,10 +53,12 @@ struct DocumentStatistics: Equatable {
     static let minutesPerDay = 24 * 60
 
     /// A count with the catalog's singular and plural. The number is grouped for the locale.
-    static func count(_ value: Int, one: String.LocalizationValue, other: String.LocalizationValue) -> String {
+    static func count(_ value: Int, one: String.LocalizationValue, other: String.LocalizationValue,
+                      locale: Locale = .current) -> String {
         if value == 1 { return L10n.text(one) }
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
+        formatter.locale = locale
         let grouped = formatter.string(from: NSNumber(value: value)) ?? String(value)
         return L10n.format(other, grouped)
     }
