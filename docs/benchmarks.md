@@ -192,9 +192,11 @@ something useful is on screen in under a second while the rest renders.
   editor screen under 200 ms; warm preview first screen under 200 ms (500 ms from 5 MB); cold
   launch to a visible document under 500 ms; no main-thread stall over 100 ms once a window is
   up; and every whole document in the preview within 60 s.
-- `scripts/measure-export.sh` (Release) exports the 10 MB audit document to PDF and prints it;
-  it fails if the export takes 30 s or more, shows no progress, or stalls the main thread over
-  100 ms, or if either PDF is missing the start or end.
+- `scripts/measure-export.sh` (Release) exports the 10 MB audit document to PDF and prints it.
+  It fails unless the export stays under 30 s with margin (under 24 s on a quiet machine),
+  the app's footprint stays under 800 MB with margin (under 640 MB), progress is shown and
+  moves and is gone afterwards, the main thread never stalls over 100 ms, no `Hashmark-PDF`
+  temp directory is left, print finishes under 60 s, and both PDFs contain the start and end.
 - `LargeDocumentTests` (XCTest, Debug) checks:
   - rendering scales linearly (16,000 versus 2,000 blocks must stay under 20× slower;
     quadratic was 64×);

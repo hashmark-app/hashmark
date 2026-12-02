@@ -273,6 +273,12 @@ final class PreviewController: NSObject {
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: world, completionHandler: completion)
     }
 
+    /// Calls `completion` once this web view's page has loaded. The next print web view waits
+    /// for this, so several do not start on one turn of the run loop.
+    func whenPageReady(_ completion: @escaping () -> Void) {
+        if isReady { completion() } else { readyCallbacks.append(completion) }
+    }
+
     /// Calls `completion` once the page's math fonts are loaded (all of KaTeX's faces, when the
     /// page has math), so printing never catches a fallback font.
     func whenMathFontsLoaded(_ completion: @escaping () -> Void) {

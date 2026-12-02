@@ -5,7 +5,8 @@ import XCTest
 @testable import HashmarkCore
 
 /// Export as PDF and printing of large documents, which are printed in parts (PDFExporter).
-/// The 10 MB timing bar (< 30 s, progress shown) is checked in Release by scripts/measure-export.sh.
+/// The 10 MB timing bar (under 30 s, with margin, progress shown, no temp files left) is
+/// checked in Release by scripts/measure-export.sh. Debug is too slow to hold that bar.
 final class PDFExportTests: XCTestCase {
 
     func testChunkerJoinsBackToTheOriginalAndCutsBeforeHeadings() {
@@ -43,6 +44,13 @@ final class PDFExportTests: XCTestCase {
 
     func testSmallDocumentIsOnePart() {
         XCTAssertEqual(HTMLChunker.parts(of: "<p>Hello</p>", targetBytes: 1_000), ["<p>Hello</p>"])
+    }
+
+    /// Half the cores left a 10 MB export on four web views, which is the 30 s bar with no margin.
+    func testALargeExportUsesMoreThanHalfTheCores() {
+        XCTAssertEqual(PDFExporter.workerCount(parts: 106, cores: 8), 6)
+        XCTAssertEqual(PDFExporter.workerCount(parts: 106, cores: 4), 2)
+        XCTAssertEqual(PDFExporter.workerCount(parts: 1, cores: 8), 1)
     }
 
     /// A document exported in parts: every part's pages, in order, with their web links, and

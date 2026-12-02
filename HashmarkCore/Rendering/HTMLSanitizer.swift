@@ -505,8 +505,8 @@ public enum HTMLSanitizer {
     }
 
     /// Rendered math, as the preview shows it.
-    public static func mathMarkup(_ tex: String, display: Bool) -> String {
-        "<span class=\"mdr-math\(display ? " mdr-math-display" : "")\">" + ScriptEngine.shared.renderMath(tex, display: display) + "</span>"
+    public static func mathMarkup(_ tex: String, display: Bool, output: String = "htmlAndMathml") -> String {
+        "<span class=\"mdr-math\(display ? " mdr-math-display" : "")\">" + ScriptEngine.shared.renderMath(tex, display: display, output: output) + "</span>"
     }
 
     /// Math left for the preview to render as it nears the screen (see `RenderOptions.eagerMathLimit`).
@@ -518,7 +518,14 @@ public enum HTMLSanitizer {
 
     /// The HTML with every math placeholder rendered: for export, print and anything else
     /// shown without the preview's bridge.
-    public static func resolvingMath(in html: String) -> String {
+    ///
+    /// Print and PDF ask KaTeX for HTML only on math the preview has not rendered yet. Math
+    /// already in the page keeps its MathML: dropping it changes how WebKit paginates.
+    public static func resolvingMath(in html: String, output: String = "htmlAndMathml") -> String {
+        resolvingMathPlaceholders(in: html, output: output)
+    }
+
+    private static func resolvingMathPlaceholders(in html: String, output: String) -> String {
         guard html.contains(mathPlaceholderPrefix) else { return html }
         // Find the placeholders, render them on several threads, then put them in place.
         var pieces: [Substring] = []          // text between placeholders
@@ -540,7 +547,7 @@ public enum HTMLSanitizer {
         rendered.withUnsafeMutableBufferPointer { buffer in
             let out = buffer
             DispatchQueue.concurrentPerform(iterations: math.count) { i in
-                if let m = math[i] { out[i] = mathMarkup(m.tex, display: m.display) }
+                if let m = math[i] { out[i] = mathMarkup(m.tex, display: m.display, output: output) }
             }
         }
         var result = ""

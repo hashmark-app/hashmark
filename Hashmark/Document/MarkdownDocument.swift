@@ -366,7 +366,10 @@ final class MarkdownDocument: NSDocument {
         let url = folder.appendingPathComponent(((displayName as NSString).deletingPathExtension) + ".pdf")
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { presentError(error); return }
         controller.makePDF(to: url, message: L10n.format("Preparing “%@” for printing…", displayName)) { [weak self] ok in
-            guard let self, ok else { return }
+            guard let self, ok else {
+                try? FileManager.default.removeItem(at: folder)
+                return
+            }
             self.printPDF = url
             ready()
         }

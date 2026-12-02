@@ -34,6 +34,18 @@ final class LazyMathTests: XCTestCase {
         let visibleText = lazy.replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression)
         XCTAssertFalse(visibleText.contains("\\frac"), "TeX is only in the placeholder's attribute, never shown as text")
         XCTAssertEqual(HTMLSanitizer.resolvingMath(in: lazy), eager)
+        // Print and PDF ask KaTeX for HTML only on math the preview has not rendered yet.
+        // Math already rendered keeps its MathML: dropping it changes pagination.
+        let printed = HTMLSanitizer.resolvingMath(in: lazy, output: "html")
+        XCTAssertTrue(printed.contains("class=\"katex\""), "the painted math is still KaTeX")
+        XCTAssertTrue(printed.contains("katex-html"), "the visible layout markup stays")
+        XCTAssertNotEqual(printed, eager)
+        XCTAssertTrue(eager.contains("katex-mathml"), "math the preview already rendered keeps its MathML")
+        XCTAssertEqual(HTMLSanitizer.resolvingMath(in: eager, output: "html"), eager)
+        let one = HTMLSanitizer.mathMarkup("x_{1} = \\frac{1}{2}", display: false, output: "html")
+        XCTAssertFalse(one.contains("katex-mathml"), "export math is HTML only")
+        XCTAssertFalse(one.contains("<math"), "no MathML element in export math")
+        XCTAssertTrue(one.contains("katex-html"), "the painted layout stays")
         // Attribute escaping round-trips awkward TeX.
         let odd = "a<b \\text{\"q\" & 'p'} `c`"
         let placeholder = HTMLSanitizer.mathPlaceholder(odd, display: false)

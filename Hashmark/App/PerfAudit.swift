@@ -120,6 +120,8 @@ enum PerfAudit {
                         info.dictionary()[NSPrintInfo.AttributeKey.allPages] = false
                     }
                     let t0 = now()
+                    let memoryBefore = OpenTrace.footprintMB()
+                    var peakMemory = memoryBefore
                     // What the user sees meanwhile: the progress bar in the status bar, every 0.5 s.
                     var samples: [[String: Any]] = []
                     var exporting = true
@@ -127,8 +129,11 @@ enum PerfAudit {
                         guard exporting else { return }
                         let strip = findView(in: c.window?.contentView) { $0.accessibilityIdentifier() == "exportProgress" }
                         let bar = strip.flatMap { findView(in: $0) { $0 is NSProgressIndicator } } as? NSProgressIndicator
+                        let memory = OpenTrace.footprintMB()
+                        if memory > peakMemory { peakMemory = memory }
                         samples.append(["s": ((now() - t0) / 100).rounded() / 10, "shown": strip != nil && strip?.isHiddenOrHasHiddenAncestor == false,
-                                        "fraction": ((bar?.doubleValue ?? -1) * 100).rounded() / 100])
+                                        "fraction": ((bar?.doubleValue ?? -1) * 100).rounded() / 100,
+                                        "memoryMB": (memory * 10).rounded() / 10])
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { sample() }
                     }
                     sample()
@@ -138,6 +143,8 @@ enum PerfAudit {
                         var summary = pdfSummary(pdfURL, ok: ok, ms: now() - t0)
                         summary["progressSamples"] = samples
                         summary["progressStillShownAfter"] = leftShown
+                        summary["memoryBeforeMB"] = (memoryBefore * 10).rounded() / 10
+                        summary["peakMemoryMB"] = (peakMemory * 10).rounded() / 10
                         results["exportPDF"] = summary
                         log(String(format: "export PDF done in %.1f s", (now() - t0) / 1000)); done()
                     }

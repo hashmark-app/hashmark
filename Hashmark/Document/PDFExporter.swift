@@ -14,6 +14,11 @@ final class PDFExporter: NSObject {
     /// HTML bytes per part. A part prints in about a second; much larger parts get slower per page.
     static var partBytes = 300_000
 
+    /// How many parts print at once. Six was the most that still left the main thread free.
+    static func workerCount(parts: Int, cores: Int) -> Int {
+        min(parts, max(1, min(6, cores - 2)))
+    }
+
     let progress: Progress
     private let parts: [String]
     private let directory: URL?
@@ -92,10 +97,11 @@ final class PDFExporter: NSObject {
         } catch {
             return finish(.failure(error))
         }
-        // Enough web views to use the Mac's cores (each has its own web content process),
-        // leaving one for joining.
+        // Each part is its own web content process. Half the cores left a 10 MB export
+        // (about 100 parts) waiting on four web views, at the 30 s bar. Leave two cores
+        // for the app and the joiner, and cap at six: more views stalled the main thread.
         let cores = ProcessInfo.processInfo.activeProcessorCount
-        var count = min(parts.count, max(1, min(6, cores / 2)))
+        var count = Self.workerCount(parts: parts.count, cores: cores)
         #if HASHMARK_AUDIT
         if let n = Int(ProcessInfo.processInfo.environment["HASHMARK_AUDIT_PDF_WORKERS"] ?? "") { count = min(parts.count, n) }
         #endif
@@ -103,14 +109,17 @@ final class PDFExporter: NSObject {
         addWorkers(count)
     }
 
-    /// One web view at a time, each on its own turn of the run loop: creating several at once
-    /// held up the main thread for over 100 ms.
+    /// One web view at a time, and only after the previous one's page is ready. Creating
+    /// several on the same turn, or starting the next before the first had loaded, held the
+    /// main thread for over 100 ms.
     private func addWorkers(_ remaining: Int) {
         guard remaining > 0, !finished, nextPart < parts.count else { return }
         let worker = Worker(directory: directory)
         workers.append(worker)
         startNextPart(on: worker)
-        DispatchQueue.main.async { [weak self] in self?.addWorkers(remaining - 1) }
+        worker.preview.whenPageReady { [weak self] in
+            DispatchQueue.main.async { self?.addWorkers(remaining - 1) }
+        }
     }
 
     func cancel() {
@@ -187,6 +196,7 @@ final class PDFExporter: NSObject {
             if let keep = ProcessInfo.processInfo.environment["HASHMARK_AUDIT_KEEP_PDF_PARTS"] {
                 try? FileManager.default.removeItem(atPath: keep)
                 try? FileManager.default.moveItem(atPath: workDirectory.path, toPath: keep)
+                return
             }
             #endif
             try? FileManager.default.removeItem(at: workDirectory)
@@ -226,7 +236,7 @@ final class PDFExporter: NSObject {
             // Math the preview renders lazily is rendered for print here, a part at a time.
             guard !html.contains("mdr-math-pending") else {
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let resolved = HTMLSanitizer.resolvingMath(in: html)
+                    let resolved = HTMLSanitizer.resolvingMath(in: html, output: "html")
                     DispatchQueue.main.async { [weak self] in self?.print(resolved, printInfo: printInfo, completion: completion) }
                 }
                 return

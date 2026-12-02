@@ -1381,7 +1381,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             let finish = {
                 DispatchQueue.global(qos: .userInitiated).async {
                     var html = HTMLSanitizer.resolvingDiagrams(in: rendered.html, sources: rendered.pendingDiagrams)
-                    if resolvingMath { html = HTMLSanitizer.resolvingMath(in: html) }
+                    if resolvingMath { html = HTMLSanitizer.resolvingMath(in: html, output: "html") }
                     DispatchQueue.main.async { completion(html) }
                 }
             }

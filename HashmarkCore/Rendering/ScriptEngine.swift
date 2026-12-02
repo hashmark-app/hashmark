@@ -185,19 +185,22 @@ public final class ScriptEngine {
     /// Sanitized KaTeX HTML for `tex` (with its MathML, for VoiceOver), or an escaped error marker. Safe on any thread: when the
     /// shared context is busy (another render, or other parts of an export), the math renders
     /// in one of a few extra KaTeX-only contexts instead of waiting.
-    public func renderMath(_ tex: String, display: Bool) -> String {
-        let key = "\(display ? "D" : "I")\u{0}\(tex)" as NSString
+    ///
+    /// `output` is `html` for print and PDF export. Those pages are painted, not read by
+    /// VoiceOver, and KaTeX's HTML-only output is about half the markup of `htmlAndMathml`.
+    public func renderMath(_ tex: String, display: Bool, output: String = "htmlAndMathml") -> String {
+        let key = "\(output == "html" ? "H" : display ? "D" : "I")\u{0}\(tex)" as NSString
         if let cached = mathCache.object(forKey: key) { return cached as String } // NSCache is thread-safe
         let html: String
         if lock.try() {
-            html = Self.renderMath(tex, display: display, in: loadedContext())
+            html = Self.renderMath(tex, display: display, output: output, in: loadedContext())
             lock.unlock()
         } else if let extra = takeMathContext() {
-            html = Self.renderMath(tex, display: display, in: extra)
+            html = Self.renderMath(tex, display: display, output: output, in: extra)
             returnMathContext(extra)
         } else {
             lock.lock()
-            html = Self.renderMath(tex, display: display, in: loadedContext())
+            html = Self.renderMath(tex, display: display, output: output, in: loadedContext())
             lock.unlock()
         }
         mathCache.setObject(html as NSString, forKey: key)
@@ -230,12 +233,12 @@ public final class ScriptEngine {
         mathPoolLock.unlock()
     }
 
-    private static func renderMath(_ tex: String, display: Bool, in context: JSContext?) -> String {
+    private static func renderMath(_ tex: String, display: Bool, output: String, in context: JSContext?) -> String {
         var html = mathError(tex, display: display, message: "Math could not be rendered")
         if let context, let katex = context.objectForKeyedSubscript("katex"),
            let options = JSValue(object: [
                "displayMode": display,
-               "output": "htmlAndMathml",
+               "output": output,
                "throwOnError": true,
                "trust": false,
                "strict": "ignore",

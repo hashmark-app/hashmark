@@ -37,14 +37,17 @@ On screen it doesn't matter (math renders as it nears the screen; scrolling is u
 does matter for Export as PDF and Print, which render every expression: on the 10 MB document,
 export went from 21.6 to 27.6 s (the bar is 30 s) and print from 37.1 to 43.7 s
 (`scripts/measure-export.sh`, Release, load 1.5). A PDF doesn't need the MathML kept for
-VoiceOver, so export and print could ask KaTeX for HTML only.
+VoiceOver. Export and print ask KaTeX for HTML only on math the preview has not rendered
+yet; math already in the page keeps its MathML, because dropping it changes pagination.
+A large export prints on six web views instead of four.
 
 ## Order for what's left
 
 1. **File handling (item 1).** Never losing text comes first: tests for a file deleted or
    renamed while open, and saving in the encoding the file was read in.
-2. **Export and print math cost.** HTML-only math for export and print, to get the 10 MB export
-   back from the edge of its 30 s bar.
+2. **Export and print math cost.** Export and print ask KaTeX for HTML only on math the
+   preview has not rendered yet, and a large export uses six web views.
+   `scripts/measure-export.sh` checks the 30 s bar with margin.
 3. **VoiceOver pass over the preview (14).** A person with VoiceOver, then the fixes it finds.
 4. **Small gaps with existing features:** tests for tabs, full screen and window restore (12),
    typewriter scrolling (21), print margins (17) and a dropped CSV (6); a dark Typewriter theme,
