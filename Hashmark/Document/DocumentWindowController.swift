@@ -497,7 +497,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     func textDidChange(_ notification: Notification) {
         guard !isApplyingDocumentText else { return }
         markdownDocument?.editorDidChangeText(textView.string)
-        if !terminalTip.isHidden { updateTerminalTip() }
+        if terminalTipInstalled, !terminalTip.isHidden { updateTerminalTip() }
         scheduleRender(immediately: false)
         updateStatistics(immediately: false)
         textView.updateFocusDimming()
@@ -875,9 +875,27 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     // MARK: Terminal tip
 
+    /// Built the first time an empty window needs it, so a window opening a file never pays
+    /// for it (its symbol image is slow to load on a fresh launch).
+    private var terminalTipInstalled = false
+
     private func updateTerminalTip() {
-        terminalTip.isHidden = !TerminalTip.shows(hasFile: markdownDocument?.fileURL != nil,
-                                                  isEmpty: (textView.textStorage?.length ?? 0) == 0)
+        let shows = TerminalTip.shows(hasFile: markdownDocument?.fileURL != nil,
+                                      isEmpty: (textView.textStorage?.length ?? 0) == 0)
+        if shows, !terminalTipInstalled, savedLabel.superview === statusBar, vimPositionLabel.superview === statusBar {
+            terminalTipInstalled = true
+            statusBar.addSubview(terminalTip)
+            let centered = terminalTip.centerXAnchor.constraint(equalTo: statusBar.centerXAnchor)
+            centered.priority = .defaultLow
+            NSLayoutConstraint.activate([
+                centered,
+                terminalTip.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+                terminalTip.leadingAnchor.constraint(greaterThanOrEqualTo: savedLabel.trailingAnchor, constant: 14),
+                terminalTip.trailingAnchor.constraint(lessThanOrEqualTo: vimPositionLabel.leadingAnchor, constant: -14),
+            ])
+        }
+        guard terminalTipInstalled else { return }
+        terminalTip.isHidden = !shows
     }
 
     @objc func openTerminalTip(_ sender: Any?) {
@@ -1135,7 +1153,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         savedLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         wordCountLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusBar.addSubview(folderAccessButton)
-        statusBar.addSubview(terminalTip)
         container.addSubview(content)
         container.addSubview(separator)
         container.addSubview(statusBar)
@@ -1162,13 +1179,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             vimModeLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             vimPositionLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -10),
             vimPositionLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
-            terminalTip.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
-            terminalTip.leadingAnchor.constraint(greaterThanOrEqualTo: savedLabel.trailingAnchor, constant: 14),
-            terminalTip.trailingAnchor.constraint(lessThanOrEqualTo: vimPositionLabel.leadingAnchor, constant: -14),
         ])
-        let centered = terminalTip.centerXAnchor.constraint(equalTo: statusBar.centerXAnchor)
-        centered.priority = .defaultLow
-        centered.isActive = true
         return container
     }
 
