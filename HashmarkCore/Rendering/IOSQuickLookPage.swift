@@ -4,8 +4,8 @@ import UIKit
 import WebKit
 #endif
 
-/// The page Files shows for a Markdown preview or thumbnail. Same renderer and stylesheet
-/// as the iOS reader, including light and dark (`color-scheme`).
+/// The page drawn for a Files thumbnail of a Markdown note. Same renderer and stylesheet as
+/// the iOS reader.
 public enum IOSQuickLookPage {
     /// The reader's extra CSS, copied so the extension does not link the app target.
     public static let readerCSS = """

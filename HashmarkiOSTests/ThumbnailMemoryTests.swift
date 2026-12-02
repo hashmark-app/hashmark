@@ -30,15 +30,9 @@ final class ThumbnailMemoryTests: XCTestCase {
         XCTAssertFalse(html.contains("@font-face"), "an icon of a long file does not embed math fonts")
         XCTAssertLessThan(html.utf8.count, 80_000, "the icon page stays a prefix, not the whole megabyte")
         // The extension's own peak is logged while Files asks for this file
-        // (`page drawn, peak N MB` from com.toddw.Hashmark.Thumbnail). The thumbnail
-        // limit is 120 MB. This assertion is the page-size bound the extension uses.
+        // (`page drawn, peak N MB` from com.toddw.Hashmark.Thumbnail; about 32 MB is the
+        // thumbnail limit). This assertion is the page-size bound the extension uses.
         print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(size) byte file")
-
-        // The preview extension builds this same page from the first 64 KB. Drawing it
-        // here is the work that page does. The extension's own peak is the log line.
-        let previewHTML = IOSQuickLookPage.html(markdown: try IOSQuickLookPage.markdownStart(of: url, characters: 32_000), title: "one-mb", eagerMathLimit: 8)
-        XCTAssertLessThan(previewHTML.utf8.count, 500_000)
-        print("PREVIEW-PAGE \(previewHTML.utf8.count) bytes from \(size) byte file")
     }
 
     /// A long file's start is cut at a character boundary and decoded like the reader decodes
