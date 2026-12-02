@@ -66,6 +66,9 @@ final class CLIServer: NSObject {
             acknowledge(token, error: errors.isEmpty ? nil : errors.joined(separator: "\n"))
         }
         for url in urls {
+            // The tool names a path. The sandbox accepts it only when this process already has
+            // a bookmark (the file was opened here before) or the tool was launched by the app.
+            SandboxAccess.begin(url)
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
                 FolderOpener.open(url) { document in

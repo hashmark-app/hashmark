@@ -44,6 +44,9 @@ enum MediaImporter {
     /// Files already inside the document's folder are referenced where they are.
     static func place(_ file: URL, documentDirectory: URL) throws -> String {
         if let relative = relativePath(of: file, in: documentDirectory) { return relative }
+        // A dropped file is user-selected. Copying it beside the document needs the document
+        // folder's bookmark, taken when the document was opened.
+        SandboxAccess.begin(documentDirectory)
         let folder = kind(of: file) == .video ? "videos" : "images"
         let destinationFolder = documentDirectory.appendingPathComponent(folder, isDirectory: true)
         try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
@@ -54,6 +57,7 @@ enum MediaImporter {
 
     /// Saves pasted image data as `images/image-<date>.<ext>`.
     static func save(_ data: Data, fileExtension: String, documentDirectory: URL, date: Date = Date()) throws -> String {
+        SandboxAccess.begin(documentDirectory)
         let folder = documentDirectory.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let formatter = DateFormatter()

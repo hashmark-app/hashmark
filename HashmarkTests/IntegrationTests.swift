@@ -36,6 +36,20 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(DocumentIndex.spotlightContent("short"), "short")
     }
 
+    /// A file opened once is bookmarked. A later read uses that bookmark, and an image saved
+    /// beside the file is inside the folder bookmark (the sandbox grant for related files).
+    func testARememberedFileAndItsSiblingImageStayReadable() throws {
+        let dir = try makeTempDirectory()
+        let file = dir.appendingPathComponent("Note.md")
+        try "# Note\n".write(to: file, atomically: true, encoding: .utf8)
+        SandboxAccess.remember(file)
+        XCTAssertTrue(SandboxAccess.begin(file))
+        XCTAssertEqual(try String(contentsOf: file), "# Note\n")
+        let pasted = try MediaImporter.save(Data([0x89, 0x50, 0x4e, 0x47]), fileExtension: "png", documentDirectory: dir, date: Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertTrue(pasted.hasPrefix("images/"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(pasted).path))
+    }
+
     func testNewNoteFromSelectionOpensAnUntitledDocument() throws {
         let opened = NSDocumentController.shared.documents.count
         XCTAssertTrue(SelectionService.openNote(with: "# From a selection\n\nHello."))

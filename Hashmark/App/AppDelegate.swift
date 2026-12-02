@@ -79,9 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         LiveReloadSelfTest.runIfRequested()
         #endif
         if let path = ProcessInfo.processInfo.environment["MDR_OPEN_FILE"] {
-            NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: path), display: true) { _, _, error in
+            let url = URL(fileURLWithPath: path)
+            // A path in the environment is not a sandbox grant. begin uses a bookmark if a
+            // previous launch stored one; a UI test's temp file has none, and the open fails.
+            // That failure is recorded (docs/sandbox.md), not papered over with a temporary exception.
+            SandboxAccess.begin(url)
+            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
                 if let error { NSApp.presentError(error) }
-                ScreenshotHooks.run(for: URL(fileURLWithPath: path))
+                ScreenshotHooks.run(for: url)
             }
         }
     }
@@ -97,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Spotlight and Handoff resume here. The activity names the file; the document controller opens it.
     func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
         guard let url = DocumentSpotlight.url(from: userActivity) else { return false }
+        SandboxAccess.begin(url)
         NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
             if let error { NSApp.presentError(error) }
         }
@@ -153,6 +159,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } catch {
             NSApp.presentError(error)
         }
+    }
+}
+
+/// Access to files the user already chose, kept across launches.
+///
+/// Opening a file (the Open panel, Finder, Spotlight, Shortcuts, or a document restored by
+/// AppKit) grants access for this process. A bookmark is what makes Open Recent and the next
+/// launch able to read it again. Related files beside the document (images/, videos/, a sibling
+/// the preview links) are reached by bookmarking the document's folder, which is the scope the
+/// user already granted by opening the file.
+enum SandboxAccess {
+    private static let key = "SecurityScopedBookmarks"
+    /// Resolved URLs kept alive for the process. Stopping one drops access to that file.
+    private static var open: [String: URL] = [:]
+
+    /// Remembers `url` and starts using the bookmark now, so a later read in this process
+    /// (a recent file, a sibling image) does not depend on the original grant still being held.
+    static func remember(_ url: URL) {
+        guard url.isFileURL, !url.path.isEmpty else { return }
+        let scoped = url.resolvingSymlinksInPath().standardizedFileURL
+        store(bookmark(for: scoped), path: scoped.path)
+        // The folder covers images/ and videos/ beside the file, and a rename of the file
+        // inside that folder. A file at the volume root has no parent worth bookmarking.
+        let folder = scoped.deletingLastPathComponent()
+        if folder.path != scoped.path {
+            store(bookmark(for: folder), path: folder.path)
+        }
+        _ = begin(scoped)
+    }
+
+    /// Starts security-scoped access for a file opened without a fresh user choice: Open Recent,
+    /// window restore, or a path named by the command-line tool. True when the file can be read.
+    @discardableResult
+    static func begin(_ url: URL) -> Bool {
+        let scoped = url.resolvingSymlinksInPath().standardizedFileURL
+        if open[scoped.path] != nil { return true }
+        if let resolved = resolve(path: scoped.path) ?? resolve(path: scoped.deletingLastPathComponent().path) {
+            let started = resolved.startAccessingSecurityScopedResource()
+            if started { open[scoped.path] = resolved }
+            return started || FileManager.default.isReadableFile(atPath: scoped.path)
+        }
+        // Already inside a grant (the Open panel, or a test writing its own temp file).
+        return FileManager.default.isReadableFile(atPath: scoped.path)
+    }
+
+    /// Whether this process is running inside the App Sandbox.
+    static var isSandboxed: Bool {
+        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    }
+
+    /// A bookmark AppKit can put in restorable state. Nil when this process cannot bookmark it.
+    static func bookmark(for url: URL) -> Data? {
+        let scoped = url.resolvingSymlinksInPath().standardizedFileURL
+        return try? scoped.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    private static func store(_ data: Data?, path: String) {
+        guard let data else { return }
+        var stored = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
+        stored[path] = data
+        if stored.count > 64 {
+            let keep = Set(NSDocumentController.shared.recentDocumentURLs.prefix(40).map(\.path))
+            stored = stored.filter { keep.contains($0.key) || $0.key == path || keep.contains(URL(fileURLWithPath: $0.key).deletingLastPathComponent().path) }
+        }
+        UserDefaults.standard.set(stored, forKey: key)
+    }
+
+    private static func resolve(path: String) -> URL? {
+        let stored = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
+        guard let data = stored[path] else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else {
+            return nil
+        }
+        if stale, let fresh = bookmark(for: url) { store(fresh, path: path) }
+        return url
     }
 }
 

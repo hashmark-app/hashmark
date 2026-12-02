@@ -144,6 +144,8 @@ enum FolderOpener {
             target = readme
         }
         guard let target else { completion?(nil); return }
+        SandboxAccess.remember(folder)
+        SandboxAccess.begin(target)
         NSDocumentController.shared.openDocument(withContentsOf: target, display: true) { document, _, error in
             if let error { NSApp.presentError(error) }
             (document as? MarkdownDocument)?.mainController?.showFiles(nil)

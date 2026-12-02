@@ -34,6 +34,9 @@ final class MarkdownDocument: NSDocument {
     override func makeWindowControllers() {
         OpenTrace.mark("makeWindowControllers")
         addWindowController(WindowPool.take())
+        // The open grant is still held here. Bookmarking now is what Open Recent and the next
+        // launch use; images/ beside the file are inside the folder bookmark.
+        if let url = fileURL { SandboxAccess.remember(url) }
         OpenTrace.mark("window controller created")
     }
 
@@ -154,6 +157,9 @@ final class MarkdownDocument: NSDocument {
             completionHandler(error)
         }
         if Thread.isMainThread, destination == fileURL { syncModificationDateIfUnchanged(at: destination) }
+        // Save As and Export write somewhere the sandbox has not seen yet only after a panel.
+        // Remembering the destination covers the next launch, and images saved beside it.
+        SandboxAccess.remember(destination)
         if fileFormat.canEncode(text) { return super.save(to: destination, ofType: typeName, for: saveOperation, completionHandler: finish) }
         // The text has characters the file's encoding can't hold: never convert unasked.
         if autosave { return completionHandler(CocoaError(.userCancelled)) }
@@ -280,7 +286,11 @@ final class MarkdownDocument: NSDocument {
     /// Reads the file in one go. (NSDocument maps it into memory, and touching a freshly copied
     /// 10 MB file page by page took ~20 ms; one read takes ~4 ms.)
     override func read(from url: URL, ofType typeName: String) throws {
+        // A restored window or an Open Recent item has no fresh Open-panel grant. The bookmark
+        // from the last time this file was opened is what the sandbox accepts.
+        SandboxAccess.begin(url)
         try read(from: Data(contentsOf: url), ofType: typeName)
+        SandboxAccess.remember(url)
     }
 
     override func read(from data: Data, ofType typeName: String) throws {

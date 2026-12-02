@@ -59,6 +59,8 @@ struct OpenInHashmarkIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         // A file Shortcuts passes as data only (no location on disk) can't be opened in place.
         guard let url = file.fileURL else { throw OpenInHashmarkError.notAFile }
+        // Shortcuts hands over a security-scoped URL. Remember it so a later Open Recent works.
+        SandboxAccess.remember(url)
         try await Self.open(url)
         return .result()
     }

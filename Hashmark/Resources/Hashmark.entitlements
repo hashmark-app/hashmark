@@ -2,5 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- App Store requires the Mac app to be sandboxed. Each key is justified in docs/sandbox.md. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Open, Save, and Export panels, and files Finder, Spotlight, Shortcuts, and Services hand over. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Window restore and Open Recent: access that outlives the process that received the file. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- WebKit's content process (same reason as the thumbnail extension), and View > Load Remote
+	     Images & Video. The page CSP still blocks script and connections. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- The security tests listen on 127.0.0.1 to prove the preview makes no request it should
+	     not. The shipping app does not listen; this key is what lets that test server bind.
+	     See docs/sandbox.md. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
 </dict>
 </plist>
