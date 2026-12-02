@@ -24,7 +24,7 @@ struct DocumentStatistics: Equatable {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         let n = formatter.string(from: NSNumber(value: words)) ?? String(words)
-        var wordText = words == 1 ? L10n.text("1 word") : L10n.format("%@ words", n)
+        var wordText = Self.count(words, one: "1 word", other: "%@ words")
         if let goal, goal > 0 {
             let total = formatter.string(from: NSNumber(value: goal)) ?? String(goal)
             let percent = min(999, words * 100 / goal)
@@ -46,8 +46,8 @@ struct DocumentStatistics: Equatable {
         formatter.locale = locale
         let w = formatter.string(from: NSNumber(value: words)) ?? String(words)
         let c = formatter.string(from: NSNumber(value: characters)) ?? String(characters)
-        let wordText = words == 1 ? L10n.text("1 word") : L10n.format("%@ words", w)
-        let characterText = characters == 1 ? L10n.text("1 character") : L10n.format("%@ characters", c)
+        let wordText = Self.count(words, one: "1 word", other: "%@ words")
+        let characterText = Self.count(characters, one: "1 character", other: "%@ characters")
         var text = L10n.format("%1$@, %2$@", wordText, characterText)
         if let time = Self.readingTimeText(minutes: readingMinutes, locale: locale) {
             text += "\n" + L10n.format("Reading time: %@ (at %lld words a minute)", time, Self.wordsPerMinute)
@@ -56,6 +56,15 @@ struct DocumentStatistics: Equatable {
     }
 
     static let minutesPerDay = 24 * 60
+
+    /// A count with the catalog's singular and plural. The number is grouped for the locale.
+    static func count(_ value: Int, one: String.LocalizationValue, other: String.LocalizationValue) -> String {
+        if value == 1 { return L10n.text(one) }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let grouped = formatter.string(from: NSNumber(value: value)) ?? String(value)
+        return L10n.format(other, grouped)
+    }
 
     /// Reading time as people say it, localized: minutes under an hour ("12 min"), hours and
     /// minutes under a day ("1 hr, 40 min", "3 hr"), then days and hours to the nearest hour

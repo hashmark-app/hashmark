@@ -42,6 +42,11 @@ final class OutlineViewController: UITableViewController {
         content.textProperties.font = .preferredFont(forTextStyle: heading.level == minimumLevel ? .headline : .body)
         content.textProperties.adjustsFontForContentSizeCategory = true
         content.textProperties.numberOfLines = 0
+        content.secondaryText = L10n.format("Heading level %lld", heading.level)
+        content.secondaryTextProperties.font = .preferredFont(forTextStyle: .caption1)
+        content.secondaryTextProperties.color = .secondaryLabel
+        content.secondaryTextProperties.adjustsFontForContentSizeCategory = true
+        content.secondaryTextProperties.numberOfLines = 0
         content.directionalLayoutMargins.leading = CGFloat(heading.level - minimumLevel) * 16
         cell.contentConfiguration = content
         cell.accessibilityLabel = Self.accessibilityLabel(for: heading)

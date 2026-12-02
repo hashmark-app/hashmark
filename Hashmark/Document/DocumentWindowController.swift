@@ -224,7 +224,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         sidebarItem?.isCollapsed = !AppSettings.showSidebar
         OpenTrace.mark("content set")
         window.setFrame(frame, display: false)
-        if !window.setFrameUsingName("MarkdownDocumentWindow") { window.center() }
+        // The pseudo-locale doubles every catalog string. A restored narrow frame would clip the
+        // status line, so that launch uses a known-wide window instead of the saved frame.
+        if ProcessInfo.processInfo.environment["HASHMARK_PSEUDO_LOCALE"] == "1" {
+            window.setFrame(NSRect(x: 80, y: 80, width: 1280, height: 800), display: false)
+        } else if !window.setFrameUsingName("MarkdownDocumentWindow") {
+            window.center()
+        }
         window.delegate = self
 
         // The real toolbar from the start: swapping in its controls after the first frame saved
@@ -1026,7 +1032,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             label.font = font
             // secondaryLabelColor fails the accessibility contrast audit on the status bar.
             label.textColor = .labelColor
-            label.lineBreakMode = .byTruncatingTail
+            // A long translation wraps to a second line rather than being cut off.
+            label.lineBreakMode = .byWordWrapping
+            label.maximumNumberOfLines = 2
             label.translatesAutoresizingMaskIntoConstraints = false
             statusBar.addSubview(label)
         }
@@ -1038,6 +1046,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         vimPositionLabel.alignment = .right
         vimPositionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         savedLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        wordCountLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         container.addSubview(content)
         container.addSubview(separator)
         container.addSubview(statusBar)
@@ -1052,7 +1061,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             statusBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            statusBar.heightAnchor.constraint(equalToConstant: 22),
+            statusBar.heightAnchor.constraint(greaterThanOrEqualToConstant: 22),
             wordCountLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 10),
             wordCountLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             savedLabel.leadingAnchor.constraint(equalTo: wordCountLabel.trailingAnchor, constant: 14),

@@ -5,8 +5,9 @@ options:
     macOS: "14.0"
     iOS: "17.0"
   developmentLanguage: en
-  # Services, the open-document activity and the English catalog live in this worktree.
-  # XcodeGen 2.46 writes knownRegions from the catalog listed as a resource below, plus Base.
+  # Languages: en, es, fr, de, ja, zh-Hans, pt-BR, ko, it.
+  # XcodeGen 2.46 has no knownRegions option. It writes knownRegions from the
+  # locales in the string catalogs listed as resources below, plus Base.
   createIntermediateGroups: true
 configFiles:
   Debug: Config/Signing.xcconfig
@@ -92,7 +93,11 @@ targets:
         # Shipped compressed (see "Compress Mermaid" below); the original stays in the repo.
         excludes:
           - "Resources/Vendor/mermaid.min.js"
+      # String catalogs. Listed here so a regenerate keeps them in the app's resources
+      # even if a later exclude drops the Resources folder.
       - path: Hashmark/Resources/Localizable.xcstrings
+        buildPhase: resources
+      - path: Hashmark/Resources/InfoPlist.xcstrings
         buildPhase: resources
     postCompileScripts:
       - name: Compress Mermaid
@@ -163,6 +168,8 @@ targets:
     platform: macOS
     sources:
       - path: HashmarkQuickLook
+      - path: HashmarkQuickLook/InfoPlist.xcstrings
+        buildPhase: resources
     dependencies:
       # Links the framework embedded in the app (not a second copy).
       - target: HashmarkCore
@@ -183,6 +190,8 @@ targets:
     platform: macOS
     sources:
       - path: HashmarkThumbnail
+      - path: HashmarkThumbnail/InfoPlist.xcstrings
+        buildPhase: resources
     dependencies:
       # Links the framework embedded in the app (not a second copy).
       - target: HashmarkCore
@@ -323,6 +332,10 @@ targets:
       # images next to the document) and the hidden Mermaid renderer.
       - path: Hashmark/Preview/PreviewSchemeHandler.swift
       - path: Hashmark/Preview/MermaidRenderer.swift
+      - path: HashmarkiOS/Localizable.xcstrings
+        buildPhase: resources
+      - path: HashmarkiOS/InfoPlist.xcstrings
+        buildPhase: resources
     postCompileScripts:
       - name: Compress Mermaid
         script: |

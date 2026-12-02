@@ -67,9 +67,16 @@ final class VimEngine {
     var isVisual: Bool { mode == .visual || mode == .visualLine }
     var usesBlockCursor: Bool { mode == .normal }
 
-    /// Vim's own mode names, localized. Unit tests that compare the English forms run in English.
+    /// Vim's own status text, localized. Unit tests that compare the English forms run in English.
     private static func modeLabel(_ key: String.LocalizationValue) -> String {
-        let value = String(localized: key, bundle: .main)
+        widen(String(localized: key, bundle: .main))
+    }
+
+    private static func modeFormat(_ key: String.LocalizationValue, _ arguments: CVarArg...) -> String {
+        widen(String(format: String(localized: key, bundle: .main), locale: .current, arguments: arguments))
+    }
+
+    private static func widen(_ value: String) -> String {
         guard ProcessInfo.processInfo.environment["HASHMARK_PSEUDO_LOCALE"] == "1", !value.isEmpty else { return value }
         return "⟦\(value)\(value)⟧"
     }
@@ -589,7 +596,7 @@ final class VimEngine {
             for _ in 0..<c { q = paragraph(from: q, forward: m == .paragraphForward) }
             return Target(pos: q)
         case .searchNext(let reverse):
-            guard let s = lastSearch else { message = "E35: No previous regular expression"; return nil }
+            guard let s = lastSearch else { message = Self.modeLabel("E35: No previous regular expression"); return nil }
             guard let q = search(s.pattern, forward: reverse ? !s.forward : s.forward, from: p, count: c) else { return nil }
             return Target(pos: q)
         }
@@ -1072,7 +1079,7 @@ final class VimEngine {
             } else if command.hasPrefix("noh") || command.hasPrefix("set") {
                 return
             } else {
-                message = "E492: Not an editor command: \(command)"
+                message = Self.modeFormat("E492: Not an editor command: %@", command)
             }
         }
     }
@@ -1089,15 +1096,15 @@ final class VimEngine {
         }
         let hits = regex.matches(in: text as String, range: NSRange(location: 0, length: n)).map(\.range.location)
         guard let first = hits.first, let last = hits.last else {
-            message = "E486: Pattern not found: \(pattern)"
+            message = Self.modeFormat("E486: Pattern not found: %@", pattern)
             return nil
         }
         var q = p
         for _ in 0..<count {
             if forward {
-                if let hit = hits.first(where: { $0 > q }) { q = hit } else { q = first; message = "search hit BOTTOM, continuing at TOP" }
+                if let hit = hits.first(where: { $0 > q }) { q = hit } else { q = first; message = Self.modeLabel("search hit BOTTOM, continuing at TOP") }
             } else {
-                if let hit = hits.last(where: { $0 < q }) { q = hit } else { q = last; message = "search hit TOP, continuing at BOTTOM" }
+                if let hit = hits.last(where: { $0 < q }) { q = hit } else { q = last; message = Self.modeLabel("search hit TOP, continuing at BOTTOM") }
             }
         }
         return q

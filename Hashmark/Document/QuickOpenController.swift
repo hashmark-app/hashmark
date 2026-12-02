@@ -28,12 +28,12 @@ enum QuickOpenIndex {
     }
 
     static func fileCount(_ count: Int) -> String {
-        count == 1 ? L10n.text("1 Markdown file") : L10n.format("%lld Markdown files", count)
+        DocumentStatistics.count(count, one: "1 Markdown file", other: "%@ Markdown files")
     }
 
     static func searchStatus(files: Int, matches: Int) -> String {
         let filesText = fileCount(files)
-        let matchesText = matches == 1 ? L10n.text("1 text match") : L10n.format("%lld text matches", matches)
+        let matchesText = DocumentStatistics.count(matches, one: "1 text match", other: "%@ text matches")
         return L10n.format("%1$@ · %2$@", filesText, matchesText)
     }
 

@@ -49,6 +49,42 @@ final class ReaderUITests: XCTestCase {
         try audit(launch(appearance: "light", textSize: "UICTContentSizeCategoryAccessibilityXXXL"))
     }
 
+    /// Double-length catalog strings still fit the navigation bar and the outline.
+    func testPseudoLocaleNothingTruncated() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
+        app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = "light"
+        app.launchEnvironment["HASHMARK_PSEUDO_LOCALE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.webViews["reader.page"].waitForExistence(timeout: 20))
+        let outline = app.buttons["reader.outline"]
+        XCTAssertTrue(outline.waitForExistence(timeout: 10))
+        XCTAssertTrue(outline.label.contains("⟦"), "outline control was not widened: \(outline.label)")
+        let bar = app.navigationBars.firstMatch
+        XCTAssertTrue(bar.exists)
+        XCTAssertLessThanOrEqual(outline.frame.maxX, bar.frame.maxX + 1, "widened control runs off the bar")
+        XCTAssertGreaterThanOrEqual(outline.frame.minX, bar.frame.minX - 1)
+        try save(app.screenshot(), name: "iphone-reader")
+        outline.tap()
+        let heading = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "⟦")).firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "outline heading level was not widened")
+        XCTAssertGreaterThan(heading.frame.height, 10)
+        try save(app.screenshot(), name: "iphone-outline")
+    }
+
+    private func save(_ screenshot: XCUIScreenshot, name: String) throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("hashmark-l10n-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name + ".png")
+        try screenshot.pngRepresentation.write(to: url)
+        print("L10N_SHOT \(url.path)")
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testOutlineJumpsToAHeading() throws {
         let app = launch(appearance: "light")
         let outline = app.buttons["Outline"]
