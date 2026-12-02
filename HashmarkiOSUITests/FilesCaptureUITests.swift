@@ -8,7 +8,7 @@ final class FilesCaptureUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testCaptureFilesThumbnailsAndPreview() throws {
+    func testCaptureFilesThumbnails() throws {
         // The Tidepool notes live on the iPhone 15 Pro Max, in On My iPhone / Hashmark.
         let name = UIDevice.current.name
         try XCTSkipUnless(name.contains("Pro Max"), "Files capture runs on the seeded iPhone 15 Pro Max, not \(name)")

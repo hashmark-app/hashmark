@@ -20,6 +20,7 @@
 				<string>net.daringfireball.markdown</string>
 				<string>public.plain-text</string>
 			</array>
+			<key>QLIsDataBasedPreview</key><true/>
 			<key>QLSupportsSearchableItems</key><false/>
 		</dict>
 		<key>NSExtensionPointIdentifier</key><string>com.apple.quicklook.preview</string>

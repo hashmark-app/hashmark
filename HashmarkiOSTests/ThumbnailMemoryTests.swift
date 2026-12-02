@@ -3,8 +3,7 @@ import QuickLookThumbnailing
 import UIKit
 import XCTest
 
-/// The thumbnail page for a 1 MB file. The extension draws only a prefix, and only a few
-/// equations, so the work stays inside the thumbnail memory limit (120 MB).
+/// The thumbnail page for a 1 MB file. The extension draws a short prefix and no equations.
 final class ThumbnailMemoryTests: XCTestCase {
     func testOneMegabyteThumbnailPageStaysUnderTheLimit() throws {
         let paragraph = "The tide table lists height and time for every station on the coast. "
@@ -24,10 +23,10 @@ final class ThumbnailMemoryTests: XCTestCase {
         let text = data.count <= 1_048_576
             ? ((try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self))
             : String(decoding: data.prefix(65_536), as: UTF8.self)
-        let markdown = String(text.prefix(8_000))
+        let markdown = String(text.prefix(2_000))
         let html = IOSQuickLookPage.html(markdown: markdown, title: "one-mb", eagerMathLimit: 0)
 
-        XCTAssertLessThanOrEqual(markdown.utf8.count, 8_000)
+        XCTAssertLessThanOrEqual(markdown.utf8.count, 2_000)
         XCTAssertTrue(html.contains("<h1"), "the prefix still renders as a page")
         XCTAssertFalse(html.contains("class=\"katex"), "an icon of a long file does not typeset math")
         XCTAssertFalse(html.contains("@font-face"), "an icon of a long file does not embed math fonts")
@@ -35,7 +34,7 @@ final class ThumbnailMemoryTests: XCTestCase {
         // The extension's own peak is logged while Files asks for this file
         // (`page drawn, peak N MB` from com.toddw.Hashmark.Thumbnail). The thumbnail
         // limit is 120 MB. This assertion is the page-size bound the extension uses.
-        print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(data.count) byte file (extension limit 120 MB)")
+        print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(data.count) byte file")
 
         // The preview extension builds this same page from the first 64 KB. Drawing it
         // here is the work that page does. The extension's own peak is the log line.

@@ -47,13 +47,20 @@ Look; `pluginkit -e use|default`).
 ## iOS
 
 The iPhone and iPad reader embeds its own preview and thumbnail extensions
-(`HashmarkiOSQuickLook`, `HashmarkiOSThumbnail`). Files uses them for `.md` and `.markdown`.
-Both draw with `IOSQuickLookPage`, the reader's renderer and CSS, light and dark.
+(`HashmarkiOSQuickLook`, `HashmarkiOSThumbnail`). Files uses the thumbnail extension for
+`.md` and `.markdown`. Both draw with `IOSQuickLookPage`, the reader's renderer and CSS,
+light and dark.
 
-A thumbnail is the first 8,000 characters of the file. A preview is the first 64 KB, and at
-most eight equations. The rest of a long file is not rendered into the extension. On a 1 MB
-file the thumbnail extension peaked at 16.5 MB. The system limit for an iOS thumbnail
-extension is about 120 MB, and for a preview extension about 120 MB. Each one logs its
-footprint after the page is built:
+A thumbnail is the first 2,000 characters of the file. A preview is the first 64 KB, and at
+most eight equations. The rest of a long file is not rendered into the extension.
+
+On a 1 MB file the thumbnail extension peaked at 23.6 MB when it rendered the first 8,000
+characters (`footprint`, iPhone 15 Pro Max simulator). Drawing several notes in that same
+process peaked at 43.3 MB. The published jetsam cap for an iOS thumbnail extension is about
+32 MB, and this simulator does not report its own cap (`limit_bytes_remaining` is 0), so the
+prefix is 2,000 characters. Files on this simulator does not start the preview extension for
+`.md`; it shows its own text viewer. The same page builder, on the first 64 KB of that 1 MB
+file, peaked at 35.7 MB in a simulator process. The published cap for a preview extension is
+about 100 MB. Each extension logs its footprint after the page is built:
 
 `log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail" OR subsystem == "com.toddw.Hashmark.QuickLook"'`

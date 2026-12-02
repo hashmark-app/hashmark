@@ -7,7 +7,8 @@ import UIKit
 let thumbnailLog = Logger(subsystem: "com.toddw.Hashmark.Thumbnail", category: "thumbnail")
 
 /// Files thumbnails for Markdown: the start of the rendered page, light or dark with the system.
-/// The icon is the first 8,000 characters, so a 1 MB file is not rendered whole.
+/// The icon is the first 2,000 characters. Rendering 8,000 characters of a 1 MB file peaked
+/// at 23.6 MB in this extension. The published thumbnail jetsam cap is about 32 MB.
 final class ThumbnailProvider: QLThumbnailProvider {
     override init() {
         super.init()
@@ -22,7 +23,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
             let text = data.count <= 1_048_576
                 ? ((try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self))
                 : String(decoding: data.prefix(65_536), as: UTF8.self)
-            markdown = String(text.prefix(8_000))
+            markdown = String(text.prefix(2_000))
         } catch {
             handler(nil, error)
             return
