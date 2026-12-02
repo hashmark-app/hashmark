@@ -1,8 +1,13 @@
 # Hashmark
 
-A native macOS app (AppKit + WebKit) for writing, editing, viewing and printing Markdown. It opens untrusted files safely, collects nothing, and makes no network requests unless you ask.
+A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark` command.
 
 [hashmarkmd.com](https://hashmarkmd.com)
+
+<!-- App Store listing is not live yet. Replace the # with the App Store URL when it is. -->
+<a href="#">
+  <img src="docs/images/app-store-badge.svg" alt="Download on the App Store" height="40">
+</a>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
@@ -10,6 +15,49 @@ A native macOS app (AppKit + WebKit) for writing, editing, viewing and printing 
 </picture>
 
 ## Features
+
+**Mac**
+- Write in Editor, Split, Preview, or Live. Live hides Markdown syntax except on the line you are editing.
+- GitHub Flavored Markdown: tables, task lists, footnotes, alerts, and emoji. Syntax-highlighted code, LaTeX math, and Mermaid diagrams.
+- Paste a screenshot and it is saved next to the document. Paste from a web page, Notes, Pages, or a spreadsheet and get clean Markdown.
+- Edit tables in the preview. Focus mode, typewriter scrolling, word count, reading time, and word goals.
+- Vim key bindings and a command palette (⇧⌘P). Outline sidebar, folder browser, and search across files.
+- Quick Look and Finder thumbnails for `.md` files. Print, or export to PDF or HTML.
+- Opens untrusted files safely. A document cannot run code or make a network request unless you turn on remote images.
+
+**iPhone and iPad**
+- A reader for the same files: tables, code, math, and diagrams, in light and dark, at your text size.
+- Open from Files, iCloud Drive, or another app's share sheet. An outline of the headings: a sidebar on iPad, one tap away on iPhone.
+- VoiceOver reads headings with their level, and math as words. Links open in Safari. Images from the web load only if you turn them on.
+
+**Command line**
+- `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
+- `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, and export. It does not use the network. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
+
+```json
+{
+  "mcpServers": {
+    "hashmark": {
+      "command": "/Applications/Hashmark.app/Contents/Helpers/hashmark",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+## Languages
+
+English, Spanish, French, German, Japanese, Simplified Chinese, Brazilian Portuguese, Korean, and Italian. The name Hashmark is not translated.
+
+## Privacy
+
+No tracking, no account, no analytics. Hashmark makes no network request unless you turn on remote images (and video, on the Mac). A report you send includes only the app version, the system version, and the Mac model, never the document, and nothing is sent on its own.
+
+## License
+
+[MIT](LICENSE).
+
+## Features in detail
 
 **Views**
 - **Editor** (⌘1), **Split** (⌘2, the preview scrolls with the editor), **Preview** (⌘3) and **Live** (⌘4). Live is a single pane where formatting appears as you type: Markdown syntax is hidden except on the line you're editing, and checkboxes, bullets, rules, quote bars and local images are drawn inline. Clicking a checkbox toggles it.
@@ -116,13 +164,15 @@ Every layer is tested on its own against a real WKWebView, with a local HTTP ser
 
 ## Building
 
-Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requires Xcode 15 or later (macOS 14, iOS 17) and [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46. `project.yml` is the project. Do not edit `project.pbxproj` by hand: `xcodegen generate` rewrites it.
 
 ```sh
 xcodegen generate
 xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -configuration Release -derivedDataPath build/DerivedData build
 open build/DerivedData/Build/Products/Release/Hashmark.app
 ```
+
+The iPhone and iPad reader is the `HashmarkiOS` scheme. The `hashmark` command is built with the Mac app.
 
 ### Signing
 
