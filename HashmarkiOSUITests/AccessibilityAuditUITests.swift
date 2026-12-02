@@ -95,6 +95,32 @@ final class AccessibilityAuditUITests: XCTestCase {
         }
     }
 
+    /// Dynamic Type: at an accessibility text size the document's text grows (the page uses
+    /// -apple-system-body), and the outline's rows grow with it.
+    func testTextFollowsDynamicType() throws {
+        func sizes(_ category: String?) -> (paragraph: CGFloat, row: CGFloat) {
+            let app = XCUIApplication()
+            app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
+            app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = "light"
+            if let category { app.launchArguments += ["-UIPreferredContentSizeCategoryName", category] }
+            app.launch()
+            let paragraph = app.webViews["reader.page"].staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'A small library'")).firstMatch
+            XCTAssertTrue(paragraph.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            let text = paragraph.frame.height
+            app.buttons["Outline"].tap()
+            let row = app.cells["Install, heading level 2"]
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            let height = row.frame.height
+            app.terminate()
+            return (text, height)
+        }
+        let standard = sizes(nil)
+        let large = sizes("UICTContentSizeCategoryAccessibilityL")
+        XCTAssertGreaterThan(large.paragraph, standard.paragraph * 1.3, "document text grows: \(standard) → \(large)")
+        XCTAssertGreaterThan(large.row, standard.row * 1.2, "outline rows grow: \(standard) → \(large)")
+    }
+
     /// Every reader toolbar button has a spoken name.
     func testToolbarButtonsHaveVoiceOverLabels() throws {
         let app = reader(appearance: "light")
