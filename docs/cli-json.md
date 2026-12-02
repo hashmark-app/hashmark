@@ -15,30 +15,43 @@ hashmark --json cat --width 80 README.md
 
 ## Getting the command
 
-The App Store app does not include the full `hashmark` tool described here. That app is
-sandboxed, and App Store review requires every program inside it to be sandboxed too; a
-sandboxed command started from Terminal (or by git, or by an MCP client) can't read the files
-it's given. So the Release build leaves the tool out. A full command line tool, with editing
-and conversion, comes later through Homebrew.
+The full `hashmark` tool described here comes with the **direct download** of Hashmark, signed
+with Developer ID and notarized, outside the App Store:
 
-For 1.0 there is a small launcher instead: `cli/hashmark`, a shell script that opens files in
-Hashmark (`open -a Hashmark`). Hashmark ▸ Get the Command Line Tool… opens
+```sh
+brew install --cask hashmark-app/tap/hashmark
+```
+
+Homebrew links `hashmark` into its `bin` folder. Or download `Hashmark.dmg` from
+[GitHub Releases](https://github.com/hashmark-app/hashmark/releases), drag Hashmark to
+Applications, open it, and choose Hashmark ▸ Install Command Line Tool…, which links
+`/usr/local/bin/hashmark` to the tool inside the app (`Contents/Helpers/hashmark`, so it updates
+with the app; macOS asks for an administrator password). If you installed the launcher script
+below into `/usr/local/bin`, the link replaces it; with Homebrew, remove it first
+(`rm /usr/local/bin/hashmark`).
+
+The App Store app doesn't include the tool. That app is sandboxed, and App Store review requires
+every program inside it to be sandboxed too; a sandboxed command started from Terminal (or by
+git, or by an MCP client) can't read the files it's given. With the App Store app there is a
+small launcher instead: `cli/hashmark`, a shell script that opens files in Hashmark
+(`open -a Hashmark`). Hashmark ▸ Get the Command Line Tool… opens
 [hashmarkmd.com/cli](https://hashmarkmd.com/cli), which installs it with
 `curl -fsSL https://hashmarkmd.com/install-cli.sh | sh` (`cli/install-cli.sh`: `/usr/local/bin`
 if writable, otherwise `~/.local/bin`, never sudo). The site serves copies of both files from
 the `gh-pages` branch; change them here first.
 
-To use the full tool now, build it from this repository. A Debug build of the app embeds it
-(`HASHMARK_EMBED_CLI`, set for Debug in `project.yml`):
+From this repository, the `Direct` configuration builds the direct download (unsandboxed app,
+embedded tool); [docs/sandbox.md](sandbox.md#the-hashmark-command-and-hashmark-mcp) explains
+the difference:
 
 ```sh
 xcodegen generate
-xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -configuration Debug -derivedDataPath build/DerivedData build
-open build/DerivedData/Build/Products/Debug/Hashmark.app
+xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -configuration Direct -derivedDataPath build/DerivedData build
+open build/DerivedData/Build/Products/Direct/Hashmark.app
 ```
 
-Then Hashmark ▸ Install Command Line Tool… links `/usr/local/bin/hashmark` to the tool inside
-that app (`Contents/Helpers/hashmark`).
+`scripts/release-direct.sh` makes the signed, notarized `Hashmark.dmg` (`--help` lists what it
+needs); `.github/workflows/release.yml` runs it for a `v*` tag.
 
 ## Success objects
 
@@ -213,7 +226,10 @@ The Mermaid check in `validate` runs in a hidden web view inside the `hashmark` 
 window, no Dock icon), with the app's copy of Mermaid. `export_pdf` and `open_in_hashmark` ask
 the Hashmark app (launched if needed; for an export, in the background and without a window).
 
-Point the client at the `hashmark` command (see [Getting the command](#getting-the-command)).
+Point the client at the `hashmark` command from the direct download (see
+[Getting the command](#getting-the-command)); the launcher script for the App Store app has no
+MCP server. The examples use `/usr/local/bin/hashmark`; with Homebrew on Apple silicon it's
+`/opt/homebrew/bin/hashmark` (`which hashmark` shows it).
 
 ### Claude Desktop
 

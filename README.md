@@ -33,7 +33,7 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Files shows a rendered thumbnail of each note.
 - VoiceOver reads headings with their level, and math as words. Links open in your browser. Images from the web load only if you turn them on.
 
-**Command line** (for 1.0, a small `hashmark` launcher that opens files in Hashmark: install it from [hashmarkmd.com/cli](https://hashmarkmd.com/cli). The full tool below isn't in the App Store app, since the sandbox rules it out; build it from this repository, see [Getting the command](docs/cli-json.md#getting-the-command))
+**Command line** (the full tool comes with the direct download: `brew install --cask hashmark-app/tap/hashmark`, or `Hashmark.dmg` from [GitHub Releases](https://github.com/hashmark-app/hashmark/releases). The App Store app can't include it, since the sandbox rules it out; with that app, a small `hashmark` launcher that opens files is at [hashmarkmd.com/cli](https://hashmarkmd.com/cli). See [Getting the command](docs/cli-json.md#getting-the-command))
 - `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
 - `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Only the export tools write files: each writes to the path you give it and never replaces an existing file unless the call passes `overwrite: true`. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
 
@@ -100,13 +100,20 @@ No tracking, no account, no analytics. Hashmark makes no network request of its 
 
 ## Command line
 
-With the App Store app, install the `hashmark` launcher from
-[hashmarkmd.com/cli](https://hashmarkmd.com/cli): `hashmark file.md` opens files in Hashmark. The
-full tool isn't in the App Store app (see
-[Getting the command](docs/cli-json.md#getting-the-command)). In a Debug build from this
-repository, Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link to the
-tool inside the app; macOS asks for an administrator password), and Hashmark ▸ Uninstall Command
-Line Tool… removes it.
+The full `hashmark` tool comes with the direct download of Hashmark (Developer ID, notarized):
+
+```sh
+brew install --cask hashmark-app/tap/hashmark
+```
+
+Homebrew links the command for you. From `Hashmark.dmg` on
+[GitHub Releases](https://github.com/hashmark-app/hashmark/releases), drag Hashmark to
+Applications, then Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link
+to the tool inside the app; macOS asks for an administrator password), and Hashmark ▸ Uninstall
+Command Line Tool… removes it. The App Store app can't include the tool (see
+[Getting the command](docs/cli-json.md#getting-the-command)); with it, install the small
+`hashmark` launcher from [hashmarkmd.com/cli](https://hashmarkmd.com/cli), which opens files in
+Hashmark.
 
 ```sh
 hashmark README.md                    # open a file (or several)
@@ -181,6 +188,19 @@ open build/DerivedData/Build/Products/Release/Hashmark.app
 
 The iPhone and iPad reader is the `HashmarkiOS` scheme. The `hashmark` command is built with the Mac app.
 
+`Release` is the App Store app. `Direct` is the direct download: the same app, unsandboxed, with
+the `hashmark` command and its MCP server embedded ([docs/sandbox.md](docs/sandbox.md#the-hashmark-command-and-hashmark-mcp)).
+`scripts/release-direct.sh` archives it, exports it with Developer ID, makes `Hashmark.dmg`,
+signs, notarizes and staples it, checks it with Gatekeeper and prints its SHA-256:
+
+```sh
+DEVELOPMENT_TEAM=<team id> ASC_KEY_PATH=<AuthKey.p8> ASC_KEY_ID=<key id> ASC_ISSUER_ID=<issuer id> \
+  scripts/release-direct.sh            # --no-notarize stops before notarizing
+```
+
+CI (`.github/workflows/ci.yml`) builds and runs the unit tests on every pull request and push to
+main; `release.yml` runs the release script for a `v*` tag and publishes the GitHub Release.
+
 ### Signing
 
 Builds are ad-hoc signed by default (`Config/Signing.xcconfig`), so no developer account is needed. To sign with your team and turn on the hardened runtime (required for notarization), copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` (git-ignored) and set your team. The hardened runtime is off for ad-hoc builds because library validation only loads the embedded `HashmarkCore.framework` when everything has the same Team ID.
@@ -242,5 +262,5 @@ Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` f
 | `Hashmark/Document/` | NSDocument, window controller, sidebar, Open Quickly, command palette, statistics |
 | `Hashmark/App/` | App delegate, menus, settings migration, first-run prompts, open-time tracing |
 | `HashmarkQuickLook/`, `HashmarkThumbnail/` | Finder Quick Look preview and thumbnail extensions |
-| `HashmarkCore/CLI/`, `HashmarkCLI/` | The `hashmark` command and its MCP server, embedded at `Contents/Helpers/hashmark` in Debug builds (not in the App Store app) |
+| `HashmarkCore/CLI/`, `HashmarkCLI/` | The `hashmark` command and its MCP server, embedded at `Contents/Helpers/hashmark` in Debug builds and the direct download (`Direct`), not in the App Store app |
 | `HashmarkiOS/`, `HashmarkiOSThumbnail/` | The iPhone and iPad reader, and its Files thumbnail extension |

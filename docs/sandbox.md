@@ -3,7 +3,9 @@
 The Mac app ships in the App Store, so it is sandboxed. `Hashmark/Resources/Hashmark.entitlements`
 was an empty dictionary; App Store Connect rejects an unsandboxed Mac app. The keys below are
 the whole of the app's sandbox. Release builds (and the App Store archive) use `Hashmark.entitlements`. Debug builds use
-`Hashmark-Debug.entitlements`: the same keys plus two that only the tests need (below).
+`Hashmark-Debug.entitlements`: the same keys plus two that only the tests need (below). The
+direct download (the Direct configuration) is the one copy of the app that isn't sandboxed; see
+[The `hashmark` command](#the-hashmark-command-and-hashmark-mcp).
 
 ## Entitlements
 
@@ -70,16 +72,40 @@ Not in the App Store app (decided for 1.0). App Store review requires every prog
 to be sandboxed, and a sandboxed command started from Terminal, git or an MCP client can't read
 the files it's given. Release builds don't embed `Contents/Helpers/hashmark`
 (`HASHMARK_EMBED_CLI`), and Hashmark ▸ Get the Command Line Tool… opens
-[docs/cli-json.md](cli-json.md#getting-the-command). A separate, notarized download is planned.
+[hashmarkmd.com/cli](https://hashmarkmd.com/cli), the small launcher script.
 
-Debug builds still embed the tool. Its commands that only read and render (`cat`, `headings`,
-`stats`, `html`, and the MCP tools that render, validate or write HTML) work from Terminal. The
-ones that ask the app (`hashmark file.md`, `--wait`, piped input, MCP `export_pdf` and
-`open_in_hashmark`) don't work with the sandboxed app yet: a path the tool names isn't a grant,
-and a sandboxed app can't reply over distributed notifications with a userInfo dictionary.
-Before the separate download ships, the channel needs reworking: open files through Launch
-Services (which grants them), reply without userInfo, and export PDFs where the user chose.
-`CLIRoundTripTests` and the app side of `MCPEndToEndTests` skip under the sandbox until then.
+**The direct download** carries the full command. It is the `Direct` configuration in
+`project.yml`: Release, plus the embedded tool and the app's listener for it
+(`HASHMARK_DIRECT`), signed with Developer ID and notarized by `scripts/release-direct.sh`, and
+installed from GitHub Releases or with `brew install --cask hashmark-app/tap/hashmark`.
+
+| | App Store (`Release`) | Direct download (`Direct`) |
+| --- | --- | --- |
+| App entitlements | `Hashmark.entitlements` (the sandbox keys above) | `Hashmark-Direct.entitlements`: none, so no sandbox |
+| Hardened runtime | On | On, with no exceptions |
+| Quick Look and thumbnail extensions | Sandboxed | Sandboxed (the same entitlements) |
+| `Contents/Helpers/hashmark` | Not included | Included (hardened runtime, not sandboxed) |
+| Hashmark ▸ … Command Line Tool… | Get: opens hashmarkmd.com/cli | Install: links `/usr/local/bin/hashmark` to the embedded tool |
+
+Unsandboxed, the app opens any path the tool names, so `hashmark file.md`, `--wait`, piped input
+and the MCP tools `export_pdf` and `open_in_hashmark` all work. The preview's protections
+(README, Security model) don't depend on the app's sandbox, and WebKit's content processes keep
+their own sandbox. The two copies share the bundle id `com.toddw.Hashmark`; install
+one or the other.
+
+Debug builds embed the tool too, but stay sandboxed. Its commands that only read and render
+(`cat`, `headings`, `stats`, `html`, and the MCP tools that render, validate or write HTML) work
+from Terminal. The ones that ask the app don't work with the sandboxed Debug app: a path the tool
+names isn't a grant, and a sandboxed app can't reply over distributed notifications with a
+userInfo dictionary. `CLIRoundTripTests` and the app side of `MCPEndToEndTests` skip under the
+sandbox. To run them, give the Debug app the direct download's entitlements:
+
+```sh
+xcodebuild test -project Hashmark.xcodeproj -scheme Hashmark -destination 'platform=macOS' \
+  -derivedDataPath build/unsandboxed-dd \
+  -only-testing:HashmarkTests/CLIRoundTripTests -only-testing:HashmarkTests/MCPEndToEndTests \
+  CODE_SIGN_ENTITLEMENTS="$PWD/Hashmark/Resources/Hashmark-Direct.entitlements"
+```
 
 ## Not yet verified by hand
 
