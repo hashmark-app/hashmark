@@ -170,7 +170,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
             .foregroundColor: NSColor.secondaryLabelColor,
         ])
-        link.toolTip = TerminalTip.url.absoluteString
+        link.toolTip = CLIInstaller.isEmbedded ? nil : TerminalTip.url.absoluteString // or it installs this copy's
         link.setAccessibilityIdentifier("terminalTip")
         link.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill",
@@ -899,7 +899,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     @objc func openTerminalTip(_ sender: Any?) {
-        NSWorkspace.shared.open(TerminalTip.url)
+        CLIInstaller.install() // this copy's command if it has one, else hashmarkmd.com/cli
+        updateTerminalTip()
     }
 
     @objc func closeTerminalTip(_ sender: Any?) {

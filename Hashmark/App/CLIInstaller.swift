@@ -4,10 +4,11 @@ import AppKit
 /// /usr/local/bin/hashmark to the tool inside the app (so it updates with the app). Creating or
 /// removing it needs an administrator password, asked for by macOS's standard prompt.
 ///
-/// Only builds that embed the tool offer this (HASHMARK_EMBED_CLI: Debug). The App Store app is
-/// sandboxed, and a sandboxed tool started from Terminal can't read the files it's given, so the
-/// Release app ships without it: there the menu item is Get the Command Line Tool…, which opens
-/// hashmarkmd.com/cli, the install page for the small `hashmark` launcher script (cli/hashmark).
+/// Only builds that embed the tool offer this (HASHMARK_EMBED_CLI: Debug, and Direct, the direct
+/// download). The App Store app is sandboxed, and a sandboxed tool started from Terminal can't read
+/// the files it's given, so the Release app ships without it: there the menu item is Get the
+/// Command Line Tool…, which opens hashmarkmd.com/cli, the install page for the small `hashmark`
+/// launcher script (cli/hashmark).
 enum CLIInstaller {
     static let docsURL = URL(string: "https://hashmarkmd.com/cli")!
 
@@ -33,15 +34,38 @@ enum CLIInstaller {
     static let linkPath = "/usr/local/bin/hashmark"
     static var toolURL: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/hashmark") }
 
+    /// Where Homebrew links the tool on Apple silicon (the cask's `binary`; on Intel it's linkPath).
+    static let homebrewLinkPath = "/opt/homebrew/bin/hashmark"
+
     /// Where /usr/local/bin/hashmark points, if it's a link.
     static var installedTarget: String? { try? FileManager.default.destinationOfSymbolicLink(atPath: linkPath) }
-    static var isInstalled: Bool { installedTarget == toolURL.path }
+    /// Whether /usr/local/bin/hashmark, or Homebrew's link, leads to this copy's tool.
+    static var isInstalled: Bool {
+        let tool = toolURL.resolvingSymlinksInPath().path
+        return [linkPath, homebrewLinkPath].contains { path in
+            (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil
+                && URL(fileURLWithPath: path).resolvingSymlinksInPath().path == tool
+        }
+    }
+
+    /// Whether this copy runs from somewhere a link shouldn't point at: a disk image, or the
+    /// temporary place macOS moves a downloaded app to until it's moved to Applications.
+    static var isRunningFromTemporaryLocation: Bool {
+        let bundle = Bundle.main.bundleURL
+        return bundle.path.contains("/AppTranslocation/")
+            || (try? bundle.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+    }
     /// Whether /usr/local/bin/hashmark is a link to some copy of Hashmark's tool (safe to remove).
     static var linkIsHashmarks: Bool { installedTarget?.hasSuffix(".app/Contents/Helpers/hashmark") ?? false }
 
     static func install() {
         guard isEmbedded else {
             NSWorkspace.shared.open(docsURL)
+            return
+        }
+        guard !isRunningFromTemporaryLocation else {
+            report(L10n.text("Move Hashmark to Applications first"),
+                   detail: L10n.text("This copy of Hashmark is running from a disk image or a temporary location. Drag Hashmark to your Applications folder, open it from there, then choose Install Command Line Tool… again."))
             return
         }
         let alert = NSAlert()

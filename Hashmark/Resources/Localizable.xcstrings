@@ -15399,6 +15399,124 @@
           }
         }
       }
+    },
+    "Move Hashmark to Applications first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Move Hashmark to Applications first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero mueve Hashmark a Aplicaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacez d’abord Hashmark dans Applications"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewege Hashmark zuerst in „Programme“"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まず Hashmark を“アプリケーション”に移動してください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先将 Hashmark 移到“应用程序”"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primeiro, mova o Hashmark para Aplicativos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 Hashmark를 응용 프로그램으로 옮기세요"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prima sposta Hashmark in Applicazioni"
+          }
+        }
+      }
+    },
+    "This copy of Hashmark is running from a disk image or a temporary location. Drag Hashmark to your Applications folder, open it from there, then choose Install Command Line Tool… again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "This copy of Hashmark is running from a disk image or a temporary location. Drag Hashmark to your Applications folder, open it from there, then choose Install Command Line Tool… again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta copia de Hashmark se está ejecutando desde una imagen de disco o una ubicación temporal. Arrastra Hashmark a la carpeta Aplicaciones, ábrelo desde allí y vuelve a elegir Instalar herramienta de línea de comandos…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette copie de Hashmark s’exécute depuis une image disque ou un emplacement temporaire. Faites glisser Hashmark dans le dossier Applications, ouvrez-le depuis cet emplacement, puis choisissez à nouveau Installer l’outil de ligne de commande…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von Hashmark läuft von einem Disk-Image oder einem temporären Ort. Ziehe Hashmark in den Ordner „Programme“, öffne es dort und wähle dann erneut „Befehlszeilenwerkzeug installieren…“."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Hashmark はディスクイメージまたは一時的な場所から実行されています。Hashmark を“アプリケーション”フォルダにドラッグし、そこから開いてから、もう一度“コマンドラインツールをインストール…”を選択してください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Hashmark 副本正从磁盘映像或临时位置运行。请将 Hashmark 拖到“应用程序”文件夹，从那里打开，然后再次选取“安装命令行工具…”。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cópia do Hashmark está sendo executada de uma imagem de disco ou de um local temporário. Arraste o Hashmark para a pasta Aplicativos, abra-o de lá e escolha Instalar ferramenta de linha de comando… novamente."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Hashmark 사본은 디스크 이미지 또는 임시 위치에서 실행 중입니다. Hashmark를 응용 프로그램 폴더로 드래그하고 그곳에서 연 다음, 명령줄 도구 설치…를 다시 선택하세요."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa copia di Hashmark è in esecuzione da un’immagine disco o da una posizione temporanea. Trascina Hashmark nella cartella Applicazioni, aprilo da lì, quindi scegli di nuovo Installa strumento da riga di comando…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
