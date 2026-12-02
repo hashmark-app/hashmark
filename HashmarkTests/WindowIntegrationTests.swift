@@ -251,12 +251,16 @@ final class WindowIntegrationTests: XCTestCase {
             (self.bridge(controller, "return String(window.getSelection())") as? String) == "ZEBRAFINAL"
         }, timeout: 10)
         XCTAssertTrue(selected, "the last word is not selected in the preview")
-        // The match is scrolled into view.
-        let visible = bridge(controller, """
-            const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
-            return r.top >= 0 && r.bottom <= window.innerHeight;
-            """) as? Bool
-        XCTAssertEqual(visible, true)
+        // The match is scrolled into view. AppKit asks for that (scrollFindMatchToVisible:) right
+        // after selecting it; with the plain find bar (macOS 27.0 and 27.1) the selection can show
+        // first, so this waits for the scroll rather than checking once.
+        let visible = spin(until: {
+            (self.bridge(controller, """
+                const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
+                return r.top >= 0 && r.bottom <= window.innerHeight;
+                """) as? Bool) == true
+        }, timeout: 5)
+        XCTAssertTrue(visible, "the match is scrolled into view")
         // Leaving preview-only mode hides the preview's find bar with the preview.
         controller.apply(.editor)
         XCTAssertNil(controller.previewFindBarForTesting)
