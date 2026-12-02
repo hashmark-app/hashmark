@@ -1,6 +1,6 @@
-// Only in builds that embed the `hashmark` command (Debug). The App Store app ships without the
-// command, so it doesn't listen for it.
-#if DEBUG
+// Only in builds that embed the `hashmark` command (Debug, and the direct download). The App
+// Store app ships without the command, so it doesn't listen for it.
+#if DEBUG || HASHMARK_DIRECT
 import AppKit
 import HashmarkCore
 

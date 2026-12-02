@@ -65,6 +65,9 @@ enum ReviewPrompt {
     }
 
     static func requestIfDue() {
+        #if HASHMARK_DIRECT
+        return // the direct download isn't from the App Store
+        #else
         guard !isRunningTests, recordUse() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             if #available(macOS 15.0, *) {
@@ -73,6 +76,7 @@ enum ReviewPrompt {
                 SKStoreReviewController.requestReview()
             }
         }
+        #endif
     }
 }
 

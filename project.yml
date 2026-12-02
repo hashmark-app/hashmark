@@ -9,15 +9,29 @@ options:
   # XcodeGen 2.46 has no knownRegions option. It writes knownRegions from the
   # locales in the string catalogs listed as resources below, plus Base.
   createIntermediateGroups: true
+configs:
+  Debug: debug
+  # The App Store app.
+  Release: release
+  # The direct download (Developer ID, outside the App Store; scripts/release-direct.sh): Release
+  # plus the `hashmark` command and its MCP server, with the app itself unsandboxed (its Quick
+  # Look and thumbnail extensions stay sandboxed). Release's settings are untouched by it.
+  Direct: release
 configFiles:
   Debug: Config/Signing.xcconfig
   Release: Config/Signing.xcconfig
+  Direct: Config/Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
   configs:
     Release:
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      DEAD_CODE_STRIPPING: YES
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+    Direct:
       DEPLOYMENT_POSTPROCESSING: YES
       STRIP_INSTALLED_PRODUCT: YES
       DEAD_CODE_STRIPPING: YES
@@ -85,6 +99,8 @@ targets:
       configs:
         Release:
           STRIP_STYLE: non-global
+        Direct:
+          STRIP_STYLE: non-global
   Hashmark:
     type: application
     platform: macOS
@@ -115,7 +131,7 @@ targets:
     postBuildScripts:
       - name: Embed hashmark
         # Contents/Helpers/hashmark (Contents/MacOS would clash with "Hashmark" on a
-        # case-insensitive disk). Only when HASHMARK_EMBED_CLI is YES.
+        # case-insensitive disk). Only when HASHMARK_EMBED_CLI is YES (Debug and Direct).
         script: |
           if [ "${HASHMARK_EMBED_CLI}" != "YES" ]; then
             # Xcode makes the declared output's folder; leave no empty Helpers in the app.
@@ -139,8 +155,8 @@ targets:
       - target: HashmarkThumbnail
         embed: true
       # The `hashmark` command: built with the app, embedded only where HASHMARK_EMBED_CLI is YES
-      # (Debug; see "Embed hashmark" below). The App Store app (Release) is sandboxed, and a
-      # sandboxed tool started from Terminal can't read the files it's given.
+      # (Debug and Direct; see "Embed hashmark" below). The App Store app (Release) is sandboxed,
+      # and a sandboxed tool started from Terminal can't read the files it's given.
       - target: HashmarkCLI
         embed: false
     settings:
@@ -161,6 +177,12 @@ targets:
           HASHMARK_EMBED_CLI: "YES"
           # The App Store keys plus the tests' local server and the UI-test runner's temp folder.
           CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark-Debug.entitlements
+        Direct:
+          # The direct download: the command and its MCP server, the app unsandboxed (so the
+          # command can hand it any path), the hardened runtime from signing (release-direct.sh).
+          HASHMARK_EMBED_CLI: "YES"
+          CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark-Direct.entitlements
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HASHMARK_DIRECT"
   HashmarkCLI:
     # The `hashmark` command line tool (HashmarkCLI/main.swift; parsing and rendering are in
     # HashmarkCore/CLI). Uses the app's HashmarkCore framework. `hashmark mcp` checks Mermaid
@@ -188,6 +210,8 @@ targets:
       configs:
         Release:
           # A command, not a hot path: built for size (the rendering is in HashmarkCore).
+          SWIFT_OPTIMIZATION_LEVEL: "-Osize"
+        Direct:
           SWIFT_OPTIMIZATION_LEVEL: "-Osize"
   HashmarkQuickLook:
     type: app-extension

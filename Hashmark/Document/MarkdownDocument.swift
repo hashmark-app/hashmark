@@ -378,7 +378,7 @@ final class MarkdownDocument: NSDocument {
     override func close() {
         if let old = printPDF { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
         super.close()
-        #if DEBUG
+        #if DEBUG || HASHMARK_DIRECT
         CLIServer.shared.documentDidClose(self) // `hashmark --wait` waiting on it
         #endif
     }

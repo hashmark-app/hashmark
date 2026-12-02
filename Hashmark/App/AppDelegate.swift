@@ -25,9 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         OpenTrace.mark("will finish launching")
-        #if DEBUG
+        #if DEBUG || HASHMARK_DIRECT
         // The `hashmark` command can reach the app from here on. Only builds that embed the
-        // command listen for it: the App Store app ships without it (docs/cli-json.md).
+        // command (Debug, the direct download) listen for it: the App Store app ships without it
+        // (docs/cli-json.md).
         CLIServer.shared.start()
         #endif
         // Services ▸ New Markdown Note from Selection calls `newMarkdownNoteFromSelection` here
@@ -97,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
         let environment = ProcessInfo.processInfo.environment
-        #if DEBUG
+        #if DEBUG || HASHMARK_DIRECT
         if environment[CLIChannel.backgroundLaunchVariable] != nil { return false }
         #endif
         return environment["MDR_OPEN_FILE"] == nil && environment["HASHMARK_SELFTEST"] == nil
