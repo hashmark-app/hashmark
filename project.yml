@@ -159,6 +159,8 @@ targets:
         Debug:
           # Development builds and the CLI and MCP tests use the tool at Contents/Helpers/hashmark.
           HASHMARK_EMBED_CLI: "YES"
+          # The App Store keys plus the tests' local server and the UI-test runner's temp folder.
+          CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark-Debug.entitlements
   HashmarkCLI:
     # The `hashmark` command line tool (HashmarkCLI/main.swift; parsing and rendering are in
     # HashmarkCore/CLI). Uses the app's HashmarkCore framework. `hashmark mcp` checks Mermaid
@@ -251,6 +253,16 @@ targets:
     sources:
       - path: HashmarkTests
       - path: TestShared
+    postCompileScripts:
+      - name: Make the 10 MB audit document
+        # The tests run inside the sandboxed app and can't start python3 (an xcrun shim). The
+        # document is written here, at build time, into the test bundle's resources.
+        script: |
+          /usr/bin/python3 "${SCRIPT_INPUT_FILE_0}" "${SCRIPT_OUTPUT_FILE_0}"
+        inputFiles:
+          - $(SRCROOT)/scripts/make-audit-doc.py
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/audit-10mb.md
     dependencies:
       - target: Hashmark
       - target: HashmarkCore

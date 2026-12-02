@@ -366,14 +366,8 @@ final class PolishTests: XCTestCase {
 
     /// The 10 MB audit document (1,407,030 words): 6,118 minutes, shown as days and hours.
     func testReadingTimeOfTheTenMegabyteAuditDocument() throws {
-        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("scripts/make-audit-doc.py")
-        let out = try makeTempDirectory().appendingPathComponent("audit.md")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [script.path, out.path]
-        try process.run()
-        process.waitUntilExit()
+        // scripts/make-audit-doc.py, run at build time into the test bundle (project.yml).
+        let out = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "audit-10mb", withExtension: "md"))
         let stats = DocumentStatistics.compute(try String(contentsOf: out, encoding: .utf8))
         XCTAssertEqual(stats.words, 1_407_030)
         XCTAssertEqual(stats.readingMinutes, 6_118)

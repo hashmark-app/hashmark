@@ -39,6 +39,8 @@ final class MCPEndToEndTests: XCTestCase {
     }
 
     func testTheToolServesMCPOverStandardInputAndOutput() throws {
+        // export_pdf and open_in_hashmark ask the app.
+        try XCTSkipIf(SandboxAccess.isSandboxed, "the hashmark ↔ app channel doesn't work with the sandboxed app yet (paths aren't grants, and a sandboxed app can't reply with userInfo); the command isn't in the App Store app (docs/cli-json.md)")
         let dir = try makeTempDirectory()
         let source = dir.appendingPathComponent("Tidepool.md")
         try Data(document.utf8).write(to: source)
@@ -117,6 +119,8 @@ final class MCPEndToEndTests: XCTestCase {
 
     /// The app's side of export_pdf: File ▸ Export as PDF's output, no window, only the given path.
     func testTheAppExportsAPDFOnRequest() throws {
+        // The app writes to a path the tool names; a sandboxed app may only write where the user chose.
+        try XCTSkipIf(SandboxAccess.isSandboxed, "the hashmark ↔ app channel doesn't work with the sandboxed app yet (paths aren't grants, and a sandboxed app can't reply with userInfo); the command isn't in the App Store app (docs/cli-json.md)")
         let dir = try makeTempDirectory()
         let source = dir.appendingPathComponent("Notes.md")
         try Data("# Notes\n\nSome $x^2$ math.\n\n```mermaid\ngraph LR\n  A --> B\n```\n".utf8).write(to: source)

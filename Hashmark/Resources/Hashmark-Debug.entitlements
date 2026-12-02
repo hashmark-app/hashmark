@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Debug only: the App Store app's keys (Hashmark.entitlements) plus two for the tests.
+	     Release builds, and the App Store archive, use Hashmark.entitlements. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- Open, Save, and Export panels, and files Finder, Spotlight, Shortcuts, and Services hand over. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- Window restore and Open Recent: access that outlives the process that received the file. -->
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- WebKit's content process (same reason as the thumbnail extension), and View > Load Remote
+	     Images & Video. The page CSP still blocks script and connections. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Debug only: the unit tests' local HTTP server (preview security tests) binds 127.0.0.1. -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- Debug only: UI tests hand the app a document by path (MDR_OPEN_FILE) from the test
+	     runner's own temp folder. A path is not a sandbox grant; this opens only that folder. -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+	<array>
+		<string>/Library/Containers/com.toddw.HashmarkUITests.xctrunner/Data/tmp/</string>
+	</array>
+</dict>
+</plist>

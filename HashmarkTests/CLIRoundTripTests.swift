@@ -7,6 +7,11 @@ import XCTest
 final class CLIRoundTripTests: XCTestCase {
     private var tool: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/hashmark") }
 
+    override func setUpWithError() throws {
+        // Every test here asks the app to open, wait for or create a document through the tool.
+        try XCTSkipIf(SandboxAccess.isSandboxed, "the hashmark ↔ app channel doesn't work with the sandboxed app yet (paths aren't grants, and a sandboxed app can't reply with userInfo); the command isn't in the App Store app (docs/cli-json.md)")
+    }
+
     private func run(_ arguments: [String], input: String? = nil, directory: URL? = nil) throws -> Process {
         let process = Process()
         process.executableURL = tool

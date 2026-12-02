@@ -15,10 +15,5 @@
 	     Images & Video. The page CSP still blocks script and connections. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
-	<!-- The security tests listen on 127.0.0.1 to prove the preview makes no request it should
-	     not. The shipping app does not listen; this key is what lets that test server bind.
-	     See docs/sandbox.md. -->
-	<key>com.apple.security.network.server</key>
-	<true/>
 </dict>
 </plist>

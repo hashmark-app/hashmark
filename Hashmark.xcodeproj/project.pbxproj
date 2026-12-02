@@ -98,6 +98,7 @@
 		4B19E457F92D695104A4CEDD /* SelectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99391B5146094DA334A0CF03 /* SelectionService.swift */; };
 		4E2098B83C1687D4C3DDD350 /* KaTeX_SansSerif-Bold.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = A08C6AD1490C3F69094F1567 /* KaTeX_SansSerif-Bold.woff2 */; };
 		4EFF11C867B3070F8030A094 /* ReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CA355E99F802E0971018550 /* ReaderTests.swift */; };
+		4FAC010CADF039C129AAFD9F /* SandboxFolderAccessUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F6F4A644E98987DA1F7AF8 /* SandboxFolderAccessUITests.swift */; };
 		50B9F28556C5595B35C28A6E /* Emoji.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39C02554E58EB754635EAECC /* Emoji.swift */; };
 		51167F73774BC0F27BA7FD2C /* SectionMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 789DAD00B3F6365052D9DF7E /* SectionMover.swift */; };
 		512FCCED6FFBF9A12E405031 /* CLIInvocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E4EFD40DF6E9357D07BF5E /* CLIInvocation.swift */; };
@@ -539,6 +540,7 @@
 		86E08C31F8B7F55C0640FADE /* MathFontsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathFontsTests.swift; sourceTree = "<group>"; };
 		8789E74AB96D7A0A5D99CF60 /* KaTeX_Main-Bold.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Main-Bold.woff2"; sourceTree = "<group>"; };
 		879BC1E942DF3009B4467CF3 /* QuickLook.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QuickLook.entitlements; sourceTree = "<group>"; };
+		87C606D5EFB807BC246F4FA0 /* Hashmark-Debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Hashmark-Debug.entitlements"; sourceTree = "<group>"; };
 		88C58D939433B57D4CB49632 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		89BAD157780FCCA4130C49F8 /* WriteLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WriteLog.swift; sourceTree = "<group>"; };
 		8A6CACE1583856DFD778DC9D /* ThumbnailMemoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailMemoryTests.swift; sourceTree = "<group>"; };
@@ -580,6 +582,7 @@
 		AF071DF69E5F5391C411F574 /* ServicesMenu.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ServicesMenu.xcstrings; sourceTree = "<group>"; };
 		AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditor.swift; sourceTree = "<group>"; };
 		B18403C9990FAF581BD39846 /* cli-rich.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "cli-rich.md"; sourceTree = "<group>"; };
+		B3F6F4A644E98987DA1F7AF8 /* SandboxFolderAccessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SandboxFolderAccessUITests.swift; sourceTree = "<group>"; };
 		B50462A4B9C8676EE8252685 /* DocumentStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentStatistics.swift; sourceTree = "<group>"; };
 		B676BD29DF7FD10A8421AD17 /* MCPHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPHost.swift; sourceTree = "<group>"; };
 		B67AA268A1C3A1C21569C491 /* emoji.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = emoji.json; sourceTree = "<group>"; };
@@ -804,6 +807,7 @@
 			isa = PBXGroup;
 			children = (
 				53CBE1F9843BEADC41F5A974 /* Assets.xcassets */,
+				87C606D5EFB807BC246F4FA0 /* Hashmark-Debug.entitlements */,
 				BAE295DCE3453D805619B4A8 /* Hashmark.entitlements */,
 				A36A0E22581D54B44AB56A17 /* Info.plist */,
 				2B415DD5FD7DA2C1C6CB83A3 /* InfoPlist.xcstrings */,
@@ -1103,6 +1107,7 @@
 				CE170B72F718D0D9075B1E9D /* FindUITests.swift */,
 				3734FE5F7A323E4BFBB9D991 /* HashmarkUITests.swift */,
 				F14360D0EE7700E4E64B3013 /* PseudoLocaleUITests.swift */,
+				B3F6F4A644E98987DA1F7AF8 /* SandboxFolderAccessUITests.swift */,
 				724E29E20E535F4CE5B879D6 /* ServiceRegistrationUITests.swift */,
 				D53B67ACFFFF9A4A8325AA1E /* SiteShotsUITests.swift */,
 				24D288237D1F84C98896A469 /* UITests.entitlements */,
@@ -1394,6 +1399,7 @@
 			buildConfigurationList = 8834E657E6F871C3C1D69123 /* Build configuration list for PBXNativeTarget "HashmarkTests" */;
 			buildPhases = (
 				6A8C2980C402F4B9F0665849 /* Sources */,
+				426455763D286C5F923D6301 /* Make the 10 MB audit document */,
 				44A1FCA7974E58BF462A038B /* Resources */,
 				2F016F2E3C1E54064F3B598E /* Frameworks */,
 			);
@@ -1752,6 +1758,26 @@
 			shellPath = /bin/sh;
 			shellScript = "compression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_0}\" -o \"${SCRIPT_OUTPUT_FILE_0}\"\ncompression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_1}\" -o \"${SCRIPT_OUTPUT_FILE_1}\"\ncompression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_2}\" -o \"${SCRIPT_OUTPUT_FILE_2}\"\n";
 		};
+		426455763D286C5F923D6301 /* Make the 10 MB audit document */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/make-audit-doc.py",
+			);
+			name = "Make the 10 MB audit document";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/audit-10mb.md",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/python3 \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+		};
 		665D336B309D667547014CF5 /* Compress scripts */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -2065,6 +2091,7 @@
 				494B71846F90C576F994B02B /* FindUITests.swift in Sources */,
 				8666425EF15AE72CC111E7D6 /* HashmarkUITests.swift in Sources */,
 				7D75A44E8DAB6ED2B381A567 /* PseudoLocaleUITests.swift in Sources */,
+				4FAC010CADF039C129AAFD9F /* SandboxFolderAccessUITests.swift in Sources */,
 				5A94FC5DC9374FDD13F6CF50 /* ServiceRegistrationUITests.swift in Sources */,
 				7036100CE7E0B0C92777C635 /* SiteShotsUITests.swift in Sources */,
 				26DBB0E6E50BAF03BF1C7D39 /* TestMedia.swift in Sources */,
@@ -2737,7 +2764,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Hashmark/Resources/Hashmark.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Hashmark/Resources/Hashmark-Debug.entitlements";
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
