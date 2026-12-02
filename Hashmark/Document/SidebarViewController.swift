@@ -42,7 +42,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             tabs.selectedSegment = newValue.rawValue
             UserDefaults.standard.set(newValue.rawValue, forKey: "SidebarTab")
             if isViewLoaded {
-                outlineView.setAccessibilityLabel(newValue == .files ? "Files" : "Headings")
+                outlineView.setAccessibilityLabel(newValue == .files ? L10n.text("Files") : L10n.text("Headings"))
             }
             reload()
         }
@@ -76,7 +76,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outlineView.draggingDestinationFeedbackStyle = .gap
         outlineView.setAccessibilityIdentifier("sidebarList")
         // "Outline" repeats the list's role, which the accessibility audit rejects.
-        outlineView.setAccessibilityLabel(tabs.selectedSegment == 1 ? "Files" : "Headings")
+        outlineView.setAccessibilityLabel(tabs.selectedSegment == 1 ? L10n.text("Files") : L10n.text("Headings"))
 
         scrollView.documentView = outlineView
         scrollView.hasVerticalScroller = true
@@ -123,7 +123,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     @objc private func tabChanged(_ sender: NSSegmentedControl) {
         tab = Tab(rawValue: sender.selectedSegment) ?? .outline
-        outlineView.setAccessibilityLabel(tab == .files ? "Files" : "Headings")
+        outlineView.setAccessibilityLabel(tab == .files ? L10n.text("Files") : L10n.text("Headings"))
         search()
     }
 
@@ -283,14 +283,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             cell.toolTip = L10n.format("Line %lld", heading.heading.line)
         } else if let hit = item as? SearchHitItem {
             let symbol = hit.line == nil ? "doc.text" : "text.magnifyingglass"
-            cell.configure(title: hit.title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: hit.line == nil ? "File" : "Search result"),
+            cell.configure(title: hit.title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: hit.line == nil ? L10n.text("Document") : L10n.text("Search result")),
                            indent: 0, bold: false, secondary: false)
             cell.toolTip = hit.line.map { L10n.format("%@, line %lld", hit.url.lastPathComponent, $0) } ?? hit.url.path
         } else if let file = item as? FileItem {
             let icon = NSWorkspace.shared.icon(forFile: file.url.path)
             icon.size = NSSize(width: 16, height: 16)
             // A file icon's name is the extension ("md"), which the audit rejects as not a word.
-            icon.accessibilityDescription = file.url.pathExtension.isEmpty ? "File" : "\(file.url.pathExtension) file"
+            icon.accessibilityDescription = file.url.pathExtension.isEmpty ? L10n.text("Document") : L10n.format("%@ file", file.url.pathExtension)
             let isCurrent = file.url.standardizedFileURL == documentURL
             cell.configure(title: file.url.lastPathComponent, image: icon, indent: 0, bold: isCurrent, secondary: false)
             cell.toolTip = file.url.path

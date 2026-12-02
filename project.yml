@@ -99,6 +99,9 @@ targets:
         buildPhase: resources
       - path: Hashmark/Resources/InfoPlist.xcstrings
         buildPhase: resources
+      # The Services menu item's title (Info.plist NSServices), compiled to ServicesMenu.strings.
+      - path: Hashmark/Resources/ServicesMenu.xcstrings
+        buildPhase: resources
     postCompileScripts:
       - name: Compress Mermaid
         # mermaid.min.js (5.8 MB) goes into the app as LZFSE (1.7 MB); MermaidRenderer

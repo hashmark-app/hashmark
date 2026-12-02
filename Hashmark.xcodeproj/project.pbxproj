@@ -246,6 +246,7 @@
 		E3A4E5B90D6EE69773BED5B8 /* FilesCaptureUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBAD90190FF2CC55F62474BE /* FilesCaptureUITests.swift */; };
 		E410F0E1FA3F367C0AA27C49 /* preview-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4FBAF77CCF98BDCB0ADC05AB /* preview-bridge.js */; };
 		E7FFC8312DFCDE63A6CADB80 /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D64A3D6EAF06986A97EA39 /* LocalizationTests.swift */; };
+		E8AE0C9BC3584C0F1967F93E /* ServicesMenu.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AF071DF69E5F5391C411F574 /* ServicesMenu.xcstrings */; };
 		EAC3B14EBE4189BF8BA16995 /* KaTeX_SansSerif-Bold.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = A08C6AD1490C3F69094F1567 /* KaTeX_SansSerif-Bold.woff2 */; };
 		EB0AC8F46E551ACC31D1CB8A /* TextStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E463BE20A9E04035C965F97 /* TextStatistics.swift */; };
 		EC88F022FAC15CF09530FD80 /* MermaidRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */; };
@@ -586,6 +587,7 @@
 		AC4F4BD7EDA246C2C8BC3FBA /* HashmarkUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HashmarkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACDD7CA41EAB21E5910F6927 /* LiveReloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveReloadTests.swift; sourceTree = "<group>"; };
 		AE707AB52F46D37E2F319B70 /* ScriptEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptEngine.swift; sourceTree = "<group>"; };
+		AF071DF69E5F5391C411F574 /* ServicesMenu.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ServicesMenu.xcstrings; sourceTree = "<group>"; };
 		AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditor.swift; sourceTree = "<group>"; };
 		B18403C9990FAF581BD39846 /* cli-rich.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "cli-rich.md"; sourceTree = "<group>"; };
 		B50462A4B9C8676EE8252685 /* DocumentStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentStatistics.swift; sourceTree = "<group>"; };
@@ -816,6 +818,7 @@
 				A36A0E22581D54B44AB56A17 /* Info.plist */,
 				2B415DD5FD7DA2C1C6CB83A3 /* InfoPlist.xcstrings */,
 				7871585E189E79564AB6511D /* Localizable.xcstrings */,
+				AF071DF69E5F5391C411F574 /* ServicesMenu.xcstrings */,
 				9C6E3105B96AEFC5EC35C82D /* Welcome.md */,
 				66F6707B747B178AEE495BB5 /* Vendor */,
 			);
@@ -1624,6 +1627,7 @@
 				35726C27AEA486F3DCE166C6 /* Assets.xcassets in Resources */,
 				DCBAF087E757CE234E72EB74 /* InfoPlist.xcstrings in Resources */,
 				DB33A955CF51991FF7B8BAC3 /* Localizable.xcstrings in Resources */,
+				E8AE0C9BC3584C0F1967F93E /* ServicesMenu.xcstrings in Resources */,
 				A50032EEB9B90C74D816748A /* Welcome.md in Resources */,
 				7836128062C063D6F509C898 /* mermaid.LICENSE.txt in Resources */,
 			);

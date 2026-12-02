@@ -14,6 +14,7 @@ final class LocalizationTests: XCTestCase {
             "HashmarkiOS/InfoPlist.xcstrings",
             "HashmarkQuickLook/InfoPlist.xcstrings",
             "HashmarkThumbnail/InfoPlist.xcstrings",
+            "Hashmark/Resources/ServicesMenu.xcstrings",
         ]
         var checked = 0
         for relative in catalogs {

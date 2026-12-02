@@ -1669,9 +1669,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         case .share:
             let item = NSSharingServicePickerToolbarItem(itemIdentifier: identifier)
             item.delegate = self
-            item.label = "Share"
-            item.paletteLabel = "Share"
-            item.toolTip = "Share"
+            item.label = L10n.text("Share")
+            item.paletteLabel = L10n.text("Share")
+            item.toolTip = L10n.text("Share")
             return item
         case .print:
             let item = NSToolbarItem(itemIdentifier: identifier)

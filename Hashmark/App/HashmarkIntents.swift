@@ -53,7 +53,7 @@ struct OpenInHashmarkIntent: AppIntent {
     static var description = IntentDescription("Opens a file or folder in Hashmark.")
     static var openAppWhenRun = true
 
-    @Parameter(title: "File", supportedTypeIdentifiers: ["public.item"])
+    @Parameter(title: "File to open", supportedTypeIdentifiers: ["public.item"])
     var file: IntentFile
 
     func perform() async throws -> some IntentResult {

@@ -28,7 +28,7 @@ enum MainMenu {
         "Install Command Line Tool…", "Uninstall Command Line Tool…", "Services", "Hide Others", "Show All",
         "New", "Open…", "Open Folder…", "Open Quickly…", "Command Palette…", "Clear Menu", "Close", "Save…",
         "Duplicate", "Rename…", "Move To…", "Revert to Saved", "Browse All Versions…", "Export as PDF…",
-        "Export as HTML…", "Page Setup…", "Print…", "Undo", "Redo", "Cut", "Copy", "Paste",
+        "Export as HTML…", "Share…", "Page Setup…", "Print…", "Undo", "Redo", "Cut", "Copy", "Paste",
         "Paste and Match Style", "Delete", "Select All", "Find…", "Find and Replace…", "Find Next",
         "Find Previous", "Use Selection for Find", "Jump to Selection", "Show Spelling and Grammar",
         "Check Document Now", "Check Spelling While Typing", "Vim Key Bindings", "Bold", "Italic",

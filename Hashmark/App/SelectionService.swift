@@ -30,11 +30,11 @@ extension AppDelegate {
     /// Called by the Services menu. `pboard` holds the selection; `error` is set when it has no text.
     @objc func newMarkdownNoteFromSelection(_ pboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         guard let text = pboard.string(forType: .string) else {
-            error.pointee = "The selection has no text."
+            error.pointee = L10n.text("The selection has no text.") as NSString
             return
         }
         if !SelectionService.openNote(with: text) {
-            error.pointee = "Hashmark could not open a new note."
+            error.pointee = L10n.text("Hashmark could not open a new note.") as NSString
         }
     }
 }
