@@ -211,6 +211,7 @@
 		DA3474F59BA4C4D8996CADFB /* cli-tasks.styled.txt in Resources */ = {isa = PBXBuildFile; fileRef = F71F89456DAE059F5B6897A3 /* cli-tasks.styled.txt */; };
 		DA677484EB6706C6879241F7 /* Emoji.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39C02554E58EB754635EAECC /* Emoji.swift */; };
 		DCC6FE672547D5EA99313428 /* cli-front-matter.styled.txt in Resources */ = {isa = PBXBuildFile; fileRef = F42DC3A37EA2EA4613DA10D2 /* cli-front-matter.styled.txt */; };
+		DDDBF89A21DE5C19CC7130C2 /* AppStoreShotsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE114E6A3E1EA8AD5361F2D /* AppStoreShotsUITests.swift */; };
 		DE79A01C8A2990A1648E87C1 /* OutlineViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34D696CBEE547A6A92E81CF8 /* OutlineViewController.swift */; };
 		DEE41EFBAEE9821951FE5902 /* LineIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340F647112736B2EE7896EAC /* LineIndex.swift */; };
 		DFCB130B7AD2EA4D2FF18D6F /* VimEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516B919144F9E1B3E411733B /* VimEngine.swift */; };
@@ -549,6 +550,7 @@
 		D728A99918283FE8102088A3 /* ReaderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderViewController.swift; sourceTree = "<group>"; };
 		DB1BA166F91F68D51CD3ED45 /* CLICatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLICatTests.swift; sourceTree = "<group>"; };
 		DC4656975DD87B9E722AD065 /* PreviewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewController.swift; sourceTree = "<group>"; };
+		DCE114E6A3E1EA8AD5361F2D /* AppStoreShotsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreShotsUITests.swift; sourceTree = "<group>"; };
 		DDA7A4025C070EC8616E3082 /* LiveReload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveReload.swift; sourceTree = "<group>"; };
 		DF6CF23543A33608609B7A40 /* ReaderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderUITests.swift; sourceTree = "<group>"; };
 		DFA5F9BBBBC449FBC7AE9E4C /* cli-links.plain.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-links.plain.txt"; sourceTree = "<group>"; };
@@ -972,6 +974,7 @@
 		C909BD5ADD131EAB45CBD60C /* HashmarkiOSUITests */ = {
 			isa = PBXGroup;
 			children = (
+				DCE114E6A3E1EA8AD5361F2D /* AppStoreShotsUITests.swift */,
 				DF6CF23543A33608609B7A40 /* ReaderUITests.swift */,
 			);
 			path = HashmarkiOSUITests;
@@ -1673,6 +1676,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DDDBF89A21DE5C19CC7130C2 /* AppStoreShotsUITests.swift in Sources */,
 				45667FD1A817FD3F532672C9 /* ReaderUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

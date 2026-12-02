@@ -10,6 +10,9 @@ enum TestHooks {
         return url
     }
 
+    /// `HASHMARK_UITEST_SCROLL=<heading anchor>`: once the page is shown, scroll to that heading.
+    static var scrollAnchor: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SCROLL"] }
+
     /// `HASHMARK_UITEST_APPEARANCE=dark|light`.
     static var interfaceStyle: UIUserInterfaceStyle? {
         switch ProcessInfo.processInfo.environment["HASHMARK_UITEST_APPEARANCE"] {
@@ -34,6 +37,16 @@ enum ReaderSample {
 
     - [x] Tables
     - [ ] Charts
+
+    ## Usage
+
+    Load a station's table and ask for the next high tide:
+
+    ```swift
+    let station = try Station(id: "TP-001")
+    let next = station.nextHighTide()
+    print(next.height)
+    ```
 
     ## Tides
 
@@ -63,10 +76,20 @@ enum ReaderSample {
     ```
 
     > [!TIP]
-    > Pull to refresh the table.
+    > Tap the outline button to jump to a heading.
 
     ### Links
 
     See the [project page](https://example.com/tidepool).
+
+    ## Changelog
+
+    - **1.2**: charts for a week of tides.
+    - **1.1**: heights in feet or metres.
+    - **1.0**: first release.
+
+    ## License
+
+    MIT. The tide tables are the ones you load.
     """#
 }

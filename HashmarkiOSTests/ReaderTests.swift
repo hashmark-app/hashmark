@@ -25,7 +25,7 @@ final class ReaderTests: XCTestCase {
         XCTAssertTrue(rendered.html.contains("task-list-item-checkbox"))
         XCTAssertFalse(ReaderPage.body(of: rendered).contains("<input type=\"checkbox\" class"), "task checkboxes read-only")
         XCTAssertTrue(ReaderPage.body(of: rendered).contains("<input type=\"checkbox\" disabled class=\"task-list-item-checkbox\""))
-        XCTAssertEqual(rendered.headings.map(\.title), ["Tidepool", "Install", "Tides", "Maths", "Flow", "Links"])
+        XCTAssertEqual(rendered.headings.map(\.title), ["Tidepool", "Install", "Usage", "Tides", "Maths", "Flow", "Links", "Changelog", "License"])
     }
 
     func testDecodesTheEncodingsTheMacAppReads() throws {
@@ -111,7 +111,7 @@ final class ReaderTests: XCTestCase {
             return result
         }
         XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
-        XCTAssertEqual(reader.rendered?.headings.count, 7)
+        XCTAssertEqual(reader.rendered?.headings.count, 10)
         XCTAssertTrue(spin(until: {
             (page("return document.querySelectorAll('img[src^=\"data:image/svg+xml\"]').length") as? Int ?? 0) > 0
         }, timeout: 30), "Mermaid diagram drawn")

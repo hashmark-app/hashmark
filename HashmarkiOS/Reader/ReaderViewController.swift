@@ -183,6 +183,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
             pendingScrollY = nil
             webView.evaluateJavaScript("window.scrollTo(0, \(y))", in: nil, in: .defaultClient) { _ in }
         }
+        if let anchor = TestHooks.scrollAnchor, let heading = rendered?.headings.first(where: { $0.anchor == anchor }) {
+            scroll(to: heading)
+        }
         pagesLoaded += 1
         onPageLoaded?()
     }
