@@ -15,6 +15,8 @@ enum SelectionService {
         do {
             let document = try NSDocumentController.shared.openUntitledDocumentAndDisplay(true)
             (document as? MarkdownDocument)?.setInitialText(text)
+            // The note exists only in this window: closing it asks to save, and autosave keeps it.
+            document.updateChangeCount(.changeDone)
             NSApp.activate(ignoringOtherApps: true)
             return true
         } catch {

@@ -32,6 +32,8 @@ final class IntegrationTests: XCTestCase {
         let document = try XCTUnwrap(NSDocumentController.shared.documents.last as? MarkdownDocument)
         XCTAssertNil(document.fileURL, "a note from a selection is untitled")
         XCTAssertTrue(document.textForTesting.contains("From a selection"))
+        XCTAssertTrue(document.isDocumentEdited, "closing asks to save the note instead of dropping it")
+        document.updateChangeCount(.changeCleared)
         document.close()
     }
 
