@@ -6,6 +6,8 @@ final class MarkdownDocument: NSDocument {
     /// The document's markdown source. The window's text view is the live copy
     /// while editing; it pushes every change here.
     private(set) var text: String = ""
+    /// The source, for tests.
+    var textForTesting: String { text }
     /// Texts recently handed to NSDocument for saving (any thread); seeing one of
     /// them on disk means the change is our own save, not another app's.
     let writeLog = WriteLog()
@@ -33,6 +35,18 @@ final class MarkdownDocument: NSDocument {
         OpenTrace.mark("makeWindowControllers")
         addWindowController(WindowPool.take())
         OpenTrace.mark("window controller created")
+        publishActivity()
+    }
+
+    /// Spotlight and Handoff: the open file, titled by its first heading.
+    func publishActivity() {
+        guard let url = fileURL else { return }
+        let activity = DocumentSpotlight.activity(for: url, title: DocumentIndex.title(of: text, fileName: url.lastPathComponent))
+        windowControllers.first?.window?.userActivity = activity
+        activity.becomeCurrent()
+        // After the window is up: indexing must not sit on the open path the timing test measures.
+        let markdown = text
+        DispatchQueue.main.async { DocumentSpotlight.index(url: url, markdown: markdown) }
     }
 
     /// The render started when the file was read, for the window's first render (`takeEarlyRender`).
@@ -98,6 +112,7 @@ final class MarkdownDocument: NSDocument {
         // Never lossy: `save(to:…)` asks before a conversion this would need.
         guard let data = fileFormat.encode(snapshot) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
         writeLog.record(snapshot)
+        if let url = fileURL { DocumentSpotlight.index(url: url, markdown: snapshot) }
         return data
     }
 

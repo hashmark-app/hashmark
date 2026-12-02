@@ -80,6 +80,7 @@ enum MainMenu {
         menu.addItem(.separator())
         add(menu, "Export as PDF…", #selector(DocumentWindowController.exportPDF(_:)), "e", [.command, .shift])
         add(menu, "Export as HTML…", #selector(DocumentWindowController.exportHTML(_:)))
+        add(menu, "Share…", #selector(DocumentWindowController.shareDocument(_:)))
         menu.addItem(.separator())
         add(menu, "Page Setup…", #selector(NSDocument.runPageLayout(_:)), "p", [.command, .shift, .option])
         add(menu, "Print…", #selector(NSDocument.printDocument(_:)), "p")

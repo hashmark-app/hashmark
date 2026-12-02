@@ -69,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if NSDocumentController.shared.documents.isEmpty { PreviewPool.prewarm() }
         }
         ReviewPrompt.requestIfDue()
+        // Recent files are indexed after launch, not while the first document is opening.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { DocumentSpotlight.indexRecentFiles() }
         #if HASHMARK_AUDIT
         PerfAudit.runIfRequested()
         #endif
@@ -90,6 +92,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    /// Spotlight and Handoff resume here. The activity names the file; the document controller opens it.
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard let url = DocumentSpotlight.url(from: userActivity) else { return false }
+        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
+            if let error { NSApp.presentError(error) }
+        }
+        return true
+    }
 
     @objc func openQuickly(_ sender: Any?) {
         QuickOpenController.shared.show()

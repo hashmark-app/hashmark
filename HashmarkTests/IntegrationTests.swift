@@ -1,0 +1,110 @@
+import AppKit
+import CoreSpotlight
+import XCTest
+@testable import Hashmark
+@testable import HashmarkCore
+
+/// Services, Spotlight and Shortcuts. The handlers are tested directly; the service's
+/// registration is the Info.plist entry the system menu reads.
+final class IntegrationTests: XCTestCase {
+    func testDocumentIndexUsesTheRendererAndTheWordCount() {
+        let markdown = "# Tidepool\n\nA **small** library. See [the page](https://example.com)."
+        XCTAssertEqual(DocumentIndex.title(of: markdown, fileName: "notes.md"), "Tidepool")
+        XCTAssertEqual(DocumentIndex.title(of: "no heading", fileName: "notes.md"), "notes")
+        XCTAssertEqual(DocumentIndex.outline(markdown).map(\.title), ["Tidepool"])
+        XCTAssertEqual(DocumentIndex.statistics(markdown).words, TextStatistics.countWords(markdown))
+        XCTAssertTrue(DocumentIndex.htmlFragment(markdown).contains("<h1"))
+        XCTAssertFalse(DocumentIndex.htmlFragment(markdown).contains("<script"))
+    }
+
+    func testSpotlightContentStopsAtTheByteCap() {
+        let long = String(repeating: "é", count: DocumentIndex.spotlightByteLimit)
+        let capped = DocumentIndex.spotlightContent(long + "more")
+        XCTAssertLessThanOrEqual(Data(capped.utf8).count, DocumentIndex.spotlightByteLimit)
+        XCTAssertFalse(capped.contains("\u{FFFD}"))
+        XCTAssertEqual(DocumentIndex.spotlightContent("short"), "short")
+    }
+
+    func testNewNoteFromSelectionOpensAnUntitledDocument() throws {
+        let opened = NSDocumentController.shared.documents.count
+        XCTAssertTrue(SelectionService.openNote(with: "# From a selection\n\nHello."))
+        XCTAssertTrue(spin(until: { NSDocumentController.shared.documents.count > opened }))
+        let document = try XCTUnwrap(NSDocumentController.shared.documents.last as? MarkdownDocument)
+        XCTAssertNil(document.fileURL, "a note from a selection is untitled")
+        XCTAssertTrue(document.textForTesting.contains("From a selection"))
+        document.close()
+    }
+
+    func testServiceHandlerRejectsAnEmptyPasteboard() {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("hashmark-service-test"))
+        pasteboard.clearContents()
+        var message: NSString?
+        let delegate = NSApp.delegate as! AppDelegate
+        delegate.newMarkdownNoteFromSelection(pasteboard, userData: "", error: &message)
+        XCTAssertEqual(message as String?, "The selection has no text.")
+    }
+
+    func testServiceIsRegisteredInTheAppInfoPlist() throws {
+        let info = try XCTUnwrap(Bundle.main.infoDictionary)
+        let services = try XCTUnwrap(info["NSServices"] as? [[String: Any]])
+        let service = try XCTUnwrap(services.first)
+        XCTAssertEqual((service["NSMenuItem"] as? [String: String])?["default"], "New Markdown Note from Selection")
+        XCTAssertEqual(service["NSMessage"] as? String, "newMarkdownNoteFromSelection")
+        XCTAssertEqual(service["NSPortName"] as? String, "Hashmark")
+        let types = try XCTUnwrap(service["NSSendTypes"] as? [String])
+        XCTAssertTrue(types.contains("public.utf8-plain-text"))
+        let activities = try XCTUnwrap(info["NSUserActivityTypes"] as? [String])
+        XCTAssertTrue(activities.contains(DocumentSpotlight.activityType))
+    }
+
+    func testContinueUserActivityNamesTheFile() {
+        let url = URL(fileURLWithPath: "/tmp/hashmark-spotlight.md")
+        let activity = DocumentSpotlight.activity(for: url, title: "Tidepool")
+        XCTAssertEqual(activity.activityType, DocumentSpotlight.activityType)
+        XCTAssertEqual(DocumentSpotlight.url(from: activity)?.path, url.path)
+        XCTAssertTrue(activity.isEligibleForSearch)
+        let other = NSUserActivity(activityType: "com.example.other")
+        XCTAssertNil(DocumentSpotlight.url(from: other))
+    }
+
+    func testSpotlightItemUsesTheHeadingAndCapsTheText() {
+        let url = URL(fileURLWithPath: "/tmp/hashmark-index.md")
+        let markdown = "# Tidepool\n\n" + String(repeating: "word ", count: 40_000)
+        let item = DocumentSpotlight.item(url: url, markdown: markdown)
+        XCTAssertEqual(item.uniqueIdentifier, url.path)
+        XCTAssertEqual(item.domainIdentifier, DocumentSpotlight.domainIdentifier)
+        XCTAssertEqual(item.attributeSet.title, "Tidepool")
+        XCTAssertLessThanOrEqual(Data((item.attributeSet.textContent ?? "").utf8).count, DocumentIndex.spotlightByteLimit)
+    }
+
+    func testRenderMarkdownIntentReturnsSanitizedHTML() async throws {
+        let intent = RenderMarkdownIntent()
+        intent.markdown = "# Hello\n\n<script>alert(1)</script>"
+        let result = try await intent.perform()
+        let html = try XCTUnwrap(result.value)
+        XCTAssertTrue(html.contains("Hello"))
+        XCTAssertFalse(html.contains("<script"))
+    }
+
+    func testGetOutlineIntentListsHeadings() async throws {
+        let intent = GetOutlineIntent()
+        intent.markdown = "# One\n\n## Two\n"
+        let result = try await intent.perform()
+        XCTAssertEqual(try XCTUnwrap(result.value), "One\n  Two")
+    }
+
+    func testGetWordCountIntentMatchesTheStatusBar() async throws {
+        let markdown = "one two [three](https://example.com)"
+        let intent = GetWordCountIntent()
+        intent.markdown = markdown
+        let result = try await intent.perform()
+        XCTAssertEqual(try XCTUnwrap(result.value), TextStatistics.countWords(markdown))
+    }
+
+    func testIntentTitlesAreTheCatalogKeys() {
+        XCTAssertEqual(RenderMarkdownIntent.title.key, "Render Markdown to HTML")
+        XCTAssertEqual(GetOutlineIntent.title.key, "Get Outline")
+        XCTAssertEqual(GetWordCountIntent.title.key, "Get Word Count")
+        XCTAssertEqual(OpenInHashmarkIntent.title.key, "Open in Hashmark")
+    }
+}

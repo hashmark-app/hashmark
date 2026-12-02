@@ -4,6 +4,9 @@ options:
   deploymentTarget:
     macOS: "14.0"
     iOS: "17.0"
+  developmentLanguage: en
+  # Services, the open-document activity and the English catalog live in this worktree.
+  # XcodeGen 2.46 writes knownRegions from the catalog listed as a resource below, plus Base.
   createIntermediateGroups: true
 configFiles:
   Debug: Config/Signing.xcconfig
@@ -89,6 +92,8 @@ targets:
         # Shipped compressed (see "Compress Mermaid" below); the original stays in the repo.
         excludes:
           - "Resources/Vendor/mermaid.min.js"
+      - path: Hashmark/Resources/Localizable.xcstrings
+        buildPhase: resources
     postCompileScripts:
       - name: Compress Mermaid
         # mermaid.min.js (5.8 MB) goes into the app as LZFSE (1.7 MB); MermaidRenderer

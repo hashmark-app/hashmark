@@ -1596,11 +1596,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .flexibleSpace, .remoteImages, .print]
+        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .flexibleSpace, .remoteImages, .share, .print]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .remoteImages, .print, .exportPDF,
+        [.toggleSidebar, .sidebarTrackingSeparator, .viewMode, .formatting, .remoteImages, .share, .print, .exportPDF,
          .flexibleSpace, .space]
     }
 
@@ -1648,6 +1648,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             item.label = "Remote Media"
             item.paletteLabel = "Load Remote Images & Video"
             return item
+        case .share:
+            let item = NSSharingServicePickerToolbarItem(itemIdentifier: identifier)
+            item.delegate = self
+            item.label = "Share"
+            item.paletteLabel = "Share"
+            item.toolTip = "Share"
+            return item
         case .print:
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.image = NSImage(systemSymbolName: "printer", accessibilityDescription: "Print")
@@ -1676,8 +1683,26 @@ extension NSToolbarItem.Identifier {
     static let viewMode = NSToolbarItem.Identifier("viewMode")
     static let formatting = NSToolbarItem.Identifier("formatting")
     static let remoteImages = NSToolbarItem.Identifier("remoteImages")
+    static let share = NSToolbarItem.Identifier("share")
     static let print = NSToolbarItem.Identifier("print")
     static let exportPDF = NSToolbarItem.Identifier("exportPDF")
+}
+
+extension DocumentWindowController: NSSharingServicePickerToolbarItemDelegate {
+    /// File ▸ Share… and the toolbar Share item. A saved file is shared as a file; an untitled
+    /// document is shared as its text.
+    @objc func shareDocument(_ sender: Any?) {
+        guard let window, let view = window.contentView else { return }
+        let picker = NSSharingServicePicker(items: shareItems)
+        picker.show(relativeTo: .zero, of: view, preferredEdge: .minY)
+    }
+
+    var shareItems: [Any] {
+        if let url = markdownDocument?.fileURL { return [url] }
+        return [textView.string]
+    }
+
+    func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] { shareItems }
 }
 
 /// A long task's progress in the status bar: what's happening, a progress bar and Cancel.
