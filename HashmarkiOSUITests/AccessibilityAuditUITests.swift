@@ -30,7 +30,9 @@ final class AccessibilityAuditUITests: XCTestCase {
         var lines: [String] = []
         try app.performAccessibilityAudit { issue in
             let element = issue.element
-            if issue.auditType == .hitRegion, element?.elementType == .staticText { return true }
+            // A hit-area issue on the document's own text is WebKit exposing a glyph, not a control.
+            if issue.auditType == .hitRegion, element?.elementType == .staticText,
+               page.exists, page.staticTexts.matching(NSPredicate(format: "label == %@", element.label)).count > 0 { return true }
             if issue.auditType == .sufficientElementDescription, issue.compactDescription.contains("human-readable"),
                let element, element.elementType == .staticText,
                page.exists, page.staticTexts.matching(NSPredicate(format: "label == %@", element.label)).count > 0 { return true }
