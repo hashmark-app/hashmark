@@ -12,6 +12,7 @@ the whole of the app's sandbox. Release builds (and the App Store archive) use `
 | `com.apple.security.app-sandbox` | Required. Without it the upload is rejected. |
 | `com.apple.security.files.user-selected.read-write` | Open, Save, Save As, Export as PDF, Export as HTML, and files handed over by Finder, Spotlight, Shortcuts, and Services. Read-only would make Save fail. |
 | `com.apple.security.files.bookmarks.app-scope` | A user-selected file is readable for this launch only. Window restore and Open Recent need a security-scoped bookmark (`SandboxAccess`). The document's folder is bookmarked too, so `images/` and `videos/` beside the file stay writable. |
+| `com.apple.security.print` | File ▸ Print. Without it the sandbox blocks the print system and the print panel never opens (`HashmarkUITests.testEditPreviewTaskToggleUndoSaveAndPrint`). |
 | `com.apple.security.network.client` | WebKit's content process checks this entitlement before it starts, the same reason the thumbnail extension has it. It is also what *View ▸ Load Remote Images & Video* uses. The preview CSP still blocks script, frames, and connections; remote images load only when that menu is on. |
 | `com.apple.security.network.server` | Incoming only. The preview security tests bind `RecordingHTTPServer` on 127.0.0.1; without this key its port stays 0 and those tests cannot run in the sandboxed host. The shipping app never calls `NWListener`. App Review may ask this to be Debug-only; it is on in both configurations because the entitlements file is one file. |
 

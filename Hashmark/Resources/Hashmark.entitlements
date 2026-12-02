@@ -15,5 +15,8 @@
 	     Images & Video. The page CSP still blocks script and connections. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- File > Print: the sandbox blocks the print system without it. -->
+	<key>com.apple.security.print</key>
+	<true/>
 </dict>
 </plist>
