@@ -17,6 +17,17 @@ final class IntegrationTests: XCTestCase {
         XCTAssertFalse(DocumentIndex.htmlFragment(markdown).contains("<script"))
     }
 
+    /// Spotlight's title for a large file renders only its start, and still finds the heading.
+    func testTitleRendersOnlyTheStartOfALargeDocument() {
+        let filler = String(repeating: "Some words in a paragraph.\n\n", count: 400_000) // ~11 MB
+        XCTAssertEqual(DocumentIndex.title(of: "Intro text.\n\n## Tides\n\n" + filler, fileName: "big.md"), "Tides")
+        XCTAssertEqual(DocumentIndex.title(of: filler + "# Late\n", fileName: "big.md"), "big", "only the start is read")
+        XCTAssertEqual(DocumentIndex.start(of: "# Short\n").count, 8)
+        let clock = ContinuousClock()
+        let elapsed = clock.measure { _ = DocumentIndex.title(of: filler, fileName: "big.md") }
+        XCTAssertLessThan(elapsed, .milliseconds(500), "the title of a 10 MB file is cheap")
+    }
+
     func testSpotlightContentStopsAtTheByteCap() {
         let long = String(repeating: "é", count: DocumentIndex.spotlightByteLimit)
         let capped = DocumentIndex.spotlightContent(long + "more")

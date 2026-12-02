@@ -3,8 +3,9 @@ import CoreSpotlight
 import HashmarkCore
 import UniformTypeIdentifiers
 
-/// Indexes documents Hashmark has opened, and the recent-files list, so Spotlight can find them
-/// by the first heading and by the text. The activity type is what continue-user-activity opens.
+/// Indexes documents Hashmark has opened so Spotlight can find them by the first heading and by
+/// the text (Core Spotlight keeps the items between launches). The activity type is what
+/// continue-user-activity opens.
 enum DocumentSpotlight {
     static let activityType = "com.toddw.Hashmark.open-document"
     /// Core Spotlight items for files Hashmark indexed. Distinct from the system's own .md index.
@@ -29,34 +30,6 @@ enum DocumentSpotlight {
         let item = item(url: url, markdown: markdown)
         item.expirationDate = Date.distantFuture
         CSSearchableIndex.default().indexSearchableItems([item]) { _ in }
-    }
-
-    /// Drops a file Hashmark no longer has (deleted, or cleared from Recents).
-    static func remove(url: URL) {
-        CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: [url.path]) { _ in }
-    }
-
-    /// Reindexes recent files on a utility queue. Nothing here runs during document open.
-    static func indexRecentFiles() {
-        let urls = NSDocumentController.shared.recentDocumentURLs
-        DispatchQueue.global(qos: .utility).async {
-            var items: [CSSearchableItem] = []
-            for url in urls {
-                guard let data = try? Data(contentsOf: url) else { continue }
-                let text = (try? TextDecoding.decode(data)) ?? String(decoding: data, as: UTF8.self)
-                let title = DocumentIndex.title(of: text, fileName: url.lastPathComponent)
-                let attributes = CSSearchableItemAttributeSet(contentType: .plainText)
-                attributes.title = title
-                attributes.displayName = title
-                attributes.contentDescription = url.lastPathComponent
-                attributes.textContent = DocumentIndex.spotlightContent(text)
-                attributes.contentURL = url
-                attributes.relatedUniqueIdentifier = url.path
-                items.append(CSSearchableItem(uniqueIdentifier: url.path, domainIdentifier: domainIdentifier, attributeSet: attributes))
-            }
-            guard !items.isEmpty else { return }
-            CSSearchableIndex.default().indexSearchableItems(items) { _ in }
-        }
     }
 
     /// The activity Spotlight and Handoff resume to open this file.
