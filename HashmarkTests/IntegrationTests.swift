@@ -109,6 +109,23 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(result.value), TextStatistics.countWords(markdown))
     }
 
+    func testOpenInHashmarkOpensTheFileAndReportsAFailure() async throws {
+        let file = try makeTempDirectory().appendingPathComponent("Shortcut.md")
+        try Data("# From Shortcuts\n".utf8).write(to: file)
+        try await OpenInHashmarkIntent.open(file)
+        let opened = await MainActor.run {
+            NSDocumentController.shared.documents.first { $0.fileURL?.resolvingSymlinksInPath() == file.resolvingSymlinksInPath() }
+        }
+        XCTAssertNotNil(opened)
+        await MainActor.run { opened?.close() }
+
+        let missing = file.deletingLastPathComponent().appendingPathComponent("missing.md")
+        do {
+            try await OpenInHashmarkIntent.open(missing)
+            XCTFail("a missing file is reported to Shortcuts")
+        } catch {}
+    }
+
     func testIntentTitlesAreTheCatalogKeys() {
         XCTAssertEqual(RenderMarkdownIntent.title.key, "Render Markdown to HTML")
         XCTAssertEqual(GetOutlineIntent.title.key, "Get Outline")

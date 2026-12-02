@@ -57,13 +57,28 @@ struct OpenInHashmarkIntent: AppIntent {
     var file: IntentFile
 
     func perform() async throws -> some IntentResult {
-        guard let url = file.fileURL else { return .result() }
-        await MainActor.run {
+        // A file Shortcuts passes as data only (no location on disk) can't be opened in place.
+        guard let url = file.fileURL else { throw OpenInHashmarkError.notAFile }
+        try await Self.open(url)
+        return .result()
+    }
+
+    /// Opens `url` and reports a failure to Shortcuts rather than in a sheet nobody asked for.
+    @MainActor
+    static func open(_ url: URL) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
-                if let error { NSApp.presentError(error) }
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
             }
         }
-        return .result()
+    }
+}
+
+enum OpenInHashmarkError: Error, CustomLocalizedStringResourceConvertible {
+    case notAFile
+
+    var localizedStringResource: LocalizedStringResource {
+        "Hashmark can only open a file that is on disk."
     }
 }
 
