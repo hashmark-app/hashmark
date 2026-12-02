@@ -1439,7 +1439,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     static func exportHTMLData(body: String, title: String, themeCSS: String) -> Data {
-        Data(PreviewTemplate.html(allowRemoteImages: true, body: body, title: title, forExport: true, themeCSS: themeCSS).utf8)
+        Data(HTMLExport.page(body: body, title: title, themeCSS: themeCSS).utf8)
     }
 
     private var baseName: String {

@@ -49,9 +49,9 @@ public struct CLIInvocation: Equatable {
             case .cat:
                 return CLIInvocation(command: .cat(try CatRequest.parse(args, standardInputIsTerminal: standardInputIsTerminal)), json: json)
             case .headings:
-                return CLIInvocation(command: .headings(try DocumentRequest.parse(args, standardInputIsTerminal: standardInputIsTerminal, allowsFrontMatter: false)), json: json)
+                return CLIInvocation(command: .headings(try DocumentRequest.parse(args, command: "headings", standardInputIsTerminal: standardInputIsTerminal)), json: json)
             case .stats:
-                return CLIInvocation(command: .stats(try DocumentRequest.parse(args, standardInputIsTerminal: standardInputIsTerminal, allowsFrontMatter: false)), json: json)
+                return CLIInvocation(command: .stats(try DocumentRequest.parse(args, command: "stats", standardInputIsTerminal: standardInputIsTerminal)), json: json)
             case .html:
                 return CLIInvocation(command: .html(try HTMLRequest.parse(args, standardInputIsTerminal: standardInputIsTerminal)), json: json)
             case .mcp:
@@ -85,11 +85,7 @@ public struct CLIInvocation: Equatable {
     /// `--json` may appear before the subcommand (`hashmark --json cat file`) or be omitted.
     /// A later `--json` is a subcommand option and is rejected there, so the flag has one meaning.
     private static func takeGlobalJSON(_ args: inout ArraySlice<String>) throws -> Bool {
-        guard let first = args.first, first == "--json" || first == "--json=true" else { return false }
-        if first == "--json=true" {
-            args.removeFirst()
-            return true
-        }
+        guard args.first == "--json" else { return false }
         args.removeFirst()
         return true
     }
@@ -174,7 +170,7 @@ public struct CatRequest: Equatable {
 public struct DocumentRequest: Equatable {
     /// nil: read standard input.
     public var path: String?
-    /// Show YAML front matter in the outline (headings only; stats ignores this).
+    /// Show YAML front matter (`html` only).
     public var frontMatter = false
 
     public init(path: String? = nil, frontMatter: Bool = false) {
@@ -182,7 +178,7 @@ public struct DocumentRequest: Equatable {
         self.frontMatter = frontMatter
     }
 
-    static func parse(_ arguments: ArraySlice<String>, standardInputIsTerminal: Bool, allowsFrontMatter: Bool) throws -> DocumentRequest {
+    static func parse(_ arguments: ArraySlice<String>, command: String, standardInputIsTerminal: Bool) throws -> DocumentRequest {
         var args = arguments
         var request = DocumentRequest()
         var paths: [String] = []
@@ -196,11 +192,10 @@ public struct DocumentRequest: Equatable {
             switch name {
             case "--": optionsEnded = true
             case "--json": throw CLIError.unknownOption("--json")
-            case "--front-matter" where allowsFrontMatter: request.frontMatter = true
             default: throw CLIError.unknownOption(arg)
             }
         }
-        guard paths.count <= 1 else { throw CLIError.tooManyFiles(command: allowsFrontMatter ? "headings" : "stats") }
+        guard paths.count <= 1 else { throw CLIError.tooManyFiles(command: command) }
         if let path = paths.first, path != "-" {
             request.path = path
         } else if paths.isEmpty && standardInputIsTerminal {
@@ -271,8 +266,7 @@ public enum CLIError: Error, Equatable, CustomStringConvertible {
         case .unknownOption(let option): return "unknown option \(option)"
         case .missingValue(let option): return "\(option) needs a value"
         case .invalidValue(let option, let value): return "invalid value for \(option): \(value)"
-        case .tooManyFiles(let command):
-            return command == "cat" ? "cat prints one file at a time" : "\(command) prints one file at a time"
+        case .tooManyFiles(let command): return "\(command) takes one file at a time"
         case .standardInputWithFiles: return "can't open piped input and files together"
         case .catNeedsInput: return "cat needs a file (or piped input)"
         case .documentNeedsInput: return "that command needs a file (or piped input)"
@@ -306,7 +300,8 @@ public enum CLIHelp {
       hashmark [--json] stats [<file>]   Word count, characters, and reading time
       hashmark [--json] html [options] [<file>]
                                          Print sanitized HTML
-      hashmark mcp                       Model Context Protocol server (stdio, read-only)
+      hashmark mcp                       Model Context Protocol server (stdio): render, validate,
+                                         export, open (docs/cli-json.md)
 
     Options:
       --json                     Print stable JSON (see "JSON output" below)

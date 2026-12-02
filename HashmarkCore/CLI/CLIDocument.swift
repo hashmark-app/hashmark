@@ -10,28 +10,9 @@ public enum CLIDocument {
         public var path: String?
     }
 
-    /// Words as a reader sees them: markdown syntax is not counted, and neither are the
-    /// targets of links and images. Same rule as the status bar (230 words a minute).
+    /// The status bar's counts (`TextStatistics`).
     public static func statistics(of text: String) -> (words: Int, characters: Int, readingMinutes: Int) {
-        let words = countWords(text)
-        let minutes = words == 0 ? 0 : max(1, Int((Double(words) / Double(CLIJSON.readingWordsPerMinute)).rounded(.up)))
-        return (words, text.count, minutes)
-    }
-
-    /// Words as a reader sees them: markdown syntax (`#`, `*`, `-`, `|`…) isn't counted,
-    /// and the targets of links and images aren't either.
-    public static func countWords(_ text: String) -> Int {
-        guard !text.isEmpty else { return 0 }
-        var visible = text
-        if visible.contains("](") {
-            visible = visible.replacingOccurrences(of: #"\]\([^)\s]*(\s+"[^"]*")?\)"#, with: "]", options: .regularExpression)
-        }
-        var count = 0
-        let ns = visible as NSString
-        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byWords, .substringNotRequired]) { _, _, _, _ in
-            count += 1
-        }
-        return count
+        TextStatistics.compute(text)
     }
 
     public static func headings(of text: String, frontMatter: Bool) -> [OutlineHeading] {
@@ -42,10 +23,11 @@ public enum CLIDocument {
         MarkdownRenderer.render(text, options: RenderOptions(showFrontMatter: frontMatter)).html
     }
 
-    /// A standalone page: the preview shell with scripts forbidden and no network.
+    /// A self-contained page: scripts forbidden, and nothing loaded from outside it (math fonts
+    /// are inside it; only inline `data:` images show). The Quick Look page.
     public static func htmlPage(of text: String, frontMatter: Bool, title: String) -> String {
         let body = htmlFragment(of: text, frontMatter: frontMatter)
-        return PreviewTemplate.html(allowRemoteImages: false, body: body, title: title, forExport: false)
+        return PreviewTemplate.html(allowRemoteImages: false, body: body, title: title, quickLook: true)
     }
 
     public static func terminalText(_ text: String, styled: Bool, width: Int?, frontMatter: Bool) -> String {

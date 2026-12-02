@@ -3,7 +3,7 @@ import Foundation
 /// Stable JSON for `hashmark --json` and for the MCP tools. One object, keys sorted, a trailing
 /// newline. Field names here are the contract: they do not follow the app's internal names.
 public enum CLIJSON {
-    public static let readingWordsPerMinute = 230
+    public static let readingWordsPerMinute = TextStatistics.wordsPerMinute
 
     public static func data(_ value: [String: Any]) -> Data {
         let object = sorted(value)
