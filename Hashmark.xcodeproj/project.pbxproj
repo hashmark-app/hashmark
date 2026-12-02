@@ -466,7 +466,6 @@
 		1CA355E99F802E0971018550 /* ReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderTests.swift; sourceTree = "<group>"; };
 		1CBA1A5EFD7B91B7365D64B7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1CC5C03B5C3AFE03F0740DAA /* CodeBlockIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeBlockIndex.swift; sourceTree = "<group>"; };
-		1D480A66CA5E529A15010D01 /* Thumbnail.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Thumbnail.entitlements; sourceTree = "<group>"; };
 		1D96CE77D1E2C20E6ABD23EE /* HashmarkIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HashmarkIntents.swift; sourceTree = "<group>"; };
 		1E42402A86F850571FC39CA3 /* MarkdownPreprocessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownPreprocessor.swift; sourceTree = "<group>"; };
 		24D288237D1F84C98896A469 /* UITests.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = UITests.entitlements; sourceTree = "<group>"; };
@@ -566,7 +565,6 @@
 		91CDCEF8211AAF37A46B4140 /* PerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerformanceTests.swift; sourceTree = "<group>"; };
 		931D02072703AF64FB89E2FD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		937B4AA63FD265666710A134 /* MCPServerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPServerTests.swift; sourceTree = "<group>"; };
-		93D8619FAB98D5DEE67AC745 /* QuickLook.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QuickLook.entitlements; sourceTree = "<group>"; };
 		9442599FB767B3A7D81EC411 /* PreviewProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewProvider.swift; sourceTree = "<group>"; };
 		9442AA56CEBF03323A381F45 /* CLIServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIServer.swift; sourceTree = "<group>"; };
 		9512AE01E1FFA6F360FFCBA8 /* TaskListEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditorTests.swift; sourceTree = "<group>"; };
@@ -951,7 +949,6 @@
 			isa = PBXGroup;
 			children = (
 				FD2F9C58CFED15AC3077A422 /* Info.plist */,
-				1D480A66CA5E529A15010D01 /* Thumbnail.entitlements */,
 				C61C065CDA6F25AAB80C34EB /* ThumbnailProvider.swift */,
 			);
 			path = HashmarkiOSThumbnail;
@@ -1002,7 +999,6 @@
 			children = (
 				87561EEF7EFE57B584D3093C /* Info.plist */,
 				9442599FB767B3A7D81EC411 /* PreviewProvider.swift */,
-				93D8619FAB98D5DEE67AC745 /* QuickLook.entitlements */,
 			);
 			path = HashmarkiOSQuickLook;
 			sourceTree = "<group>";
@@ -2230,7 +2226,6 @@
 		2436924166DBD699AECAD924 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = HashmarkiOSThumbnail/Thumbnail.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSThumbnail/Info.plist;
@@ -2285,7 +2280,6 @@
 		29FFB7440DF5F0C423ACF8F2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = HashmarkiOSQuickLook/QuickLook.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSQuickLook/Info.plist;
@@ -2550,7 +2544,6 @@
 		95F83C5D905C78F4DEAF2027 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = HashmarkiOSQuickLook/QuickLook.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSQuickLook/Info.plist;
@@ -2681,7 +2674,6 @@
 		C6F8EE76357C836C4D57A769 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = HashmarkiOSThumbnail/Thumbnail.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSThumbnail/Info.plist;

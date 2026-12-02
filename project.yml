@@ -307,7 +307,6 @@ targets:
         PRODUCT_NAME: HashmarkiOSQuickLook
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../Frameworks"
         INFOPLIST_FILE: HashmarkiOSQuickLook/Info.plist
-        CODE_SIGN_ENTITLEMENTS: HashmarkiOSQuickLook/QuickLook.entitlements
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
@@ -328,7 +327,6 @@ targets:
         PRODUCT_NAME: HashmarkiOSThumbnail
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../Frameworks"
         INFOPLIST_FILE: HashmarkiOSThumbnail/Info.plist
-        CODE_SIGN_ENTITLEMENTS: HashmarkiOSThumbnail/Thumbnail.entitlements
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
