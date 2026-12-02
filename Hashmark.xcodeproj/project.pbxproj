@@ -29,7 +29,6 @@
 		103769ADC1E54E72208D096F /* HashmarkCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB38F6CBA1C5103DC5498874 /* HashmarkCore.framework */; };
 		10E63ECC230FC56FA0AE6D06 /* LazyMathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32278B071C0D7B1E387C3F52 /* LazyMathTests.swift */; };
 		1305FED4E966C1064BD69927 /* KaTeX_AMS-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 303345288B062B45EFBAC789 /* KaTeX_AMS-Regular.woff2 */; };
-		13D91E80815A86461CBC22AD /* HashmarkCLI in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 2E993E31A8A03BFAE2954068 /* HashmarkCLI */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1475BA0078749C0FB2E60820 /* PreviewSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F4D2002BB67167370A5E25F /* PreviewSchemeHandler.swift */; };
 		14B6468439D68BF3885511AA /* cli-links.styled.txt in Resources */ = {isa = PBXBuildFile; fileRef = 191DD2A81E7B9D31C0E09CDF /* cli-links.styled.txt */; };
 		1589E6B1311F050AA39D5E54 /* emoji.json in Resources */ = {isa = PBXBuildFile; fileRef = B67AA268A1C3A1C21569C491 /* emoji.json */; };
@@ -224,6 +223,7 @@
 		CFD46DC665512CD32098B5DF /* KaTeX_Main-Italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = E65403D98E170ED7F9741C2F /* KaTeX_Main-Italic.woff2 */; };
 		D045CEB7F75EEAD692D971FD /* KaTeX_Size3-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 2B69DFC87E6792C4DAD4B0DE /* KaTeX_Size3-Regular.woff2 */; };
 		D103E95A483F68BBA23EFD86 /* KaTeX_Script-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 484EDDA31ECBC7BA73CD0129 /* KaTeX_Script-Regular.woff2 */; };
+		D22AF0E59CBB43B5A9B02916 /* CLIInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */; };
 		D34A2AA6AF6103955C9114E6 /* TaskListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */; };
 		D438836F74742A8BE4D3483A /* KaTeX_Typewriter-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 5EE831277E3DF23AAC0AA92A /* KaTeX_Typewriter-Regular.woff2 */; };
 		D60F10134C065106F70F4DC2 /* QuickLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A687B90CBC98CF77914985 /* QuickLookUITests.swift */; };
@@ -415,17 +415,6 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		E3EB322E2B18C7354EC1CEF5 /* Embed Dependencies */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = Contents/Helpers;
-			dstSubfolderSpec = 1;
-			files = (
-				13D91E80815A86461CBC22AD /* HashmarkCLI in Embed Dependencies */,
-			);
-			name = "Embed Dependencies";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		F67B88B9DBC735F338FAE756 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -521,6 +510,7 @@
 		6A2907C267DE0CDE04725134 /* DocumentSpotlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentSpotlight.swift; sourceTree = "<group>"; };
 		6A9166D9525C6ECF8340DC3D /* WindowPool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPool.swift; sourceTree = "<group>"; };
 		6CB4AEDFA0133E0767EFD29B /* PreviewTemplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewTemplate.swift; sourceTree = "<group>"; };
+		6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIInstallerTests.swift; sourceTree = "<group>"; };
 		6FA378D00F3CD3C62F964A9C /* HTMLExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLExport.swift; sourceTree = "<group>"; };
 		724E29E20E535F4CE5B879D6 /* ServiceRegistrationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceRegistrationUITests.swift; sourceTree = "<group>"; };
 		73612E2164A996CC80042D0C /* DocumentValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentValidator.swift; sourceTree = "<group>"; };
@@ -960,6 +950,7 @@
 			children = (
 				0D55BEAB44DD0D758B52A1E6 /* BundleNamingTests.swift */,
 				DB1BA166F91F68D51CD3ED45 /* CLICatTests.swift */,
+				6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */,
 				A9EFAC22B4B3596B8EF2B9D6 /* CLIJSONTests.swift */,
 				34D95237E15DBB06B44B9EEA /* CLIParsingTests.swift */,
 				EBDAE032E75759A8B1F0D020 /* CLIRoundTripTests.swift */,
@@ -1220,7 +1211,7 @@
 				FFAEB72B85AF2F5A0BAE033D /* Frameworks */,
 				F67B88B9DBC735F338FAE756 /* Embed Foundation Extensions */,
 				8E40A261156DF9CC7D571347 /* Embed Frameworks */,
-				E3EB322E2B18C7354EC1CEF5 /* Embed Dependencies */,
+				C9A63A2E5CE97568AB7929B2 /* Embed hashmark */,
 			);
 			buildRules = (
 			);
@@ -1805,6 +1796,26 @@
 			shellPath = /bin/sh;
 			shellScript = "compression_tool -encode -a lzfse -i \"${SCRIPT_INPUT_FILE_0}\" -o \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 		};
+		C9A63A2E5CE97568AB7929B2 /* Embed hashmark */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/hashmark",
+			);
+			name = "Embed hashmark";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/hashmark",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"${HASHMARK_EMBED_CLI}\" != \"YES\" ]; then\n  # Xcode makes the declared output's folder; leave no empty Helpers in the app.\n  rm -f \"${SCRIPT_OUTPUT_FILE_0}\"\n  rmdir \"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers\" 2>/dev/null || true\n  exit 0\nfi\nhelpers=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers\"\nmkdir -p \"${helpers}\"\n# The tool target already signed it with the app's identity; ditto keeps that signature.\nditto \"${SCRIPT_INPUT_FILE_0}\" \"${helpers}/hashmark\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -1878,6 +1889,7 @@
 			files = (
 				290F58305B544E245300917F /* BundleNamingTests.swift in Sources */,
 				EFE38DCD707E9B954622C881 /* CLICatTests.swift in Sources */,
+				D22AF0E59CBB43B5A9B02916 /* CLIInstallerTests.swift in Sources */,
 				CA07FD26C32317043E923442 /* CLIJSONTests.swift in Sources */,
 				2E5C48F6FA6FCD2815FAB3F3 /* CLIParsingTests.swift in Sources */,
 				171B139DBCE20D3844255915 /* CLIRoundTripTests.swift in Sources */,
@@ -2418,6 +2430,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				HASHMARK_EMBED_CLI = NO;
 				INFOPLIST_FILE = Hashmark/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2728,6 +2741,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				HASHMARK_EMBED_CLI = YES;
 				INFOPLIST_FILE = Hashmark/Resources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

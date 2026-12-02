@@ -33,7 +33,7 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Files shows a rendered thumbnail of each note.
 - VoiceOver reads headings with their level, and math as words. Links open in your browser. Images from the web load only if you turn them on.
 
-**Command line**
+**Command line** (not in the App Store app: the sandbox rules it out; build it from this repository, see [Getting the command](docs/cli-json.md#getting-the-command))
 - `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
 - `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Only the export tools write files: each writes to the path you give it and never replaces an existing file unless the call passes `overwrite: true`. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
 
@@ -41,7 +41,7 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 {
   "mcpServers": {
     "hashmark": {
-      "command": "/Applications/Hashmark.app/Contents/Helpers/hashmark",
+      "command": "/usr/local/bin/hashmark",
       "args": ["mcp"]
     }
   }
@@ -100,9 +100,11 @@ No tracking, no account, no analytics. Hashmark makes no network request of its 
 
 ## Command line
 
-Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link to the tool inside
-the app; macOS asks for an administrator password). Hashmark ▸ Uninstall Command Line Tool…
-removes it.
+The App Store app doesn't include the `hashmark` command (see
+[Getting the command](docs/cli-json.md#getting-the-command)). In a Debug build from this
+repository, Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link to the
+tool inside the app; macOS asks for an administrator password), and Hashmark ▸ Uninstall Command
+Line Tool… removes it.
 
 ```sh
 hashmark README.md                    # open a file (or several)
@@ -238,5 +240,5 @@ Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` f
 | `Hashmark/Document/` | NSDocument, window controller, sidebar, Open Quickly, command palette, statistics |
 | `Hashmark/App/` | App delegate, menus, settings migration, first-run prompts, open-time tracing |
 | `HashmarkQuickLook/`, `HashmarkThumbnail/` | Finder Quick Look preview and thumbnail extensions |
-| `HashmarkCore/CLI/`, `HashmarkCLI/` | The `hashmark` command and its MCP server, shipped in the app at `Contents/Helpers/hashmark` |
+| `HashmarkCore/CLI/`, `HashmarkCLI/` | The `hashmark` command and its MCP server, embedded at `Contents/Helpers/hashmark` in Debug builds (not in the App Store app) |
 | `HashmarkiOS/`, `HashmarkiOSThumbnail/` | The iPhone and iPad reader, and its Files thumbnail extension |

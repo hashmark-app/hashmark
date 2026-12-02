@@ -112,6 +112,25 @@ targets:
           - $(SRCROOT)/Hashmark/Resources/Vendor/mermaid.min.js
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/mermaid.min.js.lzfse
+    postBuildScripts:
+      - name: Embed hashmark
+        # Contents/Helpers/hashmark (Contents/MacOS would clash with "Hashmark" on a
+        # case-insensitive disk). Only when HASHMARK_EMBED_CLI is YES.
+        script: |
+          if [ "${HASHMARK_EMBED_CLI}" != "YES" ]; then
+            # Xcode makes the declared output's folder; leave no empty Helpers in the app.
+            rm -f "${SCRIPT_OUTPUT_FILE_0}"
+            rmdir "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers" 2>/dev/null || true
+            exit 0
+          fi
+          helpers="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
+          mkdir -p "${helpers}"
+          # The tool target already signed it with the app's identity; ditto keeps that signature.
+          ditto "${SCRIPT_INPUT_FILE_0}" "${helpers}/hashmark"
+        inputFiles:
+          - $(BUILT_PRODUCTS_DIR)/hashmark
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/hashmark
     dependencies:
       - target: HashmarkCore
         embed: true
@@ -119,14 +138,11 @@ targets:
         embed: true
       - target: HashmarkThumbnail
         embed: true
-      # The `hashmark` command, in Contents/Helpers (Contents/MacOS would clash with
-      # "Hashmark" on a case-insensitive disk).
+      # The `hashmark` command: built with the app, embedded only where HASHMARK_EMBED_CLI is YES
+      # (Debug; see "Embed hashmark" below). The App Store app (Release) is sandboxed, and a
+      # sandboxed tool started from Terminal can't read the files it's given.
       - target: HashmarkCLI
-        embed: true
-        codeSign: true
-        copy:
-          destination: wrapper
-          subpath: Contents/Helpers
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark
@@ -135,9 +151,14 @@ targets:
         INFOPLIST_FILE: Hashmark/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        HASHMARK_EMBED_CLI: "NO"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          # Development builds and the CLI and MCP tests use the tool at Contents/Helpers/hashmark.
+          HASHMARK_EMBED_CLI: "YES"
   HashmarkCLI:
     # The `hashmark` command line tool (HashmarkCLI/main.swift; parsing and rendering are in
     # HashmarkCore/CLI). Uses the app's HashmarkCore framework. `hashmark mcp` checks Mermaid

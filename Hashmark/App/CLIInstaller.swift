@@ -3,7 +3,33 @@ import AppKit
 /// Hashmark ▸ Install Command Line Tool… / Uninstall Command Line Tool…: a link at
 /// /usr/local/bin/hashmark to the tool inside the app (so it updates with the app). Creating or
 /// removing it needs an administrator password, asked for by macOS's standard prompt.
+///
+/// Only builds that embed the tool offer this (HASHMARK_EMBED_CLI: Debug). The App Store app is
+/// sandboxed, and a sandboxed tool started from Terminal can't read the files it's given, so the
+/// Release app ships without it: there the menu item is Get the Command Line Tool…, which opens
+/// the docs (docs/cli-json.md).
 enum CLIInstaller {
+    static let docsURL = URL(string: "https://github.com/hashmark-app/hashmark/blob/main/docs/cli-json.md#getting-the-command")!
+
+    /// Whether this build carries the tool at Contents/Helpers/hashmark.
+    static var isEmbedded: Bool { FileManager.default.isExecutableFile(atPath: toolURL.path) }
+
+    /// Hashmark ▸ Install Command Line Tool… (or Get the Command Line Tool…): its title and whether it's enabled.
+    static func validateInstall(_ item: NSMenuItem, embedded: Bool = isEmbedded) -> Bool {
+        guard embedded else {
+            item.title = L10n.text("Get the Command Line Tool…")
+            return true
+        }
+        item.title = isInstalled ? L10n.text("Command Line Tool Installed") : L10n.text("Install Command Line Tool…")
+        return !isInstalled
+    }
+
+    /// Hashmark ▸ Uninstall Command Line Tool…: hidden when the build has no tool.
+    static func validateUninstall(_ item: NSMenuItem, embedded: Bool = isEmbedded) -> Bool {
+        item.isHidden = !embedded
+        return embedded && linkIsHashmarks
+    }
+
     static let linkPath = "/usr/local/bin/hashmark"
     static var toolURL: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/hashmark") }
 
@@ -14,6 +40,10 @@ enum CLIInstaller {
     static var linkIsHashmarks: Bool { installedTarget?.hasSuffix(".app/Contents/Helpers/hashmark") ?? false }
 
     static func install() {
+        guard isEmbedded else {
+            NSWorkspace.shared.open(docsURL)
+            return
+        }
         let alert = NSAlert()
         alert.messageText = L10n.text("Install the “hashmark” command?")
         alert.informativeText = L10n.format("This adds %@, a link to the command inside Hashmark, so you can type “hashmark file.md” in Terminal (and use “hashmark --wait” as your editor for git). macOS will ask for an administrator password to add it.", linkPath)

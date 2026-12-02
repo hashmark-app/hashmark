@@ -139,11 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if menuItem.action == #selector(toggleVimMode(_:)) {
             menuItem.state = AppSettings.vimMode ? .on : .off
         }
-        if menuItem.action == #selector(installCommandLineTool(_:)) {
-            menuItem.title = CLIInstaller.isInstalled ? "Command Line Tool Installed" : "Install Command Line Tool…"
-            return !CLIInstaller.isInstalled
-        }
-        if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.linkIsHashmarks }
+        if menuItem.action == #selector(installCommandLineTool(_:)) { return CLIInstaller.validateInstall(menuItem) }
+        if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.validateUninstall(menuItem) }
         return true
     }
 

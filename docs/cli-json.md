@@ -13,6 +13,26 @@ hashmark --json html --page README.md
 hashmark --json cat --width 80 README.md
 ```
 
+## Getting the command
+
+The App Store app does not include `hashmark`. That app is sandboxed, and App Store review
+requires every program inside it to be sandboxed too; a sandboxed command started from Terminal
+(or by git, or by an MCP client) can't read the files it's given. So the Release build leaves
+the tool out, and Hashmark ▸ Get the Command Line Tool… opens this page. A separate download of
+the command is planned; it isn't published yet.
+
+Until then, build it from this repository. A Debug build of the app embeds it
+(`HASHMARK_EMBED_CLI`, set for Debug in `project.yml`):
+
+```sh
+xcodegen generate
+xcodebuild -project Hashmark.xcodeproj -scheme Hashmark -configuration Debug -derivedDataPath build/DerivedData build
+open build/DerivedData/Build/Products/Debug/Hashmark.app
+```
+
+Then Hashmark ▸ Install Command Line Tool… links `/usr/local/bin/hashmark` to the tool inside
+that app (`Contents/Helpers/hashmark`).
+
 ## Success objects
 
 Every success object has `"ok": true` and a `"command"` string.
@@ -186,7 +206,7 @@ The Mermaid check in `validate` runs in a hidden web view inside the `hashmark` 
 window, no Dock icon), with the app's copy of Mermaid. `export_pdf` and `open_in_hashmark` ask
 the Hashmark app (launched if needed; for an export, in the background and without a window).
 
-Point the client at the `hashmark` binary inside the app.
+Point the client at the `hashmark` command (see [Getting the command](#getting-the-command)).
 
 ### Claude Desktop
 
@@ -196,7 +216,7 @@ Point the client at the `hashmark` binary inside the app.
 {
   "mcpServers": {
     "hashmark": {
-      "command": "/Applications/Hashmark.app/Contents/Helpers/hashmark",
+      "command": "/usr/local/bin/hashmark",
       "args": ["mcp"]
     }
   }
@@ -209,7 +229,7 @@ Point the client at the `hashmark` binary inside the app.
 
 ```toml
 [mcp_servers.hashmark]
-command = "/Applications/Hashmark.app/Contents/Helpers/hashmark"
+command = "/usr/local/bin/hashmark"
 args = ["mcp"]
 ```
 
