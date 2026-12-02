@@ -4,8 +4,15 @@
 # Left out, because a hosted runner can't run them:
 #   - HashmarkUITests and HashmarkiOSUITests (UI tests and accessibility audits): they need
 #     Automation Mode and Accessibility permission, which need a person at the Mac.
-#   - HashmarkTests/PerformanceTests: wall-clock open-time limits; a shared VM isn't the Mac they
-#     are set for.
+#   - OpenPerformanceTests (PerformanceTests.swift): wall-clock open-time limits (250 ms) that a
+#     shared VM doesn't meet.
+#   - Four Find Next tests in WindowIntegrationTests. The runner image is macOS 27.0.1, where
+#     AppKit's find bar with incremental searching (the editor's and the preview's) doesn't select
+#     the match on Find Next: a bare NSTextView in a new window does the same there, and selects it
+#     with incremental searching off. They pass on macOS 27.2.
+# LiveReloadTests run without their 150 ms bar (HASHMARK_NO_LATENCY_BARS, below): GitHub's image
+# turns Reduce Motion on, which the self-test now overrides for the scenarios that check the
+# highlight.
 # The CLI round trips (CLIRoundTripTests, MCPEndToEndTests' app requests) skip themselves in the
 # sandboxed Debug app, as they do locally.
 name: CI
@@ -40,11 +47,20 @@ jobs:
         run: xcodebuild -version
 
       - name: Mac unit tests
+        env:
+          # The live-reload checks run in full; only their 150 ms bar is off (a cold VM's first
+          # preview reload took 277 ms). xcodebuild hands TEST_RUNNER_* to the tests unprefixed.
+          TEST_RUNNER_HASHMARK_NO_LATENCY_BARS: "1"
         run: |
           xcodebuild test -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-unit.xcresult \
-            -only-testing:HashmarkTests -skip-testing:HashmarkTests/PerformanceTests
+            -only-testing:HashmarkTests \
+            -skip-testing:HashmarkTests/OpenPerformanceTests \
+            -skip-testing:HashmarkTests/WindowIntegrationTests/testEditorFindNextWithReturnSelectsTheWord \
+            -skip-testing:HashmarkTests/WindowIntegrationTests/testEditorFindNextFromMenuWhileFindFieldHasFocusSelectsTheWord \
+            -skip-testing:HashmarkTests/WindowIntegrationTests/testPreviewFindNextWithReturnSelectsTheWord \
+            -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode
 
       - name: Direct build (the direct download's configuration, ad-hoc signed)
         run: |
