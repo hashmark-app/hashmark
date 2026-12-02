@@ -15,35 +15,31 @@ enum CLIInstaller {
 
     static func install() {
         let alert = NSAlert()
-        alert.messageText = "Install the “hashmark” command?"
-        alert.informativeText = """
-            This adds \(linkPath), a link to the command inside Hashmark, so you can type \
-            “hashmark file.md” in Terminal (and use “hashmark --wait” as your editor for git). \
-            macOS will ask for an administrator password to add it.
-            """
-        alert.addButton(withTitle: "Install")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = L10n.text("Install the “hashmark” command?")
+        alert.informativeText = L10n.format("This adds %@, a link to the command inside Hashmark, so you can type “hashmark file.md” in Terminal (and use “hashmark --wait” as your editor for git). macOS will ask for an administrator password to add it.", linkPath)
+        alert.addButton(withTitle: L10n.text("Install"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let command = "mkdir -p /usr/local/bin && ln -sfn \(quoted(toolURL.path)) \(quoted(linkPath))"
-        guard runAsAdministrator(command, prompt: "Hashmark wants to add the “hashmark” command to /usr/local/bin.") else { return }
-        report(isInstalled ? "The “hashmark” command is installed." : "The “hashmark” command couldn't be installed.",
-               detail: isInstalled ? "Try “hashmark --help” in Terminal. To remove it, choose Hashmark ▸ Uninstall Command Line Tool." : "")
+        guard runAsAdministrator(command, prompt: L10n.text("Hashmark wants to add the “hashmark” command to /usr/local/bin.")) else { return }
+        report(isInstalled ? L10n.text("The “hashmark” command is installed.") : L10n.text("The “hashmark” command couldn't be installed."),
+               detail: isInstalled ? L10n.text("Try “hashmark --help” in Terminal. To remove it, choose Hashmark ▸ Uninstall Command Line Tool.") : "")
     }
 
     static func uninstall() {
         guard linkIsHashmarks else {
-            report("Nothing to uninstall.", detail: FileManager.default.fileExists(atPath: linkPath)
-                   ? "\(linkPath) isn't Hashmark's, so it was left alone." : "\(linkPath) doesn't exist.")
+            report(L10n.text("Nothing to uninstall."), detail: FileManager.default.fileExists(atPath: linkPath)
+                   ? L10n.format("%@ isn't Hashmark's, so it was left alone.", linkPath) : L10n.format("%@ doesn't exist.", linkPath))
             return
         }
         let alert = NSAlert()
-        alert.messageText = "Remove the “hashmark” command?"
-        alert.informativeText = "This removes \(linkPath). macOS will ask for an administrator password."
-        alert.addButton(withTitle: "Remove")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = L10n.text("Remove the “hashmark” command?")
+        alert.informativeText = L10n.format("This removes %@. macOS will ask for an administrator password.", linkPath)
+        alert.addButton(withTitle: L10n.text("Remove"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        guard runAsAdministrator("rm -f \(quoted(linkPath))", prompt: "Hashmark wants to remove the “hashmark” command from /usr/local/bin.") else { return }
-        report(FileManager.default.fileExists(atPath: linkPath) ? "The “hashmark” command couldn't be removed." : "The “hashmark” command was removed.", detail: "")
+        guard runAsAdministrator("rm -f \(quoted(linkPath))", prompt: L10n.text("Hashmark wants to remove the “hashmark” command from /usr/local/bin.")) else { return }
+        report(FileManager.default.fileExists(atPath: linkPath) ? L10n.text("The “hashmark” command couldn't be removed.") : L10n.text("The “hashmark” command was removed."), detail: "")
     }
 
     /// Runs a shell command with administrator rights after macOS's password prompt; false if
@@ -53,7 +49,7 @@ enum CLIInstaller {
         var error: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&error)
         if let error, (error[NSAppleScript.errorNumber] as? Int) != -128 { // -128: cancelled
-            report("Something went wrong.", detail: error[NSAppleScript.errorMessage] as? String ?? "")
+            report(L10n.text("Something went wrong."), detail: error[NSAppleScript.errorMessage] as? String ?? "")
         }
         return error == nil
     }

@@ -26,10 +26,10 @@ enum DefaultAppPrompt {
         guard !isRunningTests, !UserDefaults.standard.bool(forKey: askedKey), !isDefault, let window else { return }
         UserDefaults.standard.set(true, forKey: askedKey)
         let alert = NSAlert()
-        alert.messageText = "Open Markdown files with Hashmark?"
-        alert.informativeText = "Double-clicking a .md file will open it here. You can change this later from the Hashmark menu."
-        alert.addButton(withTitle: "Use Hashmark")
-        alert.addButton(withTitle: "Not Now")
+        alert.messageText = L10n.text("Open Markdown files with Hashmark?")
+        alert.informativeText = L10n.text("Double-clicking a .md file will open it here. You can change this later from the Hashmark menu.")
+        alert.addButton(withTitle: L10n.text("Use Hashmark"))
+        alert.addButton(withTitle: L10n.text("Not Now"))
         alert.beginSheetModal(for: window) { response in
             if response == .alertFirstButtonReturn { makeDefault() }
         }
@@ -116,8 +116,8 @@ enum FolderOpener {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Open Folder"
-        panel.message = "Choose a folder of Markdown files"
+        panel.prompt = L10n.text("Open Folder")
+        panel.message = L10n.text("Choose a folder of Markdown files")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         open(folder)
     }
@@ -128,10 +128,10 @@ enum FolderOpener {
         var target = preferredDocument(in: folder)
         if target == nil {
             let alert = NSAlert()
-            alert.messageText = "No Markdown files in “\(folder.lastPathComponent)”"
-            alert.informativeText = "Create a README.md there to get started?"
-            alert.addButton(withTitle: "Create README.md")
-            alert.addButton(withTitle: "Cancel")
+            alert.messageText = L10n.format("No Markdown files in “%@”", folder.lastPathComponent)
+            alert.informativeText = L10n.text("Create a README.md there to get started?")
+            alert.addButton(withTitle: L10n.text("Create README.md"))
+            alert.addButton(withTitle: L10n.text("Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { completion?(nil); return }
             let readme = folder.appendingPathComponent("README.md")
             do {

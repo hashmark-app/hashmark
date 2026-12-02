@@ -103,17 +103,17 @@ enum Support {
     static func reportProblem() {
         let crashReport = latestCrashReport()
         let alert = NSAlert()
-        alert.messageText = "Report a Problem"
-        alert.informativeText = "Tell us what happened. Your report includes only the Hashmark version, the macOS version and your Mac model — never your documents. Nothing is sent until you send it."
-        alert.addButton(withTitle: "Email…")
-        alert.addButton(withTitle: "Open an Issue on GitHub")
-        alert.addButton(withTitle: "Cancel")
-        let checkbox = NSButton(checkboxWithTitle: "Attach the most recent Hashmark crash report", target: nil, action: nil)
+        alert.messageText = L10n.text("Report a Problem")
+        alert.informativeText = L10n.text("Tell us what happened. Your report includes only the Hashmark version, the macOS version and your Mac model — never your documents. Nothing is sent until you send it.")
+        alert.addButton(withTitle: L10n.text("Email…"))
+        alert.addButton(withTitle: L10n.text("Open an Issue on GitHub"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
+        let checkbox = NSButton(checkboxWithTitle: L10n.text("Attach the most recent Hashmark crash report"), target: nil, action: nil)
         checkbox.state = .off
         if let crashReport {
             let date = (try? crashReport.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
                 .map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? ""
-            checkbox.title = "Attach the most recent crash report (\(date))"
+            checkbox.title = L10n.format("Attach the most recent crash report (%@)", date)
             alert.accessoryView = checkbox
         }
         let response = alert.runModal()
@@ -130,8 +130,8 @@ enum Support {
     }
 
     private static func emailReport(attaching crashReport: URL?) {
-        let subject = "Hashmark problem report"
-        let body = "What happened?\n\n\nWhat did you expect?\n\n\n—\n" + diagnostics()
+        let subject = L10n.text("Hashmark problem report")
+        let body = L10n.text("What happened?\n\n\nWhat did you expect?\n\n\n—\n") + diagnostics()
         // A file can only be attached through Mail's compose window; otherwise use a
         // plain mailto: and show the crash report in Finder so it can be attached by hand.
         if let crashReport, let service = NSSharingService(named: .composeEmail), service.canPerform(withItems: [body, crashReport]) {
@@ -152,10 +152,10 @@ enum Support {
         style.alignment = .center
         let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
                                                    .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style]
-        let text = NSMutableAttributedString(string: "Free and open source", attributes: base)
+        let text = NSMutableAttributedString(string: L10n.text("Free and open source"), attributes: base)
         text.addAttribute(.link, value: repository, range: NSRange(location: 0, length: text.length))
         text.append(NSAttributedString(string: "  ·  ", attributes: base))
-        let feedback = NSMutableAttributedString(string: "Send Feedback", attributes: base)
+        let feedback = NSMutableAttributedString(string: L10n.text("Send Feedback"), attributes: base)
         if let url = feedbackURL { feedback.addAttribute(.link, value: url, range: NSRange(location: 0, length: feedback.length)) }
         text.append(feedback)
         return text

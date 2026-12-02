@@ -220,18 +220,18 @@ final class MarkdownDocument: NSDocument {
     private func askBeforeClosing(unencodable: Bool, _ answer: @escaping (CloseChoice) -> Void) {
         if let closeResolver { return answer(closeResolver()) }
         guard let window = mainController?.window else { return answer(.cancel) }
-        let name = displayName ?? "This document"
+        let name = displayName ?? L10n.text("This document")
         let alert = NSAlert()
         if isDeletedFromDisk {
-            alert.messageText = "“\(name)” was deleted from disk. Save it again before closing?"
-            alert.informativeText = "If you don’t save it, its text is lost."
+            alert.messageText = L10n.format("“%@” was deleted from disk. Save it again before closing?", name)
+            alert.informativeText = L10n.text("If you don’t save it, its text is lost.")
         } else {
-            alert.messageText = "“\(name)” can’t be saved as \(fileFormat.name)"
-            alert.informativeText = "It has characters that encoding can’t hold. Save it as Unicode (UTF-8) before closing? If you don’t, your changes are lost."
+            alert.messageText = L10n.format("“%@” can’t be saved as %@", name, fileFormat.name)
+            alert.informativeText = L10n.text("It has characters that encoding can’t hold. Save it as Unicode (UTF-8) before closing? If you don’t, your changes are lost.")
         }
-        alert.addButton(withTitle: unencodable ? "Save as UTF-8" : "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Don’t Save")
+        alert.addButton(withTitle: unencodable ? L10n.text("Save as UTF-8") : L10n.text("Save"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
+        alert.addButton(withTitle: L10n.text("Don’t Save"))
         alert.beginSheetModal(for: window) { response in
             switch response {
             case .alertFirstButtonReturn: answer(.save)
@@ -266,10 +266,10 @@ final class MarkdownDocument: NSDocument {
         if let conversionResolver { return answer(conversionResolver()) }
         guard let window = mainController?.window else { return answer(false) }
         let alert = NSAlert()
-        alert.messageText = "“\(displayName ?? "This document")” can’t be saved as \(fileFormat.name)"
-        alert.informativeText = "It has characters that encoding can’t hold. Save it as Unicode (UTF-8) instead? Nothing is saved until you choose."
-        alert.addButton(withTitle: "Save as UTF-8")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = L10n.format("“%@” can’t be saved as %@", displayName ?? L10n.text("This document"), fileFormat.name)
+        alert.informativeText = L10n.text("It has characters that encoding can’t hold. Save it as Unicode (UTF-8) instead? Nothing is saved until you choose.")
+        alert.addButton(withTitle: L10n.text("Save as UTF-8"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
         alert.beginSheetModal(for: window) { answer($0 == .alertFirstButtonReturn) }
     }
 
@@ -350,7 +350,7 @@ final class MarkdownDocument: NSDocument {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Hashmark-Print-\(UUID().uuidString)")
         let url = folder.appendingPathComponent(((displayName as NSString).deletingPathExtension) + ".pdf")
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { presentError(error); return }
-        controller.makePDF(to: url, message: "Preparing “\(displayName)” for printing…") { [weak self] ok in
+        controller.makePDF(to: url, message: L10n.format("Preparing “%@” for printing…", displayName)) { [weak self] ok in
             guard let self, ok else { return }
             self.printPDF = url
             ready()

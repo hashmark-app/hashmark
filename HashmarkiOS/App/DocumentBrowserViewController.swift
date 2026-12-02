@@ -33,9 +33,9 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
     }
 
     func showOpenError(_ error: Error?) {
-        let alert = UIAlertController(title: "The document couldn’t be opened.",
+        let alert = UIAlertController(title: L10n.text("The document couldn’t be opened."),
                                       message: error?.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: L10n.text("OK"), style: .default))
         (presentedViewController ?? self).present(alert, animated: true)
     }
 }

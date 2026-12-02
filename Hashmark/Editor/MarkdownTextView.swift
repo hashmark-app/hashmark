@@ -96,19 +96,19 @@ final class MarkdownTextView: NSTextView {
            ns.substring(with: NSRange(location: range.location - pl, length: pl)) == prefix,
            ns.substring(with: NSRange(location: NSMaxRange(range), length: sl)) == suffix {
             let outer = NSRange(location: range.location - pl, length: range.length + pl + sl)
-            replace(outer, with: selected, actionName: "Format")
+            replace(outer, with: selected, actionName: L10n.text("Format"))
             setSelectedRange(NSRange(location: outer.location, length: range.length))
             return
         }
         // Selection itself includes the markers → unwrap.
         if selected.hasPrefix(prefix), selected.hasSuffix(suffix), (selected as NSString).length >= pl + sl, !selected.isEmpty {
             let inner = (selected as NSString).substring(with: NSRange(location: pl, length: (selected as NSString).length - pl - sl))
-            replace(range, with: inner, actionName: "Format")
+            replace(range, with: inner, actionName: L10n.text("Format"))
             setSelectedRange(NSRange(location: range.location, length: (inner as NSString).length))
             return
         }
         let body = selected.isEmpty ? placeholder : selected
-        replace(range, with: prefix + body + suffix, actionName: "Format")
+        replace(range, with: prefix + body + suffix, actionName: L10n.text("Format"))
         range = NSRange(location: range.location + pl, length: (body as NSString).length)
         setSelectedRange(range)
     }
@@ -138,7 +138,7 @@ final class MarkdownTextView: NSTextView {
         }
         var replacement = newLines.joined(separator: "\n")
         if trailingNewline { replacement += "\n" }
-        replace(lineRange, with: replacement, actionName: "Format")
+        replace(lineRange, with: replacement, actionName: L10n.text("Format"))
         let contentLength = (replacement as NSString).length - (trailingNewline ? 1 : 0)
         if original.length == 0 && lines.count == 1 {
             // Caret: keep it at the same place in the text, shifted by the prefix change.
@@ -168,7 +168,7 @@ final class MarkdownTextView: NSTextView {
         let body = selected.isEmpty ? "code" : selected
         let needsLeadingNewline = range.location > 0 && (string as NSString).character(at: range.location - 1) != 0x0A
         let text = (needsLeadingNewline ? "\n" : "") + "```\n" + body + (body.hasSuffix("\n") ? "" : "\n") + "```\n"
-        replace(range, with: text, actionName: "Code Block")
+        replace(range, with: text, actionName: L10n.text("Code Block"))
         setSelectedRange(NSRange(location: range.location + (needsLeadingNewline ? 1 : 0) + 4, length: (body as NSString).length))
     }
 
@@ -176,11 +176,11 @@ final class MarkdownTextView: NSTextView {
         let range = selectedRange()
         let selected = (string as NSString).substring(with: range)
         if selected.hasPrefix("http://") || selected.hasPrefix("https://") {
-            replace(range, with: "[link](\(selected))", actionName: "Link")
+            replace(range, with: "[link](\(selected))", actionName: L10n.text("Link"))
             setSelectedRange(NSRange(location: range.location + 1, length: 4))
         } else {
             let label = selected.isEmpty ? "link text" : selected
-            replace(range, with: "[\(label)](https://)", actionName: "Link")
+            replace(range, with: "[\(label)](https://)", actionName: L10n.text("Link"))
             let labelLength = (label as NSString).length
             setSelectedRange(NSRange(location: range.location + labelLength + 3, length: 8))
         }
@@ -190,7 +190,7 @@ final class MarkdownTextView: NSTextView {
         let range = selectedRange()
         let selected = (string as NSString).substring(with: range)
         let alt = selected.isEmpty ? "alt text" : selected
-        replace(range, with: "![\(alt)](image.png)", actionName: "Image")
+        replace(range, with: "![\(alt)](image.png)", actionName: L10n.text("Image"))
         setSelectedRange(NSRange(location: range.location + (alt as NSString).length + 4, length: 9))
     }
 
@@ -207,14 +207,14 @@ final class MarkdownTextView: NSTextView {
     @objc func insertHorizontalRule(_ sender: Any?) {
         let range = selectedRange()
         let needsNewline = range.location > 0 && (string as NSString).character(at: range.location - 1) != 0x0A
-        replace(range, with: (needsNewline ? "\n" : "") + "\n---\n\n", actionName: "Horizontal Rule")
+        replace(range, with: (needsNewline ? "\n" : "") + "\n---\n\n", actionName: L10n.text("Horizontal Rule"))
     }
 
     @objc func insertTable(_ sender: Any?) {
         let range = selectedRange()
         let needsNewline = range.location > 0 && (string as NSString).character(at: range.location - 1) != 0x0A
         let table = "| Column 1 | Column 2 |\n| -------- | -------- |\n| Cell     | Cell     |\n"
-        replace(range, with: (needsNewline ? "\n\n" : "") + table, actionName: "Table")
+        replace(range, with: (needsNewline ? "\n\n" : "") + table, actionName: L10n.text("Table"))
     }
 
     /// Toggles the checkbox of the task item on the caret's line.
@@ -226,7 +226,7 @@ final class MarkdownTextView: NSTextView {
             return
         }
         let selection = selectedRange()
-        replace(edit.range, with: edit.replacement, actionName: "Toggle Task")
+        replace(edit.range, with: edit.replacement, actionName: L10n.text("Toggle Task"))
         setSelectedRange(selection)
     }
 
@@ -244,7 +244,7 @@ final class MarkdownTextView: NSTextView {
         let prefixText = (lineToCaret as NSString).substring(with: match.range)
         if prefixText.count == lineToCaret.count {
             // Empty item: end the list instead of continuing it.
-            replace(NSRange(location: lineRange.location, length: caret.location - lineRange.location), with: "", actionName: "Typing")
+            replace(NSRange(location: lineRange.location, length: caret.location - lineRange.location), with: "", actionName: L10n.text("Typing"))
             return super.insertNewline(sender)
         }
         let indent = (lineToCaret as NSString).substring(with: match.range(at: 1))
@@ -312,7 +312,7 @@ extension MarkdownTextView: VimHost {
 
     func vimReplace(_ range: NSRange, with text: String) {
         vimState.adjustingSelection = true
-        replace(range, with: text, actionName: "Edit")
+        replace(range, with: text, actionName: L10n.text("Edit"))
         vimState.adjustingSelection = false
     }
 

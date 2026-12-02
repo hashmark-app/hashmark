@@ -22,7 +22,7 @@ final class OutlineViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Outline"
+        title = L10n.text("Outline")
         tableView.accessibilityIdentifier = "outline.list"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "heading")
         if showsDoneButton {
@@ -56,6 +56,6 @@ final class OutlineViewController: UITableViewController {
 
     /// "Install, heading level 2": VoiceOver says what the indentation shows.
     static func accessibilityLabel(for heading: OutlineHeading) -> String {
-        "\(heading.title), heading level \(heading.level)"
+        L10n.format("%@, heading level %lld", heading.title, heading.level)
     }
 }

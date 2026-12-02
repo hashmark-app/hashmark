@@ -51,15 +51,15 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
         view.addSubview(webView)
 
         let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.close() })
-        close.accessibilityLabel = "Close Document"
+        close.accessibilityLabel = L10n.text("Close Document")
         navigationItem.leftBarButtonItem = close
-        outlineItem.accessibilityLabel = "Outline"
+        outlineItem.accessibilityLabel = L10n.text("Outline")
         outlineItem.accessibilityIdentifier = "reader.outline"
         outlineItem.isEnabled = false
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.menuItems() ?? []) },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = L10n.text("More")
         navigationItem.rightBarButtonItems = [more, outlineItem]
 
         NotificationCenter.default.addObserver(self, selector: #selector(diagramsRendered),
@@ -76,12 +76,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
     }
 
     private func menuItems() -> [UIMenuElement] {
-        let remote = UIAction(title: "Load Remote Images", image: UIImage(systemName: "photo"),
+        let remote = UIAction(title: L10n.text("Load Remote Images"), image: UIImage(systemName: "photo"),
                               state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
             ReaderSettings.loadsRemoteImages.toggle()
             self?.loadPage()
         }
-        remote.accessibilityHint = "Images from the web load only when this is on."
+        remote.accessibilityHint = L10n.text("Images from the web load only when this is on.")
         return [remote]
     }
 
@@ -158,9 +158,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
     }
 
     private func failedToOpen() {
-        let alert = UIAlertController(title: "The document couldn’t be opened.",
-                                      message: "It may not be a text file, or it’s no longer available.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.dismiss(animated: true) })
+        let alert = UIAlertController(title: L10n.text("The document couldn’t be opened."),
+                                      message: L10n.text("It may not be a text file, or it’s no longer available."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L10n.text("OK"), style: .default) { [weak self] _ in self?.dismiss(animated: true) })
         present(alert, animated: true)
     }
 

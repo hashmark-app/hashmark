@@ -166,10 +166,10 @@ final class LiveReloadController {
         conflictSheetOpen = true
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "“\(document.displayName ?? "This document")” was changed by another app"
-        alert.informativeText = "You have unsaved changes here. Keep your version, or use the version on disk? (Using the version on disk can be undone.)"
-        alert.addButton(withTitle: "Keep My Changes")
-        alert.addButton(withTitle: "Use Version on Disk")
+        alert.messageText = L10n.format("“%@” was changed by another app", document.displayName ?? L10n.text("This document"))
+        alert.informativeText = L10n.text("You have unsaved changes here. Keep your version, or use the version on disk? (Using the version on disk can be undone.)")
+        alert.addButton(withTitle: L10n.text("Keep My Changes"))
+        alert.addButton(withTitle: L10n.text("Use Version on Disk"))
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
             self.conflictSheetOpen = false
@@ -216,7 +216,7 @@ final class LiveReloadController {
 
         if kind == .conflictReloaded {
             // Undoable: Undo brings your unsaved edits back.
-            textView.replace(oldChange, with: replacement, actionName: "Use Version on Disk")
+            textView.replace(oldChange, with: replacement, actionName: L10n.text("Use Version on Disk"))
         } else {
             controller.applyingExternalChange {
                 storage.beginEditing()

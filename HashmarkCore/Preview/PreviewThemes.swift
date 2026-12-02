@@ -11,9 +11,18 @@ public struct PreviewTheme: Equatable {
 public enum PreviewThemes {
     public static let defaultID = "github"
 
+    /// The theme name, doubled when a UI test asks for the pseudo-locale. HashmarkCore cannot see
+    /// the app's `L10n`, so the same rule lives here.
+    static func localizedName(_ key: String.LocalizationValue) -> String {
+        // The catalog lives in the app bundle. A framework lookup would miss it.
+        let value = String(localized: key, bundle: .main)
+        guard ProcessInfo.processInfo.environment["HASHMARK_PSEUDO_LOCALE"] == "1", !value.isEmpty else { return value }
+        return "⟦\(value)\(value)⟧"
+    }
+
     public static let builtIn: [PreviewTheme] = [
-        PreviewTheme(id: "github", name: "GitHub", css: ""),
-        PreviewTheme(id: "academic", name: "Academic", css: """
+        PreviewTheme(id: "github", name: Self.localizedName("GitHub"), css: ""),
+        PreviewTheme(id: "academic", name: Self.localizedName("Academic"), css: """
         body { font: 18px/1.7 "Iowan Old Style", "Charter", "Palatino", Georgia, serif; }
         .markdown-body { max-width: 720px; padding-top: 48px; }
         .markdown-body p, .markdown-body li { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
@@ -23,7 +32,7 @@ public enum PreviewThemes {
         blockquote { font-style: italic; border-left-width: 2px; }
         table { font-size: .9em; }
         """),
-        PreviewTheme(id: "typewriter", name: "Typewriter", css: """
+        PreviewTheme(id: "typewriter", name: Self.localizedName("Typewriter"), css: """
         :root { --fg: #2b2b2b; --bg: #fbfaf7; --bg-subtle: #f1efe9; --link: #1f6fb2; }
         @media (prefers-color-scheme: dark) { :root { --fg: #d6d3cc; --bg: #1c1b19; --bg-subtle: #262522; --link: #7fb2e5; } }
         body { font: 16px/1.75 ui-monospace, "SF Mono", Menlo, monospace; }
@@ -34,7 +43,7 @@ public enum PreviewThemes {
         h2::before { content: "## "; color: var(--fg-muted); }
         code, pre { font-size: 92%; }
         """),
-        PreviewTheme(id: "solarized", name: "Solarized", css: """
+        PreviewTheme(id: "solarized", name: Self.localizedName("Solarized"), css: """
         :root { --fg: #586e75; --fg-muted: #93a1a1; --bg: #fdf6e3; --bg-subtle: #eee8d5; --border: #e3dcc6;
                 --border-muted: #e3dcc6; --link: #268bd2; --code-bg: #eee8d5; --accent: #2aa198; }
         @media (prefers-color-scheme: dark) {

@@ -13,7 +13,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var onOpenHit: ((URL, Int) -> Void)?
 
     // Created with the view (not with the controller), so a window opens without paying for a hidden sidebar.
-    private lazy var tabs = NSSegmentedControl(labels: ["Outline", "Files"], trackingMode: .selectOne, target: nil, action: nil)
+    private lazy var tabs = NSSegmentedControl(labels: [L10n.text("Outline"), L10n.text("Files")], trackingMode: .selectOne, target: nil, action: nil)
     private lazy var outlineView = NSOutlineView()
     private lazy var scrollView = NSScrollView()
     private lazy var emptyLabel = NSTextField(wrappingLabelWithString: "")
@@ -89,7 +89,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         emptyLabel.font = .systemFont(ofSize: 12)
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        searchField.placeholderString = "Filter"
+        searchField.placeholderString = L10n.text("Filter")
         searchField.controlSize = .small
         searchField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         searchField.delegate = self
@@ -199,21 +199,21 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         else if tab == .outline { shown = .headings(visibleHeadings) }
         else { shown = .files }
         outlineView.reloadData()
-        searchField.placeholderString = tab == .outline ? "Filter headings" : "Search files"
+        searchField.placeholderString = tab == .outline ? L10n.text("Filter headings") : L10n.text("Search files")
         if isShowingSearch {
-            emptyLabel.stringValue = searchResults.isEmpty ? "No matches." : ""
+            emptyLabel.stringValue = searchResults.isEmpty ? L10n.text("No matches.") : ""
             emptyLabel.isHidden = emptyLabel.stringValue.isEmpty
             return
         }
         switch tab {
         case .outline:
-            emptyLabel.stringValue = headingItems.isEmpty ? "Headings in the document appear here."
-                : (visibleHeadings.isEmpty ? "No matching headings." : "")
+            emptyLabel.stringValue = headingItems.isEmpty ? L10n.text("Headings in the document appear here.")
+                : (visibleHeadings.isEmpty ? L10n.text("No matching headings.") : "")
         case .files:
             if rootFolder == nil {
-                emptyLabel.stringValue = "Save the document to see the files in its folder."
+                emptyLabel.stringValue = L10n.text("Save the document to see the files in its folder.")
             } else {
-                emptyLabel.stringValue = (rootFolder?.children.isEmpty ?? true) ? "No Markdown files in this folder." : ""
+                emptyLabel.stringValue = (rootFolder?.children.isEmpty ?? true) ? L10n.text("No Markdown files in this folder.") : ""
             }
         }
         emptyLabel.isHidden = emptyLabel.stringValue.isEmpty
@@ -277,15 +277,15 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         let cell = (outlineView.makeView(withIdentifier: SidebarCell.identifier, owner: self) as? SidebarCell) ?? SidebarCell()
         if let heading = item as? HeadingItem {
-            cell.configure(title: heading.heading.title.isEmpty ? "Untitled" : heading.heading.title,
+            cell.configure(title: heading.heading.title.isEmpty ? L10n.text("Untitled") : heading.heading.title,
                            image: nil, indent: CGFloat(heading.depth) * 12,
                            bold: heading.depth == 0, secondary: false)
-            cell.toolTip = "Line \(heading.heading.line)"
+            cell.toolTip = L10n.format("Line %lld", heading.heading.line)
         } else if let hit = item as? SearchHitItem {
             let symbol = hit.line == nil ? "doc.text" : "text.magnifyingglass"
             cell.configure(title: hit.title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: hit.line == nil ? "File" : "Search result"),
                            indent: 0, bold: false, secondary: false)
-            cell.toolTip = hit.line.map { "\(hit.url.lastPathComponent), line \($0)" } ?? hit.url.path
+            cell.toolTip = hit.line.map { L10n.format("%@, line %lld", hit.url.lastPathComponent, $0) } ?? hit.url.path
         } else if let file = item as? FileItem {
             let icon = NSWorkspace.shared.icon(forFile: file.url.path)
             icon.size = NSSize(width: 16, height: 16)

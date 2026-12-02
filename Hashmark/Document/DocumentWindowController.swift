@@ -7,10 +7,10 @@ enum ViewMode: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .editor: return "Editor"
-        case .split: return "Split"
-        case .preview: return "Preview"
-        case .live: return "Live"
+        case .editor: return L10n.text("Editor")
+        case .split: return L10n.text("Split")
+        case .preview: return L10n.text("Preview")
+        case .live: return L10n.text("Live")
         }
     }
 
@@ -737,7 +737,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         guard let edit, textView.isEditable else { return false }
         let selection = textView.selectedRanges
         textView.breakUndoCoalescing()
-        textView.replace(edit.range, with: edit.replacement, actionName: "Edit Table")
+        textView.replace(edit.range, with: edit.replacement, actionName: L10n.text("Edit Table"))
         textView.breakUndoCoalescing()
         textView.selectedRanges = selection.map { NSValue(range: NSRange(location: min($0.rangeValue.location, (textView.string as NSString).length), length: 0)) }
         return true
@@ -793,7 +793,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let sectionLength = source.length + (sourceText.hasSuffix("\n") || sourceText.hasSuffix("\r") ? 0 : 1)
         let movingUp = edit.range.location < source.location
         textView.breakUndoCoalescing()
-        textView.replace(edit.range, with: edit.replacement, actionName: "Move Section")
+        textView.replace(edit.range, with: edit.replacement, actionName: L10n.text("Move Section"))
         textView.breakUndoCoalescing()
         // Put the caret on the moved heading.
         let newLocation = movingUp ? edit.range.location
@@ -1101,7 +1101,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     private func updateWordCountLabel() {
         guard hasCountedWords else {
-            wordCountLabel.stringValue = "Counting words…"
+            wordCountLabel.stringValue = L10n.text("Counting words…")
             wordCountLabel.toolTip = nil
             return
         }
@@ -1109,7 +1109,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let selection = textView.selectedRange()
         if selection.length > 0, viewMode != .preview {
             let selected = DocumentStatistics.countWords((textView.string as NSString).substring(with: selection))
-            wordCountLabel.stringValue = "\(selected) of \(statistics.summary)"
+            wordCountLabel.stringValue = L10n.format("%lld of %@", selected, statistics.summary)
         } else {
             wordCountLabel.stringValue = statistics.summary(goal: WordGoals.goal(for: markdownDocument?.fileURL))
         }
@@ -1117,11 +1117,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     private func updateSavedLabel(edited: Bool) {
         if markdownDocument?.fileURL == nil {
-            savedLabel.stringValue = "Not saved"
+            savedLabel.stringValue = L10n.text("Not saved")
         } else if markdownDocument?.isDeletedFromDisk == true {
-            savedLabel.stringValue = "Deleted from disk – Save to restore it"
+            savedLabel.stringValue = L10n.text("Deleted from disk – Save to restore it")
         } else {
-            savedLabel.stringValue = edited ? "Edited" : "Saved"
+            savedLabel.stringValue = edited ? L10n.text("Edited") : L10n.text("Saved")
         }
     }
 
@@ -1147,7 +1147,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         } else {
             vimModeLabel.isHidden = true
             vimModeLabel.stringValue = ""
-            vimPositionLabel.stringValue = "Ln \(line), Col \(column)"
+            vimPositionLabel.stringValue = L10n.format("Ln %lld, Col %lld", line, column)
         }
     }
 
@@ -1169,15 +1169,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             return
         }
         let alert = NSAlert()
-        alert.messageText = "Word goal for “\(url.lastPathComponent)”"
-        alert.informativeText = "Your progress shows in the status bar. Leave empty to remove the goal."
+        alert.messageText = L10n.format("Word goal for “%@”", url.lastPathComponent)
+        alert.informativeText = L10n.text("Your progress shows in the status bar. Leave empty to remove the goal.")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
-        field.placeholderString = "e.g. 1000"
-        field.setAccessibilityLabel("Word goal")
+        field.placeholderString = L10n.text("e.g. 1000")
+        field.setAccessibilityLabel(L10n.text("Word goal"))
         if let goal = WordGoals.goal(for: url) { field.stringValue = String(goal) }
         alert.accessoryView = field
-        alert.addButton(withTitle: "Set Goal")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L10n.text("Set Goal"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
@@ -1191,10 +1191,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     func saveDocumentForMedia(then: @escaping () -> Void) {
         guard let window, let document = markdownDocument else { return }
         let alert = NSAlert()
-        alert.messageText = "Save this document first"
-        alert.informativeText = "Pasted and dropped images and videos are stored next to the document, in an “images” or “videos” folder."
-        alert.addButton(withTitle: "Save…")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = L10n.text("Save this document first")
+        alert.informativeText = L10n.text("Pasted and dropped images and videos are stored next to the document, in an “images” or “videos” folder.")
+        alert.addButton(withTitle: L10n.text("Save…"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
             self.pendingMediaSave = then
@@ -1347,7 +1347,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// Exports the whole document to a PDF file, showing progress in the status bar (with Cancel).
     func exportPDF(to url: URL, completion: @escaping (Bool) -> Void) {
-        makePDF(to: url, message: "Exporting “\(url.lastPathComponent)”…", completion: completion)
+        makePDF(to: url, message: L10n.format("Exporting “%@”…", url.lastPathComponent), completion: completion)
     }
 
     /// Whether File ▸ Print prints from a PDF made in parts (as for export) rather than from
@@ -1576,7 +1576,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             menuItem.state = AppSettings.typewriterMode ? .on : .off
             return true
         case #selector(toggleOutlineSidebar(_:)):
-            menuItem.title = (sidebarItem?.isCollapsed ?? !AppSettings.showSidebar) ? "Show Sidebar" : "Hide Sidebar"
+            menuItem.title = (sidebarItem?.isCollapsed ?? !AppSettings.showSidebar) ? L10n.text("Show Sidebar") : L10n.text("Hide Sidebar")
             return true
         case #selector(selectPreviewTheme(_:)):
             menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off
@@ -1620,20 +1620,20 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             let control = NSSegmentedControl(images: images, trackingMode: .selectOne,
                                              target: self, action: #selector(setViewMode(_:)))
             for mode in ViewMode.allCases {
-                control.setToolTip("\(mode.title) (⌘\(mode.rawValue + 1))", forSegment: mode.rawValue)
+                control.setToolTip(L10n.format("%@ (⌘%lld)", mode.title, mode.rawValue + 1), forSegment: mode.rawValue)
             }
             control.selectedSegment = viewMode.rawValue
             control.setAccessibilityIdentifier("viewModeControl")
             modeControl = control
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = control
-            item.label = "View"
-            item.paletteLabel = "View Mode"
+            item.label = L10n.text("View")
+            item.paletteLabel = L10n.text("View Mode")
             return item
         case .formatting:
-            let symbols = [("bold", "Bold"), ("italic", "Italic"),
-                           ("chevron.left.forwardslash.chevron.right", "Code"),
-                           ("link", "Link"), ("checklist", "Task")]
+            let symbols = [("bold", L10n.text("Bold")), ("italic", L10n.text("Italic")),
+                           ("chevron.left.forwardslash.chevron.right", L10n.text("Code")),
+                           ("link", L10n.text("Link")), ("checklist", L10n.text("Task"))]
             let images = symbols.map { NSImage(systemSymbolName: $0.0, accessibilityDescription: $0.1)! }
             let control = NSSegmentedControl(images: images, trackingMode: .momentary,
                                              target: self, action: #selector(forwardFormatting(_:)))
@@ -1642,20 +1642,20 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             for (index, symbol) in symbols.enumerated() { control.setToolTip(symbol.1, forSegment: index) }
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = control
-            item.label = "Format"
-            item.paletteLabel = "Formatting"
+            item.label = L10n.text("Format")
+            item.paletteLabel = L10n.text("Formatting")
             return item
         case .remoteImages:
-            let button = NSButton(image: NSImage(systemSymbolName: "photo.badge.arrow.down", accessibilityDescription: "Load Remote Images & Video")!,
+            let button = NSButton(image: NSImage(systemSymbolName: "photo.badge.arrow.down", accessibilityDescription: L10n.text("Load Remote Images & Video"))!,
                                   target: self, action: #selector(toggleRemoteImages(_:)))
             button.setButtonType(.pushOnPushOff)
             button.bezelStyle = .texturedRounded
             button.state = AppSettings.allowRemoteImages ? .on : .off
-            button.toolTip = "Load remote images & video (off by default for privacy)"
+            button.toolTip = L10n.text("Load remote images & video (off by default for privacy)")
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = button
-            item.label = "Remote Media"
-            item.paletteLabel = "Load Remote Images & Video"
+            item.label = L10n.text("Remote Media")
+            item.paletteLabel = L10n.text("Load Remote Images & Video")
             return item
         case .share:
             let item = NSSharingServicePickerToolbarItem(itemIdentifier: identifier)
@@ -1666,18 +1666,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             return item
         case .print:
             let item = NSToolbarItem(itemIdentifier: identifier)
-            item.image = NSImage(systemSymbolName: "printer", accessibilityDescription: "Print")
-            item.label = "Print"
-            item.paletteLabel = "Print"
-            item.toolTip = "Print (⌘P)"
+            item.image = NSImage(systemSymbolName: "printer", accessibilityDescription: L10n.text("Print"))
+            item.label = L10n.text("Print")
+            item.paletteLabel = L10n.text("Print")
+            item.toolTip = L10n.format("Print (%@)", "⌘P")
             item.action = #selector(NSDocument.printDocument(_:))
             item.isBordered = true
             return item
         case .exportPDF:
             let item = NSToolbarItem(itemIdentifier: identifier)
-            item.image = NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: "Export PDF")
-            item.label = "Export PDF"
-            item.paletteLabel = "Export PDF"
+            item.image = NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: L10n.text("Export PDF"))
+            item.label = L10n.text("Export PDF")
+            item.paletteLabel = L10n.text("Export PDF")
             item.action = #selector(exportPDF(_:))
             item.target = self
             item.isBordered = true
@@ -1734,7 +1734,7 @@ private final class ProgressStrip: NSView {
         bar.controlSize = .small
         bar.minValue = 0
         bar.maxValue = 1
-        let button = NSButton(title: "Cancel", target: nil, action: nil)
+        let button = NSButton(title: L10n.text("Cancel"), target: nil, action: nil)
         button.controlSize = .small
         button.bezelStyle = .inline
         button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)

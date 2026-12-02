@@ -27,6 +27,16 @@ enum QuickOpenIndex {
         return Array(roots.prefix(12))
     }
 
+    static func fileCount(_ count: Int) -> String {
+        count == 1 ? L10n.text("1 Markdown file") : L10n.format("%lld Markdown files", count)
+    }
+
+    static func searchStatus(files: Int, matches: Int) -> String {
+        let filesText = fileCount(files)
+        let matchesText = matches == 1 ? L10n.text("1 text match") : L10n.format("%lld text matches", matches)
+        return L10n.format("%1$@ · %2$@", filesText, matchesText)
+    }
+
     static func markdownFiles(in roots: [URL]) -> [URL] {
         let start = Date()
         var files: [URL] = []
@@ -130,7 +140,7 @@ final class QuickOpenController: NSWindowController, NSSearchFieldDelegate, NSTa
         panel.hidesOnDeactivate = true
         panel.isFloatingPanel = true
         panel.becomesKeyOnlyIfNeeded = false
-        panel.title = "Open Quickly"
+        panel.title = L10n.text("Open Quickly")
         super.init(window: panel)
         buildUI()
     }
@@ -139,7 +149,7 @@ final class QuickOpenController: NSWindowController, NSSearchFieldDelegate, NSTa
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
-        searchField.placeholderString = "Open file or search text in files"
+        searchField.placeholderString = L10n.text("Open file or search text in files")
         searchField.font = .systemFont(ofSize: 18)
         searchField.delegate = self
         searchField.sendsSearchStringImmediately = true
@@ -196,7 +206,7 @@ final class QuickOpenController: NSWindowController, NSSearchFieldDelegate, NSTa
         }
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(searchField)
-        statusLabel.stringValue = roots.isEmpty ? "Open or save a document to search its folder." : "Searching…"
+        statusLabel.stringValue = roots.isEmpty ? L10n.text("Open or save a document to search its folder.") : L10n.text("Searching…")
         let roots = self.roots
         searchQueue.async { [weak self] in
             let found = QuickOpenIndex.markdownFiles(in: roots)
@@ -234,7 +244,7 @@ final class QuickOpenController: NSWindowController, NSSearchFieldDelegate, NSTa
         nameRows = sorted.prefix(100).map { Row(url: $0.0, title: $0.0.lastPathComponent, subtitle: displayPath($0.0), line: nil) }
         rows = nameRows
         reloadTable()
-        statusLabel.stringValue = files.isEmpty ? statusLabel.stringValue : "\(files.count) Markdown files"
+        statusLabel.stringValue = files.isEmpty ? statusLabel.stringValue : QuickOpenIndex.fileCount(files.count)
 
         // Full-text search runs in the background and appends its results.
         searchGeneration += 1
@@ -248,11 +258,11 @@ final class QuickOpenController: NSWindowController, NSSearchFieldDelegate, NSTa
             DispatchQueue.main.async {
                 guard let self, self.searchGeneration == generation else { return }
                 let contentRows = hits.map { hit in
-                    Row(url: hit.url, title: hit.snippet, subtitle: "\(hit.url.lastPathComponent) — line \(hit.line)", line: hit.line)
+                    Row(url: hit.url, title: hit.snippet, subtitle: L10n.format("%@ — line %lld", hit.url.lastPathComponent, hit.line), line: hit.line)
                 }
                 self.rows = self.nameRows + contentRows
                 self.reloadTable()
-                self.statusLabel.stringValue = "\(files.count) Markdown files · \(hits.count) text match\(hits.count == 1 ? "" : "es")"
+                self.statusLabel.stringValue = QuickOpenIndex.searchStatus(files: files.count, matches: hits.count)
             }
         }
     }
@@ -388,10 +398,10 @@ final class CommandPaletteController: NSWindowController, NSSearchFieldDelegate,
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = true
-        panel.title = "Command Palette"
+        panel.title = L10n.text("Command Palette")
         super.init(window: panel)
         guard let content = panel.contentView else { return }
-        searchField.placeholderString = "Type a command"
+        searchField.placeholderString = L10n.text("Type a command")
         searchField.font = .systemFont(ofSize: 18)
         searchField.delegate = self
         searchField.setAccessibilityIdentifier("commandPaletteField")

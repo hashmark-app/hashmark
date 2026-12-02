@@ -127,7 +127,7 @@ extension MarkdownTextView {
             withDocumentDirectory { [weak self] directory in
                 do {
                     let path = try MediaImporter.save(image.data, fileExtension: image.fileExtension, documentDirectory: directory)
-                    self?.insertBlock(MediaImporter.imageMarkdown(path: path, alt: "image"), actionName: "Paste Image")
+                    self?.insertBlock(MediaImporter.imageMarkdown(path: path, alt: "image"), actionName: L10n.text("Paste Image"))
                 } catch {
                     self?.presentError(error)
                 }
@@ -139,13 +139,13 @@ extension MarkdownTextView {
         if selection.length > 0, let url = MediaImporter.linkURL(from: text) {
             let label = (string as NSString).substring(with: selection)
             if !label.contains("\n"), MediaImporter.linkURL(from: label) == nil {
-                replace(selection, with: "[\(label)](\(url))", actionName: "Paste Link")
+                replace(selection, with: "[\(label)](\(url))", actionName: L10n.text("Paste Link"))
                 setSelectedRange(NSRange(location: selection.location + (label as NSString).length + (url as NSString).length + 4, length: 0))
                 return true
             }
         }
         if let text, let rows = MediaImporter.spreadsheetRows(text) {
-            insertBlock(MediaImporter.tableMarkdown(rows), actionName: "Paste Table")
+            insertBlock(MediaImporter.tableMarkdown(rows), actionName: L10n.text("Paste Table"))
             return true
         }
         // Rich text from a web page, Notes, TextEdit, Pages… becomes clean markdown.
@@ -159,10 +159,10 @@ extension MarkdownTextView {
         }
         if let markdown {
             if markdown.contains("\n") {
-                insertBlock(markdown, actionName: "Paste")
+                insertBlock(markdown, actionName: L10n.text("Paste"))
             } else {
                 let selection = selectedRange()
-                replace(selection, with: markdown, actionName: "Paste")
+                replace(selection, with: markdown, actionName: L10n.text("Paste"))
                 setSelectedRange(NSRange(location: selection.location + (markdown as NSString).length, length: 0))
             }
             return true
@@ -214,9 +214,9 @@ extension MarkdownTextView {
             guard !blocks.isEmpty else { return }
             let inline = files.allSatisfy { MediaImporter.kind(of: $0) == .markdown }
             if inline {
-                self.insertBlock(blocks.joined(separator: " "), actionName: "Insert Link", asBlock: false)
+                self.insertBlock(blocks.joined(separator: " "), actionName: L10n.text("Insert Link"), asBlock: false)
             } else {
-                self.insertBlock(blocks.joined(separator: "\n\n"), actionName: "Insert")
+                self.insertBlock(blocks.joined(separator: "\n\n"), actionName: L10n.text("Insert"))
             }
         }
     }

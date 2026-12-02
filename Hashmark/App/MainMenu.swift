@@ -18,6 +18,30 @@ enum MainMenu {
         return main
     }
 
+    /// A literal menu title is a catalog key. A title already built with `L10n.format` is left as it is.
+    private static func localizedTitle(_ title: String) -> String {
+        guard Self.catalogKeys.contains(title) else { return title }
+        return L10n.text(String.LocalizationValue(stringLiteral: title))
+    }
+
+    private static let catalogKeys: Set<String> = [
+        "Install Command Line Tool…", "Uninstall Command Line Tool…", "Services", "Hide Others", "Show All",
+        "New", "Open…", "Open Folder…", "Open Quickly…", "Command Palette…", "Clear Menu", "Close", "Save…",
+        "Duplicate", "Rename…", "Move To…", "Revert to Saved", "Browse All Versions…", "Export as PDF…",
+        "Export as HTML…", "Page Setup…", "Print…", "Undo", "Redo", "Cut", "Copy", "Paste",
+        "Paste and Match Style", "Delete", "Select All", "Find…", "Find and Replace…", "Find Next",
+        "Find Previous", "Use Selection for Find", "Jump to Selection", "Show Spelling and Grammar",
+        "Check Document Now", "Check Spelling While Typing", "Vim Key Bindings", "Bold", "Italic",
+        "Strikethrough", "Inline Code", "Code Block", "Link", "Image", "Bulleted List", "Numbered List",
+        "Task List", "Toggle Task Checkbox", "Quote", "Insert Table", "Insert Horizontal Rule",
+        "Show Sidebar", "Hide Sidebar", "Outline", "Files", "Focus Mode", "Set Word Goal…", "Typewriter Scrolling",
+        "Load Remote Images & Video", "Show Front Matter", "Make Text Bigger", "Make Text Smaller",
+        "Actual Size", "Show Toolbar", "Customize Toolbar…", "Enter Full Screen", "Minimize", "Zoom",
+        "Bring All to Front", "Markdown Reference", "Send Feedback…", "Report a Problem…",
+        "File", "Edit", "Find", "Spelling and Grammar", "Format", "Heading", "View", "Preview Theme",
+        "Window", "Help", "Open Recent", "Open Themes Folder",
+    ]
+
     private static func submenu(_ menu: NSMenu) -> NSMenuItem {
         let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
         item.submenu = menu
@@ -27,7 +51,7 @@ enum MainMenu {
     @discardableResult
     private static func add(_ menu: NSMenu, _ title: String, _ action: Selector?, _ key: String = "",
                             _ modifiers: NSEvent.ModifierFlags = .command, tag: Int = 0, target: AnyObject? = nil) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        let item = NSMenuItem(title: localizedTitle(title), action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
         item.tag = tag
         item.target = target
@@ -41,32 +65,32 @@ enum MainMenu {
 
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: appName)
-        add(menu, "About \(appName)", #selector(AppDelegate.showAbout(_:)))
+        add(menu, L10n.format("About %@", appName), #selector(AppDelegate.showAbout(_:)))
         menu.addItem(.separator())
-        add(menu, "Make \(appName) the Default Markdown App", #selector(AppDelegate.makeDefaultMarkdownApp(_:)))
-        add(menu, "Install Command Line Tool…", #selector(AppDelegate.installCommandLineTool(_:)))
+        add(menu, L10n.format("Make %@ the Default Markdown App", appName), #selector(AppDelegate.makeDefaultMarkdownApp(_:)))
+        add(menu, L10n.text("Install Command Line Tool…"), #selector(AppDelegate.installCommandLineTool(_:)))
         add(menu, "Uninstall Command Line Tool…", #selector(AppDelegate.uninstallCommandLineTool(_:)))
         menu.addItem(.separator())
-        let services = NSMenu(title: "Services")
+        let services = NSMenu(title: L10n.text("Services"))
         add(menu, "Services", nil).submenu = services
         NSApp.servicesMenu = services
         menu.addItem(.separator())
-        add(menu, "Hide \(appName)", #selector(NSApplication.hide(_:)), "h")
+        add(menu, L10n.format("Hide %@", appName), #selector(NSApplication.hide(_:)), "h")
         add(menu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
         add(menu, "Show All", #selector(NSApplication.unhideAllApplications(_:)))
         menu.addItem(.separator())
-        add(menu, "Quit \(appName)", #selector(NSApplication.terminate(_:)), "q")
+        add(menu, L10n.format("Quit %@", appName), #selector(NSApplication.terminate(_:)), "q")
         return menu
     }
 
     private static func fileMenu() -> NSMenu {
-        let menu = NSMenu(title: "File")
+        let menu = NSMenu(title: L10n.text("File"))
         add(menu, "New", #selector(NSDocumentController.newDocument(_:)), "n")
         add(menu, "Open…", #selector(NSDocumentController.openDocument(_:)), "o")
         add(menu, "Open Folder…", #selector(AppDelegate.openFolder(_:)), "o", [.command, .option])
         add(menu, "Open Quickly…", #selector(AppDelegate.openQuickly(_:)), "o", [.command, .shift])
         add(menu, "Command Palette…", #selector(AppDelegate.showCommandPalette(_:)), "p", [.command, .shift])
-        let recent = NSMenu(title: "Open Recent")
+        let recent = NSMenu(title: L10n.text("Open Recent"))
         add(recent, "Clear Menu", #selector(NSDocumentController.clearRecentDocuments(_:)), modifiers: [])
         add(menu, "Open Recent", nil).submenu = recent
         menu.addItem(.separator())
@@ -92,7 +116,7 @@ enum MainMenu {
     }
 
     private static func editMenu() -> NSMenu {
-        let menu = NSMenu(title: "Edit")
+        let menu = NSMenu(title: L10n.text("Edit"))
         add(menu, "Undo", Selector(("undo:")), "z")
         add(menu, "Redo", Selector(("redo:")), "z", [.command, .shift])
         menu.addItem(.separator())
@@ -104,7 +128,7 @@ enum MainMenu {
         add(menu, "Select All", #selector(NSText.selectAll(_:)), "a")
         menu.addItem(.separator())
 
-        let find = NSMenu(title: "Find")
+        let find = NSMenu(title: L10n.text("Find"))
         add(find, "Find…", #selector(NSTextView.performFindPanelAction(_:)), "f", tag: Int(NSFindPanelAction.showFindPanel.rawValue))
         add(find, "Find and Replace…", #selector(NSTextView.performFindPanelAction(_:)), "f", [.command, .option], tag: 12)
         add(find, "Find Next", #selector(NSTextView.performFindPanelAction(_:)), "g", tag: Int(NSFindPanelAction.next.rawValue))
@@ -113,7 +137,7 @@ enum MainMenu {
         add(find, "Jump to Selection", #selector(NSResponder.centerSelectionInVisibleArea(_:)), "j")
         add(menu, "Find", nil).submenu = find
 
-        let spelling = NSMenu(title: "Spelling and Grammar")
+        let spelling = NSMenu(title: L10n.text("Spelling and Grammar"))
         add(spelling, "Show Spelling and Grammar", #selector(NSText.showGuessPanel(_:)), ":")
         add(spelling, "Check Document Now", #selector(NSText.checkSpelling(_:)), ";")
         spelling.addItem(.separator())
@@ -125,7 +149,7 @@ enum MainMenu {
     }
 
     private static func formatMenu() -> NSMenu {
-        let menu = NSMenu(title: "Format")
+        let menu = NSMenu(title: L10n.text("Format"))
         add(menu, "Bold", #selector(MarkdownTextView.formatBold(_:)), "b")
         add(menu, "Italic", #selector(MarkdownTextView.formatItalic(_:)), "i")
         add(menu, "Strikethrough", #selector(MarkdownTextView.formatStrikethrough(_:)), "x", [.command, .shift])
@@ -134,9 +158,9 @@ enum MainMenu {
         add(menu, "Link", #selector(MarkdownTextView.formatLink(_:)), "k")
         add(menu, "Image", #selector(MarkdownTextView.formatImage(_:)), "k", [.command, .shift])
         menu.addItem(.separator())
-        let headings = NSMenu(title: "Heading")
+        let headings = NSMenu(title: L10n.text("Heading"))
         for level in 1...6 {
-            add(headings, "Heading \(level)", #selector(MarkdownTextView.formatHeading(_:)), "\(level)", [.command, .option], tag: level)
+            add(headings, L10n.format("Heading %lld", level), #selector(MarkdownTextView.formatHeading(_:)), "\(level)", [.command, .option], tag: level)
         }
         add(menu, "Heading", nil).submenu = headings
         add(menu, "Bulleted List", #selector(MarkdownTextView.formatBulletList(_:)), "l", [.command, .shift])
@@ -151,7 +175,7 @@ enum MainMenu {
     }
 
     private static func viewMenu() -> NSMenu {
-        let menu = NSMenu(title: "View")
+        let menu = NSMenu(title: L10n.text("View"))
         for mode in ViewMode.allCases {
             add(menu, mode.title, #selector(DocumentWindowController.setViewMode(_:)), "\(mode.rawValue + 1)", tag: mode.rawValue)
         }
@@ -163,7 +187,7 @@ enum MainMenu {
         add(menu, "Focus Mode", #selector(DocumentWindowController.toggleFocusMode(_:)), "f", [.command, .shift])
         add(menu, "Set Word Goal…", #selector(DocumentWindowController.setWordGoal(_:)))
         add(menu, "Typewriter Scrolling", #selector(DocumentWindowController.toggleTypewriterMode(_:)), "t", [.command, .shift])
-        let themes = NSMenu(title: "Preview Theme")
+        let themes = NSMenu(title: L10n.text("Preview Theme"))
         themes.delegate = ThemeMenuDelegate.shared
         add(menu, "Preview Theme", nil).submenu = themes
         menu.addItem(.separator())
@@ -182,7 +206,7 @@ enum MainMenu {
     }
 
     private static func windowMenu() -> NSMenu {
-        let menu = NSMenu(title: "Window")
+        let menu = NSMenu(title: L10n.text("Window"))
         add(menu, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
         add(menu, "Zoom", #selector(NSWindow.performZoom(_:)))
         menu.addItem(.separator())
@@ -191,12 +215,12 @@ enum MainMenu {
     }
 
     private static func helpMenu() -> NSMenu {
-        let menu = NSMenu(title: "Help")
+        let menu = NSMenu(title: L10n.text("Help"))
         add(menu, "Markdown Reference", #selector(AppDelegate.showMarkdownReference(_:)), "?")
         menu.addItem(.separator())
         add(menu, "Send Feedback…", #selector(AppDelegate.sendFeedback(_:)))
         add(menu, "Report a Problem…", #selector(AppDelegate.reportProblem(_:)))
-        add(menu, "\(appName) on GitHub", #selector(AppDelegate.openGitHub(_:)))
+        add(menu, L10n.format("%@ on GitHub", appName), #selector(AppDelegate.openGitHub(_:)))
         return menu
     }
 }
@@ -222,6 +246,6 @@ final class ThemeMenuDelegate: NSObject, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Open Themes Folder", action: #selector(AppDelegate.openThemesFolder(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.text("Open Themes Folder"), action: #selector(AppDelegate.openThemesFolder(_:)), keyEquivalent: ""))
     }
 }

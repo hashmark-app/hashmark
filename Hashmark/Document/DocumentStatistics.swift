@@ -24,17 +24,19 @@ struct DocumentStatistics: Equatable {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         let n = formatter.string(from: NSNumber(value: words)) ?? String(words)
-        var wordText = words == 1 ? "1 word" : "\(n) words"
+        var wordText = words == 1 ? L10n.text("1 word") : L10n.format("%@ words", n)
         if let goal, goal > 0 {
             let total = formatter.string(from: NSNumber(value: goal)) ?? String(goal)
             let percent = min(999, words * 100 / goal)
-            wordText = "\(n) / \(total) words (\(percent)%\(words >= goal ? " ✓" : ""))"
+            wordText = words >= goal
+                ? L10n.format("%1$@ / %2$@ words (%3$lld%% ✓)", n, total, percent)
+                : L10n.format("%1$@ / %2$@ words (%3$lld%%)", n, total, percent)
         }
         // A reading time of a day or more isn't useful at a glance: the status bar shows only
         // the word count then (the tooltip has the full value).
         guard readingMinutes > 0, readingMinutes < Self.minutesPerDay,
               let time = Self.readingTimeText(minutes: readingMinutes) else { return wordText }
-        return "\(wordText) · \(time) read"
+        return L10n.format("%@ · %@ read", wordText, time)
     }
 
     /// The status bar's tooltip: the full counts, including a reading time of any length.
@@ -44,9 +46,11 @@ struct DocumentStatistics: Equatable {
         formatter.locale = locale
         let w = formatter.string(from: NSNumber(value: words)) ?? String(words)
         let c = formatter.string(from: NSNumber(value: characters)) ?? String(characters)
-        var text = "\(words == 1 ? "1 word" : "\(w) words"), \(characters == 1 ? "1 character" : "\(c) characters")"
+        let wordText = words == 1 ? L10n.text("1 word") : L10n.format("%@ words", w)
+        let characterText = characters == 1 ? L10n.text("1 character") : L10n.format("%@ characters", c)
+        var text = L10n.format("%1$@, %2$@", wordText, characterText)
         if let time = Self.readingTimeText(minutes: readingMinutes, locale: locale) {
-            text += "\nReading time: \(time) (at \(Self.wordsPerMinute) words a minute)"
+            text += "\n" + L10n.format("Reading time: %@ (at %lld words a minute)", time, Self.wordsPerMinute)
         }
         return text
     }

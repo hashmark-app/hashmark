@@ -67,15 +67,22 @@ final class VimEngine {
     var isVisual: Bool { mode == .visual || mode == .visualLine }
     var usesBlockCursor: Bool { mode == .normal }
 
+    /// Vim's own mode names, localized. Unit tests that compare the English forms run in English.
+    private static func modeLabel(_ key: String.LocalizationValue) -> String {
+        let value = String(localized: key, bundle: .main)
+        guard ProcessInfo.processInfo.environment["HASHMARK_PSEUDO_LOCALE"] == "1", !value.isEmpty else { return value }
+        return "⟦\(value)\(value)⟧"
+    }
+
     var statusLine: String {
         if case .command(let prefix) = mode { return String(prefix) + commandText }
         if let message { return message }
         let label: String
         switch mode {
-        case .insert: label = "-- INSERT --"
-        case .visual: label = "-- VISUAL --"
-        case .visualLine: label = "-- VISUAL LINE --"
-        default: label = "-- NORMAL --"
+        case .insert: label = Self.modeLabel("-- INSERT --")
+        case .visual: label = Self.modeLabel("-- VISUAL --")
+        case .visualLine: label = Self.modeLabel("-- VISUAL LINE --")
+        default: label = Self.modeLabel("-- NORMAL --")
         }
         return pending.isEmpty ? label : label + "   " + String(pending)
     }
