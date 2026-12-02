@@ -370,6 +370,36 @@ final class WindowIntegrationTests: XCTestCase {
         XCTAssertNil(storage.attribute(.mdrHidden, at: 0, effectiveRange: nil))
     }
 
+    /// Image-only toolbar segments have an empty VoiceOver name. The segment label is that name.
+    func testToolbarSegmentsHaveVoiceOverLabels() throws {
+        let (_, controller) = try open(mode: .editor)
+        let toolbar = try XCTUnwrap(controller.window?.toolbar)
+        let viewMode = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "viewMode" }?.view as? NSSegmentedControl)
+        XCTAssertEqual((0..<viewMode.segmentCount).map { viewMode.label(forSegment: $0) }, ["Editor", "Split", "Preview", "Live"])
+        let formatting = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "formatting" }?.view as? NSSegmentedControl)
+        XCTAssertEqual((0..<formatting.segmentCount).map { formatting.label(forSegment: $0) }, ["Bold", "Italic", "Code", "Link", "Task"])
+        for control in [viewMode, formatting] {
+            for index in 0..<control.segmentCount {
+                XCTAssertFalse(control.label(forSegment: index)?.isEmpty ?? true, "segment \(index) speaks a name")
+            }
+        }
+        controller.showOutline(nil)
+        let list = try XCTUnwrap(controller.window.flatMap { Self.view(in: $0.contentView, identifier: "sidebarList") as? NSOutlineView })
+        // A label of "Outline" duplicates the list role. VoiceOver needs a different name.
+        XCTAssertEqual(list.accessibilityLabel(), "Headings")
+        controller.showFiles(nil)
+        XCTAssertEqual(list.accessibilityLabel(), "Files")
+    }
+
+    private static func view(in root: NSView?, identifier: String) -> NSView? {
+        guard let root else { return nil }
+        if root.accessibilityIdentifier() == identifier { return root }
+        for child in root.subviews {
+            if let found = view(in: child, identifier: identifier) { return found }
+        }
+        return nil
+    }
+
     // MARK: Snapshots
 
     /// Writes PNGs of the window in each mode to $HASHMARK_SNAPSHOTS (for visual review).

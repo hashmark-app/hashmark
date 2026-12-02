@@ -41,6 +41,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         set {
             tabs.selectedSegment = newValue.rawValue
             UserDefaults.standard.set(newValue.rawValue, forKey: "SidebarTab")
+            if isViewLoaded {
+                outlineView.setAccessibilityLabel(newValue == .files ? "Files" : "Headings")
+            }
             reload()
         }
     }
@@ -72,6 +75,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
         outlineView.draggingDestinationFeedbackStyle = .gap
         outlineView.setAccessibilityIdentifier("sidebarList")
+        // "Outline" repeats the list's role, which the accessibility audit rejects.
+        outlineView.setAccessibilityLabel(tabs.selectedSegment == 1 ? "Files" : "Headings")
 
         scrollView.documentView = outlineView
         scrollView.hasVerticalScroller = true
@@ -118,6 +123,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     @objc private func tabChanged(_ sender: NSSegmentedControl) {
         tab = Tab(rawValue: sender.selectedSegment) ?? .outline
+        outlineView.setAccessibilityLabel(tab == .files ? "Files" : "Headings")
         search()
     }
 
@@ -277,12 +283,15 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             cell.toolTip = "Line \(heading.heading.line)"
         } else if let hit = item as? SearchHitItem {
             let symbol = hit.line == nil ? "doc.text" : "text.magnifyingglass"
-            cell.configure(title: hit.title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil),
+            cell.configure(title: hit.title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: hit.line == nil ? "File" : "Search result"),
                            indent: 0, bold: false, secondary: false)
             cell.toolTip = hit.line.map { "\(hit.url.lastPathComponent), line \($0)" } ?? hit.url.path
         } else if let file = item as? FileItem {
             let icon = NSWorkspace.shared.icon(forFile: file.url.path)
             icon.size = NSSize(width: 16, height: 16)
+            // A file icon's name is the extension ("md"), which the audit rejects as not a word.
+            icon.isTemplate = true
+            icon.accessibilityDescription = file.url.pathExtension.isEmpty ? "File" : "\(file.url.pathExtension) file"
             let isCurrent = file.url.standardizedFileURL == documentURL
             cell.configure(title: file.url.lastPathComponent, image: icon, indent: 0, bold: isCurrent, secondary: false)
             cell.toolTip = file.url.path
@@ -438,6 +447,8 @@ private final class SidebarCell: NSTableCellView {
         label.stringValue = title
         label.font = bold ? .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold) : .systemFont(ofSize: NSFont.systemFontSize)
         label.textColor = secondary ? .secondaryLabelColor : .labelColor
+        // The row's spoken name. An image-only row otherwise has no human-readable label.
+        setAccessibilityLabel(title)
         icon.image = image
         iconWidth.constant = image == nil ? 0 : 16
         leading.constant = 2 + indent

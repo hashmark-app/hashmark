@@ -1,0 +1,102 @@
+import XCTest
+
+/// Accessibility audits of the iPhone and iPad reader screens, in light and dark, plus
+/// VoiceOver names for every toolbar button. Issues are printed and written under
+/// HASHMARK_A11Y_LOG when set.
+final class AccessibilityAuditUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func reader(appearance: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
+        app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = appearance
+        app.launch()
+        XCTAssertTrue(app.webViews["reader.page"].staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        return app
+    }
+
+    private func browser(appearance: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = appearance
+        app.launch()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 15) || app.otherElements.firstMatch.waitForExistence(timeout: 15))
+        return app
+    }
+
+    private func audit(_ app: XCUIApplication, _ name: String) throws {
+        let page = app.webViews["reader.page"]
+        var lines: [String] = []
+        try app.performAccessibilityAudit { issue in
+            let element = issue.element
+            if issue.auditType == .hitRegion, element?.elementType == .staticText { return true }
+            if issue.auditType == .sufficientElementDescription, issue.compactDescription.contains("human-readable"),
+               let element, element.elementType == .staticText,
+               page.exists, page.staticTexts.matching(NSPredicate(format: "label == %@", element.label)).count > 0 { return true }
+            let line = "AUDIT \(name): \(issue.compactDescription) | \(element.map { "\($0.elementType.rawValue) '\($0.label)' id=\($0.identifier)" } ?? "no element")"
+            lines.append(line)
+            print(line)
+            return false
+        }
+        let idiom = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let folder = ProcessInfo.processInfo.environment["HASHMARK_A11Y_LOG"] ?? NSTemporaryDirectory()
+        let url = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("\(idiom)-\(name).log")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let body = lines.isEmpty ? "PASS \(name)\n" : lines.joined(separator: "\n") + "\n"
+        try Data(body.utf8).write(to: url)
+        print("A11Y_BODY_BEGIN \(idiom)-\(name)")
+        print(body)
+        print("A11Y_BODY_END \(idiom)-\(name)")
+        let attachment = XCTAttachment(string: body)
+        attachment.name = "\(idiom)-\(name).log"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testReaderLightAndDark() throws {
+        for appearance in ["light", "dark"] {
+            let app = reader(appearance: appearance)
+            try audit(app, "reader-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    func testOutlineLightAndDark() throws {
+        for appearance in ["light", "dark"] {
+            let app = reader(appearance: appearance)
+            app.buttons["Outline"].tap()
+            XCTAssertTrue(app.cells["Install, heading level 2"].waitForExistence(timeout: 8), "the sample outline")
+            try audit(app, "outline-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    func testFilesListLightAndDark() throws {
+        for appearance in ["light", "dark"] {
+            let app = browser(appearance: appearance)
+            try audit(app, "files-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    func testSettingsLightAndDark() throws {
+        for appearance in ["light", "dark"] {
+            let app = reader(appearance: appearance)
+            app.buttons["More"].tap()
+            XCTAssertTrue(app.buttons["Load Remote Images"].waitForExistence(timeout: 5) || app.menuItems["Load Remote Images"].waitForExistence(timeout: 5), "the settings menu")
+            try audit(app, "settings-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    /// Every reader toolbar button has a spoken name.
+    func testToolbarButtonsHaveVoiceOverLabels() throws {
+        let app = reader(appearance: "light")
+        for name in ["Close Document", "Outline", "More"] {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "toolbar button \(name)")
+            XCTAssertFalse(button.label.isEmpty)
+        }
+    }
+}

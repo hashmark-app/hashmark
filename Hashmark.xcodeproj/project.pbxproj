@@ -25,6 +25,7 @@
 		0A68A53C1EDF42D5C1BEB9B2 /* KaTeX_SansSerif-Italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = FD0CE428E53BFB74DAD9435C /* KaTeX_SansSerif-Italic.woff2 */; };
 		0B1D76721E5874E8D288FF4F /* KaTeX_Main-Italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = E65403D98E170ED7F9741C2F /* KaTeX_Main-Italic.woff2 */; };
 		0DE7ECD103A3F4ACB879050E /* katex.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7C03BCE6AEF61DBC87BB9082 /* katex.LICENSE.txt */; };
+		0FE97EE822E697CD3ACAD174 /* AccessibilityAuditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 998D6594603C51F26A570524 /* AccessibilityAuditUITests.swift */; };
 		103769ADC1E54E72208D096F /* HashmarkCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB38F6CBA1C5103DC5498874 /* HashmarkCore.framework */; };
 		10E63ECC230FC56FA0AE6D06 /* LazyMathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32278B071C0D7B1E387C3F52 /* LazyMathTests.swift */; };
 		1305FED4E966C1064BD69927 /* KaTeX_AMS-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 303345288B062B45EFBAC789 /* KaTeX_AMS-Regular.woff2 */; };
@@ -40,6 +41,7 @@
 		1B3F80315F2E153880DA284B /* DocumentValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73612E2164A996CC80042D0C /* DocumentValidator.swift */; };
 		1B7AF45108B52DFC5BF164D5 /* cmark-gfm in Frameworks */ = {isa = PBXBuildFile; productRef = AB64128D5BA606549E182629 /* cmark-gfm */; };
 		1BCFEF35DD8EA4589C60DC92 /* ReaderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D728A99918283FE8102088A3 /* ReaderViewController.swift */; };
+		1E6688FA30F7D62AD0266FE4 /* AccessibilityAuditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168AC133B9756B9D63934795 /* AccessibilityAuditUITests.swift */; };
 		1EAEDA7560AECC14D9CEA349 /* KaTeX_Main-BoldItalic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 815E35AFA88206A9A6129434 /* KaTeX_Main-BoldItalic.woff2 */; };
 		21FCC9D58A8273C504DB6FA2 /* HashmarkQuickLook.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A57BA40E2D53CED566817871 /* HashmarkQuickLook.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		23A267554BFDD5189B0A0617 /* ScriptEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE707AB52F46D37E2F319B70 /* ScriptEngine.swift */; };
@@ -458,6 +460,7 @@
 		11CBCC2E22BB14799A7F0E77 /* KaTeX_Size1-Regular.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Size1-Regular.woff2"; sourceTree = "<group>"; };
 		11E5FEE5C7EDE029766098DF /* CLIInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIInstaller.swift; sourceTree = "<group>"; };
 		1376F87FA58F46C2AE1E9717 /* SupportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportTests.swift; sourceTree = "<group>"; };
+		168AC133B9756B9D63934795 /* AccessibilityAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityAuditUITests.swift; sourceTree = "<group>"; };
 		18E69EA8F51424C8D5A96F32 /* QuickOpenController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickOpenController.swift; sourceTree = "<group>"; };
 		191DD2A81E7B9D31C0E09CDF /* cli-links.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-links.styled.txt"; sourceTree = "<group>"; };
 		1A6D26BD1607340D535EA54A /* HTMLToMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLToMarkdown.swift; sourceTree = "<group>"; };
@@ -570,6 +573,7 @@
 		9512AE01E1FFA6F360FFCBA8 /* TaskListEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditorTests.swift; sourceTree = "<group>"; };
 		98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MermaidRenderer.swift; sourceTree = "<group>"; };
 		99391B5146094DA334A0CF03 /* SelectionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionService.swift; sourceTree = "<group>"; };
+		998D6594603C51F26A570524 /* AccessibilityAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityAuditUITests.swift; sourceTree = "<group>"; };
 		99A0078DCBF34FB316C4957A /* PerfAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfAudit.swift; sourceTree = "<group>"; };
 		9C6E3105B96AEFC5EC35C82D /* Welcome.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Welcome.md; sourceTree = "<group>"; };
 		9D75F7FD96810279D0F41693 /* mermaid.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = mermaid.LICENSE.txt; sourceTree = "<group>"; };
@@ -1093,6 +1097,7 @@
 		C909BD5ADD131EAB45CBD60C /* HashmarkiOSUITests */ = {
 			isa = PBXGroup;
 			children = (
+				998D6594603C51F26A570524 /* AccessibilityAuditUITests.swift */,
 				DCE114E6A3E1EA8AD5361F2D /* AppStoreShotsUITests.swift */,
 				FBAD90190FF2CC55F62474BE /* FilesCaptureUITests.swift */,
 				52A687B90CBC98CF77914985 /* QuickLookUITests.swift */,
@@ -1114,6 +1119,7 @@
 		D66F2EAFD40CCB1280910439 /* HashmarkUITests */ = {
 			isa = PBXGroup;
 			children = (
+				168AC133B9756B9D63934795 /* AccessibilityAuditUITests.swift */,
 				FAD616F8D6DF93F7A44A4B34 /* FeatureUITests.swift */,
 				CE170B72F718D0D9075B1E9D /* FindUITests.swift */,
 				3734FE5F7A323E4BFBB9D991 /* HashmarkUITests.swift */,
@@ -1855,6 +1861,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0FE97EE822E697CD3ACAD174 /* AccessibilityAuditUITests.swift in Sources */,
 				DDDBF89A21DE5C19CC7130C2 /* AppStoreShotsUITests.swift in Sources */,
 				E3A4E5B90D6EE69773BED5B8 /* FilesCaptureUITests.swift in Sources */,
 				D60F10134C065106F70F4DC2 /* QuickLookUITests.swift in Sources */,
@@ -2043,6 +2050,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1E6688FA30F7D62AD0266FE4 /* AccessibilityAuditUITests.swift in Sources */,
 				27058311D4B0C3473BD2A953 /* FeatureUITests.swift in Sources */,
 				494B71846F90C576F994B02B /* FindUITests.swift in Sources */,
 				8666425EF15AE72CC111E7D6 /* HashmarkUITests.swift in Sources */,

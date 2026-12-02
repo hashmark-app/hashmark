@@ -1024,7 +1024,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         for label in [wordCountLabel, savedLabel, vimModeLabel, vimPositionLabel] {
             label.font = font
-            label.textColor = .secondaryLabelColor
+            // secondaryLabelColor fails the accessibility contrast audit on the status bar.
+            label.textColor = .labelColor
             label.lineBreakMode = .byTruncatingTail
             label.translatesAutoresizingMaskIntoConstraints = false
             statusBar.addSubview(label)
@@ -1172,6 +1173,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         alert.informativeText = "Your progress shows in the status bar. Leave empty to remove the goal."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
         field.placeholderString = "e.g. 1000"
+        field.setAccessibilityLabel("Word goal")
         if let goal = WordGoals.goal(for: url) { field.stringValue = String(goal) }
         alert.accessoryView = field
         alert.addButton(withTitle: "Set Goal")
@@ -1619,7 +1621,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
                                              target: self, action: #selector(setViewMode(_:)))
             for mode in ViewMode.allCases {
                 control.setToolTip("\(mode.title) (⌘\(mode.rawValue + 1))", forSegment: mode.rawValue)
-                control.setLabel("", forSegment: mode.rawValue)
+                // An image-only segment has an empty VoiceOver name. The label is the spoken name.
+                control.setLabel(mode.title, forSegment: mode.rawValue)
             }
             control.selectedSegment = viewMode.rawValue
             control.setAccessibilityIdentifier("viewModeControl")
@@ -1636,7 +1639,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             let images = symbols.map { NSImage(systemSymbolName: $0.0, accessibilityDescription: $0.1)! }
             let control = NSSegmentedControl(images: images, trackingMode: .momentary,
                                              target: self, action: #selector(forwardFormatting(_:)))
-            for (index, symbol) in symbols.enumerated() { control.setToolTip(symbol.1, forSegment: index) }
+            for (index, symbol) in symbols.enumerated() {
+                control.setToolTip(symbol.1, forSegment: index)
+                // An image-only segment has an empty VoiceOver name. The label is the spoken name.
+                control.setLabel(symbol.1, forSegment: index)
+            }
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = control
             item.label = "Format"
@@ -1723,7 +1730,7 @@ private final class ProgressStrip: NSView {
         layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        label.textColor = .secondaryLabelColor
+        label.textColor = .labelColor
         label.lineBreakMode = .byTruncatingMiddle
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let bar = NSProgressIndicator()
