@@ -667,7 +667,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         MarkdownRenderer.renderInBackground(source, options: options) { [weak self] rendered in
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard self != nil else { return } // the window closed meanwhile
                 guard !rendered.pendingDiagrams.isEmpty else { return finish(rendered) }
                 MermaidRenderer.shared.render(rendered.pendingDiagrams) {
                     MarkdownRenderer.renderInBackground(source, options: options) { rendered in

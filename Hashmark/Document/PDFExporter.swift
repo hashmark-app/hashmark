@@ -235,9 +235,9 @@ final class PDFExporter: NSObject {
         func print(_ html: String, printInfo: NSPrintInfo, completion: @escaping (Bool) -> Void) {
             // Math the preview renders lazily is rendered for print here, a part at a time.
             guard !html.contains("mdr-math-pending") else {
-                DispatchQueue.global(qos: .userInitiated).async {
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                     let resolved = HTMLSanitizer.resolvingMath(in: html, output: "html")
-                    DispatchQueue.main.async { [weak self] in self?.print(resolved, printInfo: printInfo, completion: completion) }
+                    DispatchQueue.main.async { self?.print(resolved, printInfo: printInfo, completion: completion) }
                 }
                 return
             }

@@ -92,9 +92,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
         renderGeneration += 1
         let generation = renderGeneration
         let text = document.text
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let rendered = ReaderPage.render(text)
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self, generation == self.renderGeneration else { return }
                 self.show(rendered)
                 if !rendered.pendingDiagrams.isEmpty { MermaidRenderer.shared.render(rendered.pendingDiagrams) }
