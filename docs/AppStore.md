@@ -105,8 +105,16 @@ First release on iPhone and iPad.
 
 ## Screenshots
 
-`docs/AppStore-shots/`: the reader on the sample document (`HashmarkiOS/App/TestHooks.swift`,
-fictional), status bar at 9:41, light and dark. iPhone 15 Pro Max, 1290 × 2796
-(`iphone-light.png`, `iphone-dark.png`; check App Store Connect takes this size for the 6.9"
-slot: the installed simulators have no 6.9" iPhone). iPad Pro 13-inch, 2064 × 2752
-(`ipad-light.png`, `ipad-dark.png`). Still to take: the outline (sheet on iPhone, sidebar on iPad).
+`docs/AppStore-shots/`, taken from the real app on the fictional Tidepool sample
+(`HashmarkiOS/App/TestHooks.swift`) by `HashmarkiOSUITests/AppStoreShotsUITests.swift`, status
+bar at 9:41, each page filling the screen. iPhone 15 Pro Max, 1290 × 2796 (check that App Store
+Connect takes this size for the 6.9" slot: the installed simulators have no 6.9" iPhone);
+iPad Pro 13-inch, 2064 × 2752.
+
+| File (`iphone-…`, `ipad-…`) | Shows |
+| --- | --- |
+| `light.png`, `dark.png` | The start of the document: headings, a task list, code, a table |
+| `math-light.png` | The Maths section (KaTeX) and the Mermaid flow |
+| `outline-dark.png` | The outline: a sheet on iPhone, the sidebar on iPad |
+| `files-light.png` | The document browser on Hashmark's folder, with five fictional notes |
+| `private-dark.png` | A clean dark reading view, the document filling the screen |
