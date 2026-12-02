@@ -6,8 +6,8 @@ import UIKit
 /// `log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"'` shows each request.
 let thumbnailLog = Logger(subsystem: "com.toddw.Hashmark.Thumbnail", category: "thumbnail")
 
-/// Files thumbnails for Markdown: the start of the rendered page, always light (Files keeps a
-/// thumbnail across appearance changes, and the Mac's are light too).
+/// Files thumbnails for Markdown: the start of the rendered page, always light like the Mac's.
+/// Files keeps a thumbnail when the appearance changes, so one drawn dark stays dark in Light Mode.
 /// The icon is the first 2,000 characters. Rendering 8,000 characters of a 1 MB file peaked
 /// at 23.6 MB in this extension. The published thumbnail jetsam cap is about 32 MB.
 final class ThumbnailProvider: QLThumbnailProvider {
@@ -17,7 +17,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
     }
 
     override func provideThumbnail(for request: QLFileThumbnailRequest, _ handler: @escaping (QLThumbnailReply?, Error?) -> Void) {
-        thumbnailLog.notice("thumbnail requested, \(Int(request.maximumSize.width), privacy: .public) pt, file \(request.fileURL.lastPathComponent, privacy: .public)")
+        thumbnailLog.notice("thumbnail requested, \(Int(request.maximumSize.width), privacy: .public) pt")
         let markdown: String
         do {
             markdown = try IOSQuickLookPage.markdownStart(of: request.fileURL, characters: 2_000)
@@ -33,7 +33,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
         let size = request.maximumSize
         let scale = request.scale
         DispatchQueue.main.async {
-            IOSQuickLookPage.snapshot(html: html, size: size, scale: scale) { image in
+            IOSQuickLookPage.snapshot(html: html, size: size, scale: scale, appearance: .light) { image in
                 var info = task_vm_info_data_t()
                 var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
                 let result = withUnsafeMutablePointer(to: &info) {

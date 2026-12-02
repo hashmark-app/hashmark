@@ -62,9 +62,15 @@ iPhone 15 Pro Max simulator, iOS 17.0). Drawing all seven notes of a Files folde
 peaked at 23.9 MB. The simulator doesn't report the jetsam cap (`limit_bytes_remaining` is 0);
 the published cap for a thumbnail extension is about 32 MB.
 
-There is no iOS preview extension. Quick Look in Files (long press ▸ Quick Look) shows `.md` in
-the system's own text viewer on iOS 17.0 and never started one (a preview extension was tried
-and removed before 1.0). A tap on a note opens it in Hashmark. The extension logs its footprint
-after the page is built:
+A thumbnail is drawn at the size and scale Files asks for.
+
+There is no iOS preview extension in 1.0. Quick Look in Files (long press ▸ Quick Look) shows
+`.md` in the system's own text viewer on iOS 17.0 and 17.4: Markdown conforms to
+`public.plain-text`, and Quick Look previews text itself without asking third-party extensions.
+A working preview extension is on the `ios-ql` branch. It has to link QuickLook explicitly, or
+it never starts. With that link it rendered a note in Files' Quick Look when the file was a
+test type that isn't text, and the text viewer when the same note was `.md` (2026-12-02).
+A tap on a note opens it in Hashmark. The thumbnail extension logs its footprint after the
+page is built:
 
 `log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"'`

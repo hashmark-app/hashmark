@@ -100,6 +100,25 @@ final class ThumbnailMemoryTests: XCTestCase {
         XCTAssertFalse(traits.looksLikePlainTextGlyph, "plain-text glyph, not a rendered page: \(traits)")
     }
 
+    func testSamplePageDrawsInkInBothAppearances() throws {
+        let sample = "# Tidepool\n\n## Station notes\n\nA **high tide** at Kelp Point."
+        let html = IOSQuickLookPage.html(markdown: sample, title: "Tidepool", eagerMathLimit: 0)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let drawn = expectation(description: "render sample in appearance \(style.rawValue)")
+            var image: UIImage?
+            DispatchQueue.main.async {
+                IOSQuickLookPage.snapshot(html: html, size: CGSize(width: 240, height: 320), scale: 2, appearance: style) {
+                    image = $0
+                    drawn.fulfill()
+                }
+            }
+            wait(for: [drawn], timeout: 10)
+            let traits = Self.pageTraits(of: try XCTUnwrap(image))
+            XCTAssertGreaterThan(traits.topInk, 0.005, "blank thumbnail: \(traits)")
+            XCTAssertEqual(traits.darkBackground, style == .dark, "unexpected page appearance")
+        }
+    }
+
     /// Files asks the embedded thumbnail extension from the installed app. The thumbnail
     /// representation is the rendered page. The icon representation is the system's glyph.
     func testFilesThumbnailExtensionDrawsAPage() throws {
@@ -136,6 +155,7 @@ final class ThumbnailMemoryTests: XCTestCase {
         add(attachment)
         let traits = Self.pageTraits(of: image)
         print("FILES-EXTENSION \(traits) bytes \(image.pngData()?.count ?? 0)")
+        XCTAssertGreaterThan(traits.topInk, 0.005, "blank thumbnail: \(traits)")
         XCTAssertGreaterThan(image.pngData()?.count ?? 0, 15_000, "plain-text glyph, not a rendered page")
         XCTAssertGreaterThan(traits.distinctColors, 6, "a rendered page uses the stylesheet: \(traits)")
         XCTAssertLessThan(traits.topInk, 0.35, "a rendered page is mostly background: \(traits)")
@@ -170,6 +190,7 @@ final class ThumbnailMemoryTests: XCTestCase {
     }
 
     private struct PageTraits: CustomStringConvertible {
+        var darkBackground = false
         var headingWeight: CGFloat
         var bodyWeight: CGFloat
         var distinctColors: Int
@@ -236,6 +257,7 @@ final class ThumbnailMemoryTests: XCTestCase {
             y += 3
         }
         return PageTraits(
+            darkBackground: Int(background.0) + Int(background.1) + Int(background.2) < 384,
             headingWeight: weight(from: Int(Double(height) * 0.04), to: Int(Double(height) * 0.22)),
             bodyWeight: weight(from: Int(Double(height) * 0.28), to: Int(Double(height) * 0.55)),
             distinctColors: colors.count,
