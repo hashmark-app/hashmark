@@ -6,10 +6,8 @@
 #     Automation Mode and Accessibility permission, which need a person at the Mac.
 #   - OpenPerformanceTests (PerformanceTests.swift): wall-clock open-time limits (250 ms) that a
 #     shared VM doesn't meet.
-#   - Four Find Next tests in WindowIntegrationTests. The runner image is macOS 27.0.1, where
-#     AppKit's find bar with incremental searching (the editor's and the preview's) doesn't select
-#     the match on Find Next: a bare NSTextView in a new window does the same there, and selects it
-#     with incremental searching off. They pass on macOS 27.2.
+# The Find Next tests run here on purpose: the runner is macOS 27.0.1, where the find bars use
+# the plain (not incremental) find (FindBarSupport).
 # LiveReloadTests run without their 150 ms bar (HASHMARK_NO_LATENCY_BARS, below): GitHub's image
 # turns Reduce Motion on, which the self-test now overrides for the scenarios that check the
 # highlight.
@@ -56,11 +54,7 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-unit.xcresult \
             -only-testing:HashmarkTests \
-            -skip-testing:HashmarkTests/OpenPerformanceTests \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testEditorFindNextWithReturnSelectsTheWord \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testEditorFindNextFromMenuWhileFindFieldHasFocusSelectsTheWord \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testPreviewFindNextWithReturnSelectsTheWord \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode
+            -skip-testing:HashmarkTests/OpenPerformanceTests
 
       - name: Direct build (the direct download's configuration, ad-hoc signed)
         run: |

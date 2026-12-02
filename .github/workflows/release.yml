@@ -41,11 +41,7 @@ jobs:
           xcodebuild test -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -only-testing:HashmarkTests \
-            -skip-testing:HashmarkTests/OpenPerformanceTests \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testEditorFindNextWithReturnSelectsTheWord \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testEditorFindNextFromMenuWhileFindFieldHasFocusSelectsTheWord \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testPreviewFindNextWithReturnSelectsTheWord \
-            -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode
+            -skip-testing:HashmarkTests/OpenPerformanceTests
 
   release:
     name: Sign, notarize and publish
