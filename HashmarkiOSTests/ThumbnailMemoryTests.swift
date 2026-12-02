@@ -177,6 +177,12 @@ final class ThumbnailMemoryTests: XCTestCase {
             let offset = y * rowBytes + x * 4
             return (bytes[offset], bytes[offset + 1], bytes[offset + 2])
         }
+        // Ink is anything far from the page's own background (top-left corner), so a dark
+        // page, drawn when the system is in Dark Mode, measures the same as a light one.
+        let background = pixel(1, 1)
+        func isInk(_ p: (UInt8, UInt8, UInt8), by threshold: Int) -> Bool {
+            max(abs(Int(p.0) - Int(background.0)), abs(Int(p.1) - Int(background.1)), abs(Int(p.2) - Int(background.2))) > threshold
+        }
         func weight(from y0: Int, to y1: Int) -> CGFloat {
             var dark = 0
             var count = 0
@@ -184,8 +190,7 @@ final class ThumbnailMemoryTests: XCTestCase {
             while y < y1 {
                 var x = 4
                 while x < width - 4 {
-                    let (r, g, b) = pixel(x, y)
-                    if r < 180 || g < 180 || b < 180 { dark += 1 }
+                    if isInk(pixel(x, y), by: 75) { dark += 1 }
                     count += 1
                     x += 2
                 }
@@ -202,7 +207,7 @@ final class ThumbnailMemoryTests: XCTestCase {
             while x < width - 4 {
                 let (r, g, b) = pixel(x, y)
                 colors.insert((Int(r / 24) << 16) | (Int(g / 24) << 8) | Int(b / 24))
-                if r < 210 || g < 210 || b < 210 { ink += 1 }
+                if isInk((r, g, b), by: 45) { ink += 1 }
                 samples += 1
                 x += 3
             }

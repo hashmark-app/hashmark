@@ -6,7 +6,8 @@ import UIKit
 /// `log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"'` shows each request.
 let thumbnailLog = Logger(subsystem: "com.toddw.Hashmark.Thumbnail", category: "thumbnail")
 
-/// Files thumbnails for Markdown: the start of the rendered page, light or dark with the system.
+/// Files thumbnails for Markdown: the start of the rendered page, always light (Files keeps a
+/// thumbnail across appearance changes, and the Mac's are light too).
 /// The icon is the first 2,000 characters. Rendering 8,000 characters of a 1 MB file peaked
 /// at 23.6 MB in this extension. The published thumbnail jetsam cap is about 32 MB.
 final class ThumbnailProvider: QLThumbnailProvider {

@@ -63,20 +63,20 @@ public enum IOSQuickLookPage {
     }
 
     #if canImport(UIKit)
-    /// The image Files shows: the top of the page, drawn with script and storage off.
+    /// The image Files shows: the top of the page, drawn light with script and storage off.
     /// The thumbnail extension and the reader tests share this so a capture is the same drawing.
     public static func snapshot(html: String, size: CGSize, scale: CGFloat, completion: @escaping (UIImage?) -> Void) {
         IOSPageSnapshotter.snapshot(html: html, size: size, scale: scale, completion: completion)
     }
 
-    /// A plain drawing when WebKit cannot snapshot. Used only as a fallback.
+    /// A plain drawing when WebKit cannot snapshot. Used only as a fallback; light, like the page.
     public static func drawPlain(_ markdown: String, in rect: CGRect) {
-        UIColor.systemBackground.setFill()
+        UIColor.white.setFill()
         UIBezierPath(rect: rect).fill()
         let text = String(markdown.prefix(400)) as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: UIFont.preferredFont(forTextStyle: .caption2),
-            .foregroundColor: UIColor.label,
+            .foregroundColor: UIColor.black,
         ]
         text.draw(in: rect.insetBy(dx: 8, dy: 8), withAttributes: attributes)
     }
@@ -104,6 +104,9 @@ final class IOSPageSnapshotter: NSObject, WKNavigationDelegate {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = .nonPersistent()
         webView = WKWebView(frame: CGRect(origin: .zero, size: CGSize(width: 390, height: 520)), configuration: configuration)
+        // A thumbnail is a picture of the page, light like the Mac's. Files caches it across
+        // appearance changes, so one drawn in Dark Mode would stay dark in Light Mode.
+        webView.overrideUserInterfaceStyle = .light
         self.completion = completion
         super.init()
         webView.navigationDelegate = self
