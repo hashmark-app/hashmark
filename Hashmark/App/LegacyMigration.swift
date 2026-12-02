@@ -9,8 +9,18 @@ enum LegacyMigration {
     static let legacyAppFolder = "Markdown" + " Reader"
     static let doneKey = "MigratedFromMarkdownReader"
 
+    /// The old app's preferences. Only development builds look: the App Store app is sandboxed
+    /// and reads only its own defaults, and nobody has the old app from the store.
+    private static var previousPreferences: [String: Any]? {
+        #if DEBUG
+        return UserDefaults.standard.persistentDomain(forName: legacyDomain)
+        #else
+        return nil
+        #endif
+    }
+
     static func run(defaults: UserDefaults = .standard,
-                    legacySettings: [String: Any]? = UserDefaults.standard.persistentDomain(forName: legacyDomain),
+                    legacySettings: [String: Any]? = previousPreferences,
                     applicationSupport: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
                     themesFolder: URL = PreviewThemes.themesFolder) {
         guard !defaults.bool(forKey: doneKey) else { return }
