@@ -4,10 +4,11 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 
 [hashmarkmd.com](https://hashmarkmd.com)
 
-<!-- App Store listing is not live yet. Replace the # with the App Store URL when it is. -->
-<a href="#">
+<!-- The App Store listing is not live yet. When it is, put its URL in href and uncomment:
+<a href="APP_STORE_URL">
   <img src="docs/images/app-store-badge.svg" alt="Download on the App Store" height="40">
 </a>
+-->
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
@@ -22,17 +23,19 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Paste a screenshot and it is saved next to the document. Paste from a web page, Notes, Pages, or a spreadsheet and get clean Markdown.
 - Edit tables in the preview. Focus mode, typewriter scrolling, word count, reading time, and word goals.
 - Vim key bindings and a command palette (⇧⌘P). Outline sidebar, folder browser, and search across files.
-- Quick Look and Finder thumbnails for `.md` files. Print, or export to PDF or HTML.
-- Opens untrusted files safely. A document cannot run code or make a network request unless you turn on remote images.
+- Quick Look and Finder thumbnails for `.md` files. Print, share, or export to PDF or HTML.
+- Services ▸ New Markdown Note from Selection, Spotlight search of the files you open, and Shortcuts actions (render HTML, outline, word count, open a file).
+- Opens untrusted files safely. A document cannot run code, and it loads nothing from the web unless you turn on remote images.
 
 **iPhone and iPad**
 - A reader for the same files: tables, code, math, and diagrams, in light and dark, at your text size.
 - Open from Files, iCloud Drive, or another app's share sheet. An outline of the headings: a sidebar on iPad, one tap away on iPhone.
-- VoiceOver reads headings with their level, and math as words. Links open in Safari. Images from the web load only if you turn them on.
+- Files shows a rendered thumbnail of each note.
+- VoiceOver reads headings with their level, and math as words. Links open in your browser. Images from the web load only if you turn them on.
 
 **Command line**
 - `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
-- `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, and export. It does not use the network. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
+- `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Only the export tools write files: each writes to the path you give it and never replaces an existing file unless the call passes `overwrite: true`. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
 
 ```json
 {
@@ -51,7 +54,7 @@ English, Spanish, French, German, Japanese, Simplified Chinese, Brazilian Portug
 
 ## Privacy
 
-No tracking, no account, no analytics. Hashmark makes no network request unless you turn on remote images (and video, on the Mac). A report you send includes only the app version, the system version, and the Mac model, never the document, and nothing is sent on its own.
+No tracking, no account, no analytics. Hashmark makes no network request of its own: images (and video, on the Mac) from the web load only if you turn them on, and links you click open in your browser. A problem report includes only the app version, the system version, and the Mac model, never the document, and nothing is sent until you send it.
 
 ## License
 
@@ -70,7 +73,7 @@ No tracking, no account, no analytics. Hashmark makes no network request unless 
 
 **Markdown**
 - GitHub Flavored Markdown via cmark-gfm: tables, task lists, strikethrough, autolinks, footnotes, heading anchors, and GitHub **alerts** (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`), **emoji shortcodes** (`:rocket:`), and YAML **front matter** shown as a table.
-- **Syntax-highlighted code** (highlight.js, about 40 languages), **math** (`$…$`, `$$…$$` and ` ```math ` blocks, via KaTeX and drawn natively as MathML), and **Mermaid diagrams** (` ```mermaid `).
+- **Syntax-highlighted code** (highlight.js, about 40 languages), **math** (`$…$`, `$$…$$` and ` ```math ` blocks, typeset by KaTeX in its own fonts, with MathML kept for VoiceOver), and **Mermaid diagrams** (` ```mermaid `).
 - Smart typography in the preview: curly quotes, dashes, ellipses and hanging punctuation, never inside code.
 - **Clickable task lists**: checkboxes in the preview toggle `[ ]` and `[x]` in the source, with undo.
 - **Tables you can edit in the preview**: click a cell, type, then press Tab or Shift-Tab to move between cells (Tab on the last cell adds a row), Return to finish, or Escape to cancel. The source table is re-aligned, and undo works.
@@ -235,3 +238,5 @@ Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` f
 | `Hashmark/Document/` | NSDocument, window controller, sidebar, Open Quickly, command palette, statistics |
 | `Hashmark/App/` | App delegate, menus, settings migration, first-run prompts, open-time tracing |
 | `HashmarkQuickLook/`, `HashmarkThumbnail/` | Finder Quick Look preview and thumbnail extensions |
+| `HashmarkCore/CLI/`, `HashmarkCLI/` | The `hashmark` command and its MCP server, shipped in the app at `Contents/Helpers/hashmark` |
+| `HashmarkiOS/`, `HashmarkiOSThumbnail/` | The iPhone and iPad reader, and its Files thumbnail extension |
