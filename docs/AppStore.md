@@ -117,5 +117,5 @@ iPad Pro 13-inch, 2064 × 2752.
 | `light.png`, `dark.png` | The start of the document: headings, a task list, code, a table |
 | `math-light.png` | The Maths section (KaTeX), its heading just under the bar, and the Mermaid flow |
 | `outline-dark.png` | The outline: a sheet on iPhone, the sidebar on iPad |
-| `files-light.png` | The document browser on Hashmark's folder, with five fictional notes |
+| `files-light.png` | The document browser on Hashmark's folder: five fictional notes on iPhone; on iPad twenty, as a list with rendered thumbnails |
 | `private-dark.png` | A clean dark reading view, the document filling the screen |

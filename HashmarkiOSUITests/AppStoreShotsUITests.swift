@@ -69,6 +69,24 @@ final class AppStoreShotsUITests: XCTestCase {
         try save("private-dark")
     }
 
+    /// The browser's view menu ▸ List, so twenty notes fill the 13-inch screen.
+    private func showAsList(_ app: XCUIApplication) throws {
+        // The browser remembers List: its column headers are already there.
+        if app.buttons["Size"].exists || app.staticTexts["Size"].exists { return }
+        let list = app.buttons["List"].firstMatch
+        if !list.exists {
+            let labels = ["View Options", "Icons", "View", "Display Options", "Change View"]
+            guard let menu = labels.lazy.map({ app.buttons[$0].firstMatch }).first(where: { $0.exists }) else {
+                let all = app.buttons.allElementsBoundByIndex.map { "\($0.identifier)|\($0.label)" }
+                XCTFail("no view menu among \(all)")
+                return
+            }
+            menu.tap()
+        }
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "List in the view menu")
+        list.tap()
+    }
+
     /// The document browser, which opens on Hashmark's own folder in On My iPhone/iPad (where
     /// the fictional notes are put beforehand).
     func testFiles() throws {
@@ -87,6 +105,10 @@ final class AppStoreShotsUITests: XCTestCase {
             if folder.waitForExistence(timeout: 10) { folder.tap() } else { app.staticTexts["Hashmark"].firstMatch.tap() }
         }
         XCTAssertTrue(note.waitForExistence(timeout: 20), "the notes are listed")
+        if device == "ipad" {
+            try showAsList(app)
+            Thread.sleep(forTimeInterval: 10) // every row's thumbnail drawn, not a mix of icons and pages
+        }
         try save("files-light")
     }
 }
