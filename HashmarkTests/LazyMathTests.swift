@@ -46,6 +46,11 @@ final class LazyMathTests: XCTestCase {
         XCTAssertFalse(one.contains("katex-mathml"), "export math is HTML only")
         XCTAssertFalse(one.contains("<math"), "no MathML element in export math")
         XCTAssertTrue(one.contains("katex-html"), "the painted layout stays")
+        // The same TeX inline and on its own line are cached apart in export math too.
+        let inline = HTMLSanitizer.mathMarkup("y^{2}", display: false, output: "html")
+        let display = HTMLSanitizer.mathMarkup("y^{2}", display: true, output: "html")
+        XCTAssertFalse(inline.contains("katex-display"), "inline export math stays inline")
+        XCTAssertTrue(display.contains("katex-display"), "display export math stays on its own line")
         // Attribute escaping round-trips awkward TeX.
         let odd = "a<b \\text{\"q\" & 'p'} `c`"
         let placeholder = HTMLSanitizer.mathPlaceholder(odd, display: false)

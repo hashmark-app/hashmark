@@ -189,7 +189,7 @@ public final class ScriptEngine {
     /// `output` is `html` for print and PDF export. Those pages are painted, not read by
     /// VoiceOver, and KaTeX's HTML-only output is about half the markup of `htmlAndMathml`.
     public func renderMath(_ tex: String, display: Bool, output: String = "htmlAndMathml") -> String {
-        let key = "\(output == "html" ? "H" : display ? "D" : "I")\u{0}\(tex)" as NSString
+        let key = "\(output == "html" ? "H" : "")\(display ? "D" : "I")\u{0}\(tex)" as NSString
         if let cached = mathCache.object(forKey: key) { return cached as String } // NSCache is thread-safe
         let html: String
         if lock.try() {
