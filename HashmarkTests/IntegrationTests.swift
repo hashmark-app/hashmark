@@ -86,6 +86,18 @@ final class IntegrationTests: XCTestCase {
         XCTAssertNil(DocumentSpotlight.url(from: other))
     }
 
+    /// Clicking one of Hashmark's items in Spotlight continues a CSSearchableItemActionType
+    /// activity named by the item's identifier, which is the file's path.
+    func testASpotlightResultOpensItsFile() {
+        let url = URL(fileURLWithPath: "/tmp/hashmark-index.md")
+        let item = DocumentSpotlight.item(url: url, markdown: "# Tidepool")
+        let click = NSUserActivity(activityType: CSSearchableItemActionType)
+        click.userInfo = [CSSearchableItemActivityIdentifier: item.uniqueIdentifier]
+        XCTAssertEqual(DocumentSpotlight.url(from: click)?.path, url.path)
+        click.userInfo = [CSSearchableItemActivityIdentifier: "not-a-path"]
+        XCTAssertNil(DocumentSpotlight.url(from: click))
+    }
+
     func testSpotlightItemUsesTheHeadingAndCapsTheText() {
         let url = URL(fileURLWithPath: "/tmp/hashmark-index.md")
         let markdown = "# Tidepool\n\n" + String(repeating: "word ", count: 40_000)

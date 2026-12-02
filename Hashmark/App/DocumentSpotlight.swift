@@ -50,12 +50,21 @@ enum DocumentSpotlight {
         return activity
     }
 
-    /// The file a resumed activity points at, if it is one of ours.
+    /// The file a resumed activity points at, if it is one of ours: Handoff's open-document
+    /// activity, or a click on one of our items in Spotlight (whose identifier is the path).
     static func url(from activity: NSUserActivity) -> URL? {
-        guard activity.activityType == activityType else { return nil }
-        if let path = activity.userInfo?["url"] as? String, !path.isEmpty {
+        switch activity.activityType {
+        case activityType:
+            if let path = activity.userInfo?["url"] as? String, !path.isEmpty {
+                return URL(fileURLWithPath: path)
+            }
+            return activity.contentAttributeSet?.contentURL
+        case CSSearchableItemActionType:
+            guard let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                  path.hasPrefix("/") else { return nil }
             return URL(fileURLWithPath: path)
+        default:
+            return nil
         }
-        return activity.contentAttributeSet?.contentURL
     }
 }
