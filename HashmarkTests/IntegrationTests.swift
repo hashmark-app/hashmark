@@ -57,6 +57,12 @@ final class IntegrationTests: XCTestCase {
         XCTAssertTrue(activities.contains(DocumentSpotlight.activityType))
     }
 
+    /// Without a services provider the system has nothing to call, and the menu item does nothing.
+    func testTheAppDelegateProvidesTheService() {
+        XCTAssertTrue((NSApp.servicesProvider as AnyObject?) === (NSApp.delegate as AnyObject?))
+        XCTAssertTrue((NSApp.delegate as AnyObject).responds(to: NSSelectorFromString(SelectionService.message)))
+    }
+
     func testContinueUserActivityNamesTheFile() {
         let url = URL(fileURLWithPath: "/tmp/hashmark-spotlight.md")
         let activity = DocumentSpotlight.activity(for: url, title: "Tidepool")

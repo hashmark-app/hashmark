@@ -26,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationWillFinishLaunching(_ notification: Notification) {
         OpenTrace.mark("will finish launching")
         CLIServer.shared.start() // the `hashmark` command can reach the app from here on
+        // Services ▸ New Markdown Note from Selection calls `newMarkdownNoteFromSelection` here
+        // (Info.plist `NSServices`). Set before launch finishes: a service can launch the app.
+        NSApp.servicesProvider = self
         LegacyMigration.run()
         OpenTrace.mark("migration")
         DiagramCache.shared.isRenderingAvailable = true
