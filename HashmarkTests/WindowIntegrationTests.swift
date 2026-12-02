@@ -370,17 +370,23 @@ final class WindowIntegrationTests: XCTestCase {
         XCTAssertNil(storage.attribute(.mdrHidden, at: 0, effectiveRange: nil))
     }
 
-    /// Image-only toolbar segments have an empty VoiceOver name. The segment label is that name.
+    /// The toolbar's segments are icons only. Each speaks its image's accessibility
+    /// description, and draws no text beside the icon.
     func testToolbarSegmentsHaveVoiceOverLabels() throws {
         let (_, controller) = try open(mode: .editor)
         let toolbar = try XCTUnwrap(controller.window?.toolbar)
         let viewMode = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "viewMode" }?.view as? NSSegmentedControl)
-        XCTAssertEqual((0..<viewMode.segmentCount).map { viewMode.label(forSegment: $0) }, ["Editor", "Split", "Preview", "Live"])
         let formatting = try XCTUnwrap(toolbar.items.first { $0.itemIdentifier.rawValue == "formatting" }?.view as? NSSegmentedControl)
-        XCTAssertEqual((0..<formatting.segmentCount).map { formatting.label(forSegment: $0) }, ["Bold", "Italic", "Code", "Link", "Task"])
+        func spoken(_ control: NSSegmentedControl) -> [String] {
+            (control.accessibilityChildren() ?? []).flatMap { group in
+                ((group as AnyObject).accessibilityChildren?() ?? []) ?? []
+            }.compactMap { ($0 as AnyObject).accessibilityLabel?() ?? nil }
+        }
+        XCTAssertEqual(spoken(viewMode), ["Editor", "Split", "Preview", "Live"])
+        XCTAssertEqual(spoken(formatting), ["Bold", "Italic", "Code", "Link", "Task"])
         for control in [viewMode, formatting] {
             for index in 0..<control.segmentCount {
-                XCTAssertFalse(control.label(forSegment: index)?.isEmpty ?? true, "segment \(index) speaks a name")
+                XCTAssertTrue(control.label(forSegment: index)?.isEmpty ?? true, "segment \(index) shows only its icon")
             }
         }
         controller.showOutline(nil)

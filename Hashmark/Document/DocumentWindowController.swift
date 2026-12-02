@@ -1621,8 +1621,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
                                              target: self, action: #selector(setViewMode(_:)))
             for mode in ViewMode.allCases {
                 control.setToolTip("\(mode.title) (⌘\(mode.rawValue + 1))", forSegment: mode.rawValue)
-                // An image-only segment has an empty VoiceOver name. The label is the spoken name.
-                control.setLabel(mode.title, forSegment: mode.rawValue)
             }
             control.selectedSegment = viewMode.rawValue
             control.setAccessibilityIdentifier("viewModeControl")
@@ -1639,11 +1637,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             let images = symbols.map { NSImage(systemSymbolName: $0.0, accessibilityDescription: $0.1)! }
             let control = NSSegmentedControl(images: images, trackingMode: .momentary,
                                              target: self, action: #selector(forwardFormatting(_:)))
-            for (index, symbol) in symbols.enumerated() {
-                control.setToolTip(symbol.1, forSegment: index)
-                // An image-only segment has an empty VoiceOver name. The label is the spoken name.
-                control.setLabel(symbol.1, forSegment: index)
-            }
+            // Each segment's VoiceOver name is its image's accessibility description. A segment
+            // label would also draw that text beside the icon.
+            for (index, symbol) in symbols.enumerated() { control.setToolTip(symbol.1, forSegment: index) }
             let item = NSToolbarItem(itemIdentifier: identifier)
             item.view = control
             item.label = "Format"

@@ -290,7 +290,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let icon = NSWorkspace.shared.icon(forFile: file.url.path)
             icon.size = NSSize(width: 16, height: 16)
             // A file icon's name is the extension ("md"), which the audit rejects as not a word.
-            icon.isTemplate = true
             icon.accessibilityDescription = file.url.pathExtension.isEmpty ? "File" : "\(file.url.pathExtension) file"
             let isCurrent = file.url.standardizedFileURL == documentURL
             cell.configure(title: file.url.lastPathComponent, image: icon, indent: 0, bold: isCurrent, secondary: false)
