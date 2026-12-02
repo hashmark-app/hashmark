@@ -76,7 +76,7 @@ OPEN
 • From Files, iCloud Drive and other storage providers
 • From any app's share sheet or "Open in…"
 • UTF-8, UTF-16, Latin-1 and other text encodings, read as written
-• Quick Look and Files thumbnails for .md and .markdown, rendered like the reader, light and dark
+• Files thumbnails for .md and .markdown, rendered like the reader
 
 READ
 • GitHub Flavored Markdown: tables, task lists, footnotes, alerts, emoji

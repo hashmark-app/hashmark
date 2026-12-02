@@ -147,6 +147,34 @@ final class ThumbnailMemoryTests: XCTestCase {
         XCTAssertLessThan(traits.topInk, 0.35, "a rendered page is mostly background: \(traits)")
     }
 
+    /// The thumbnail extension itself on a 1 MB note. Its footprint is the extension's log line
+    /// (`page drawn, peak N MB`, subsystem com.toddw.Hashmark.Thumbnail); run this alone, in a
+    /// fresh extension process, for the peak of this file only.
+    func testOneMegabyteNoteInTheThumbnailExtension() throws {
+        var body = "# Tide Log\n\nReadings from the Kelp Point station.\n\n"
+        var day = 1
+        while body.utf8.count < 1_048_576 {
+            body += "## Day \(day)\n\n| Time | Height |\n| --- | ---: |\n| 06:00 | 1.8 m |\n| 12:00 | 0.3 m |\n\n"
+            body += "The range was $h_{max} - h_{min}$.\n\n"
+            day += 1
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Tide Log \(UUID().uuidString).md")
+        try Data(body.utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 240, height: 320), scale: 3,
+                                                   representationTypes: .thumbnail)
+        let done = expectation(description: "thumbnail")
+        var image: UIImage?
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
+            image = representation?.uiImage
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 45)
+        let thumbnail = try XCTUnwrap(image, "the extension drew the 1 MB note")
+        XCTAssertGreaterThan(Self.pageTraits(of: thumbnail).distinctColors, 6, "a rendered page, not a glyph")
+    }
+
     private struct PageTraits: CustomStringConvertible {
         var headingWeight: CGFloat
         var bodyWeight: CGFloat

@@ -50,18 +50,24 @@ The iPhone and iPad reader embeds its own preview and thumbnail extensions
 (`HashmarkiOSQuickLook`, `HashmarkiOSThumbnail`). Each claims `net.daringfireball.markdown`
 only, not `public.plain-text`, so a `.txt` file keeps the system thumbnail. The app does
 not export another Markdown type. Files uses the thumbnail extension for `.md` and
-`.markdown`. Both draw with `IOSQuickLookPage`, the reader's renderer and CSS, light and dark.
+`.markdown`. Both draw with `IOSQuickLookPage`, the reader's renderer and CSS. A preview follows the
+system's light or dark appearance; a thumbnail is always light, like the Mac's, because Files
+keeps a thumbnail when the appearance changes.
 
-A thumbnail is the first 2,000 characters of the file. A preview is the first 64 KB, and at
-most eight equations. The rest of a long file is not rendered into the extension.
+A thumbnail is the first 2,000 characters of the file. A preview is the first 32,000 characters
+(64 KB read at most), with at most eight equations. The rest of a long file is not rendered into
+the extension.
 
-On a 1 MB file the thumbnail extension peaked at 23.6 MB when it rendered the first 8,000
-characters (`footprint`, iPhone 15 Pro Max simulator). Drawing several notes in that same
-process peaked at 43.3 MB. The published jetsam cap for an iOS thumbnail extension is about
-32 MB, and this simulator does not report its own cap (`limit_bytes_remaining` is 0), so the
-prefix is 2,000 characters. Files on this simulator does not start the preview extension for
-`.md`; it shows its own text viewer. The same page builder, on the first 64 KB of that 1 MB
-file, peaked at 35.7 MB in a simulator process. The published cap for a preview extension is
-about 100 MB. Each extension logs its footprint after the page is built:
+The thumbnail extension reads at most 8 KB of a file (`IOSQuickLookPage.markdownStart`, cut at a
+character boundary and decoded like the reader). On a 1 MB note, alone in a fresh extension
+process, it peaked at 16.1 MB (`ThumbnailMemoryTests.testOneMegabyteNoteInTheThumbnailExtension`,
+iPhone 15 Pro Max simulator, iOS 17.0). Drawing all seven notes of a Files folder in one process
+peaked at 23.9 MB. The simulator doesn't report the jetsam cap (`limit_bytes_remaining` is 0);
+the published cap for a thumbnail extension is about 32 MB.
+
+Quick Look in Files (long press ▸ Quick Look) shows `.md` in the system's own text viewer on
+iOS 17.0: the preview extension is never started (no "provider started" line). A tap on a note
+opens it in Hashmark. The preview extension stays built and tested for hosts that do ask for it.
+Each extension logs its footprint after the page is built:
 
 `log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail" OR subsystem == "com.toddw.Hashmark.QuickLook"'`
