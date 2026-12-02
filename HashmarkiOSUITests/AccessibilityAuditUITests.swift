@@ -8,18 +8,20 @@ final class AccessibilityAuditUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func reader(appearance: String) -> XCUIApplication {
+    private func reader(appearance: String, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
         app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = appearance
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         XCTAssertTrue(app.webViews["reader.page"].staticTexts["Tidepool"].waitForExistence(timeout: 20))
         return app
     }
 
-    private func browser(appearance: String) -> XCUIApplication {
+    private func browser(appearance: String, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = appearance
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 15) || app.otherElements.firstMatch.waitForExistence(timeout: 15))
         return app
@@ -94,6 +96,83 @@ final class AccessibilityAuditUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// Same screens at the largest accessibility text size. A control that clips or overlaps
+    /// only when type is this large fails here, not only in the default size.
+    func testLargestTextOnEveryScreen() throws {
+        let category = "UICTContentSizeCategoryAccessibilityXXXL"
+        let readerApp = reader(appearance: "light", textSize: category)
+        try audit(readerApp, "reader-largest")
+        readerApp.terminate()
+
+        let outlineApp = reader(appearance: "light", textSize: category)
+        outlineApp.buttons["Outline"].tap()
+        XCTAssertTrue(outlineApp.cells["Install, heading level 2"].waitForExistence(timeout: 8))
+        try audit(outlineApp, "outline-largest")
+        outlineApp.terminate()
+
+        let filesApp = browser(appearance: "light", textSize: category)
+        try audit(filesApp, "files-largest")
+        filesApp.terminate()
+
+        let settingsApp = reader(appearance: "light", textSize: category)
+        settingsApp.buttons["More"].tap()
+        XCTAssertTrue(settingsApp.buttons["Load Remote Images"].waitForExistence(timeout: 5)
+                      || settingsApp.menuItems["Load Remote Images"].waitForExistence(timeout: 5))
+        try audit(settingsApp, "settings-largest")
+        settingsApp.terminate()
+    }
+
+    /// Every button and image VoiceOver can reach has a localized spoken name. A system symbol
+    /// with no label is an empty string or the symbol's own name; neither is a label.
+    func testEveryButtonAndImageHasALocalizedLabel() throws {
+        for appearance in ["light", "dark"] {
+            let readerApp = reader(appearance: appearance)
+            assertLabeled(readerApp, "reader-\(appearance)")
+            readerApp.terminate()
+
+            let outlineApp = reader(appearance: appearance)
+            outlineApp.buttons["Outline"].tap()
+            XCTAssertTrue(outlineApp.cells["Install, heading level 2"].waitForExistence(timeout: 8))
+            assertLabeled(outlineApp, "outline-\(appearance)")
+            outlineApp.terminate()
+
+            let filesApp = browser(appearance: appearance)
+            assertLabeled(filesApp, "files-\(appearance)")
+            filesApp.terminate()
+        }
+    }
+
+    private func assertLabeled(_ app: XCUIApplication, _ name: String) {
+        // The file list is UIDocumentBrowserViewController. Its file icons are the system's
+        // (no identifier, empty label) and Hashmark cannot set them. The audit already ignores
+        // controls whose identifier starts with DOC. App buttons and images have an identifier.
+        let ours: (XCUIElement) -> Bool = { element in
+            element.exists && element.isHittable && !element.identifier.isEmpty && !element.identifier.hasPrefix("DOC.")
+        }
+        let buttons = app.buttons.allElementsBoundByIndex.filter(ours)
+        let images = app.images.allElementsBoundByIndex.filter(ours)
+        // More opens a menu. Its actions are menu items, not buttons, and they still need a name.
+        let menuItems = app.menuItems.allElementsBoundByIndex.filter { $0.exists }
+        // On iPhone the outline is a sheet of heading cells. Those cells are the controls.
+        let cells = app.cells.allElementsBoundByIndex.filter { $0.exists && $0.isHittable && !$0.label.isEmpty }
+        let controls = buttons + images + menuItems + cells
+        XCTAssertFalse(controls.isEmpty, "\(name) has app controls to label")
+        var failures: [String] = []
+        for element in controls {
+            let label = element.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            let kind = element.elementType == .image ? "image" : element.elementType == .menuItem ? "menu item" : "button"
+            if label.isEmpty || label.hasPrefix("button") || Self.symbolNames.contains(label) {
+                failures.append("\(kind) id=\(element.identifier) label='\(element.label)'")
+            }
+        }
+        XCTAssertTrue(failures.isEmpty, "\(name) unlabeled: \(failures.joined(separator: "; "))")
+    }
+
+    /// SF Symbol names, which are what an unlabeled bar button speaks.
+    private static let symbolNames: Set<String> = [
+        "list.bullet.indent", "ellipsis.circle", "xmark", "chevron.left", "photo",
+    ]
 
     /// Dynamic Type: at an accessibility text size the document's text grows (the page uses
     /// -apple-system-body), and the outline's rows grow with it.

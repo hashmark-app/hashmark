@@ -76,7 +76,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
     }
 
     private func menuItems() -> [UIMenuElement] {
-        let remote = UIAction(title: L10n.text("Load Remote Images"), image: UIImage(systemName: "photo"),
+        // No symbol image: the menu exposes it as its own image and speaks the name "photo".
+        let remote = UIAction(title: L10n.text("Load Remote Images"),
                               state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
             ReaderSettings.loadsRemoteImages.toggle()
             self?.loadPage()
