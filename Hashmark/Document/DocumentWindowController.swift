@@ -457,6 +457,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         updateStatistics(immediately: true)
         textView.updateFocusDimming()
         OpenTrace.mark("focus dimming")
+        // Also in editor-only mode, where the preview never draws: Allow Folder Access… shows
+        // as soon as the text points at local files. After the open, not on its path.
+        DispatchQueue.main.async { [weak self] in self?.updateFolderAccess() }
     }
 
     func commitEditing() {
