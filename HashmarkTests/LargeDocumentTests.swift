@@ -252,13 +252,15 @@ final class LargeDocumentTests: XCTestCase {
     }
 
     func testHugeDocumentAppearsAtOnceAndTypingStaysFast() {
+        // HASHMARK_NO_LATENCY_BARS=1 (CI's shared VMs): every check but the wall-clock bars.
+        let timed = ProcessInfo.processInfo.environment["HASHMARK_NO_LATENCY_BARS"] != "1"
         let text = Self.largeDocument(bytes: 10_000_000)
         let (highlighter, storage) = makeEditor(text)
         var start = CFAbsoluteTimeGetCurrent()
         highlighter.highlightAll(storage)
         // Debug build: indexing 10 MB plus the first slice. Highlighting everything at once
         // took 3.2 s in Release (far longer here); Release opening is checked by measure-large.sh.
-        XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 2.0, "the first slice must not hold up opening")
+        if timed { XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 2.0, "the first slice must not hold up opening") }
         XCTAssertNotNil(highlighter.progressiveCursor, "a 10 MB document is highlighted progressively")
 
         // Typing in the middle of a 10 MB document (inside and outside code blocks), Debug build.
@@ -268,7 +270,7 @@ final class LargeDocumentTests: XCTestCase {
             XCTAssertNotEqual(location, NSNotFound)
             start = CFAbsoluteTimeGetCurrent()
             storage.replaceCharacters(in: NSRange(location: location, length: 0), with: "z")
-            XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 0.1, "a keystroke took too long: \(needle)")
+            if timed { XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 0.1, "a keystroke took too long: \(needle)") }
         }
         XCTAssertEqual(highlighter.codeBlocks.ranges, CodeBlockIndex(scanning: storage.string as NSString).ranges)
 
@@ -278,6 +280,6 @@ final class LargeDocumentTests: XCTestCase {
         for offset in stride(from: 5_000_000, to: 5_000_000 + 2_000, by: 100) {
             highlighter.updateReveal(storage, to: NSRange(location: offset, length: 0))
         }
-        XCTAssertLessThan((CFAbsoluteTimeGetCurrent() - start) / 20, 0.02, "a caret move in Live mode took too long")
+        if timed { XCTAssertLessThan((CFAbsoluteTimeGetCurrent() - start) / 20, 0.02, "a caret move in Live mode took too long") }
     }
 }
