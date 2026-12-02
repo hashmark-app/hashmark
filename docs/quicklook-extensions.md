@@ -43,3 +43,17 @@ Look; `pluginkit -e use|default`).
   "thumbnail requested", "page drawn" / "preview requested".
 - A launch that hangs before that: `sample <pid>` of the extension; a stack in
   `_libsecinit_appsandbox` means the sandbox is waiting (see above).
+
+## iOS
+
+The iPhone and iPad reader embeds its own preview and thumbnail extensions
+(`HashmarkiOSQuickLook`, `HashmarkiOSThumbnail`). Files uses them for `.md` and `.markdown`.
+Both draw with `IOSQuickLookPage`, the reader's renderer and CSS, light and dark.
+
+A thumbnail is the first 8,000 characters of the file. A preview is the first 64 KB, and at
+most eight equations. The rest of a long file is not rendered into the extension. On a 1 MB
+file the thumbnail extension peaked at 16.5 MB. The system limit for an iOS thumbnail
+extension is about 120 MB, and for a preview extension about 120 MB. Each one logs its
+footprint after the page is built:
+
+`log stream --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail" OR subsystem == "com.toddw.Hashmark.QuickLook"'`

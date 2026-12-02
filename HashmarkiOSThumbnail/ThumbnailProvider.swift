@@ -7,6 +7,7 @@ import UIKit
 let thumbnailLog = Logger(subsystem: "com.toddw.Hashmark.Thumbnail", category: "thumbnail")
 
 /// Files thumbnails for Markdown: the start of the rendered page, light or dark with the system.
+/// The icon is the first 8,000 characters, so a 1 MB file is not rendered whole.
 final class ThumbnailProvider: QLThumbnailProvider {
     override init() {
         super.init()
@@ -43,8 +44,9 @@ final class ThumbnailProvider: QLThumbnailProvider {
                     }
                 }
                 if result == KERN_SUCCESS {
-                    let peakMB = Double(info.phys_footprint) / 1_048_576
-                    thumbnailLog.notice("page drawn, peak \(peakMB, privacy: .public) MB")
+                    let peakMB = Double(info.ledger_phys_footprint_peak) / 1_048_576
+                    let nowMB = Double(info.phys_footprint) / 1_048_576
+                    thumbnailLog.notice("page drawn, peak \(peakMB, privacy: .public) MB, now \(nowMB, privacy: .public) MB")
                 }
                 let reply = QLThumbnailReply(contextSize: size, currentContextDrawing: {
                     if let image {

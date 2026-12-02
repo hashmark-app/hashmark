@@ -36,6 +36,12 @@ final class ThumbnailMemoryTests: XCTestCase {
         // (`page drawn, peak N MB` from com.toddw.Hashmark.Thumbnail). The thumbnail
         // limit is 120 MB. This assertion is the page-size bound the extension uses.
         print("THUMBNAIL-PAGE \(html.utf8.count) bytes from \(data.count) byte file (extension limit 120 MB)")
+
+        // The preview extension builds this same page from the first 64 KB. Drawing it
+        // here is the work that page does. The extension's own peak is the log line.
+        let previewHTML = IOSQuickLookPage.html(markdown: String(text.prefix(32_000)), title: "one-mb", eagerMathLimit: 8)
+        XCTAssertLessThan(previewHTML.utf8.count, 500_000)
+        print("PREVIEW-PAGE \(previewHTML.utf8.count) bytes from \(data.count) byte file")
     }
 
     /// The image Files would show: the thumbnail extension's snapshot of the rendered page.
