@@ -87,6 +87,30 @@ final class AccessibilityAuditUITests: XCTestCase {
         add(attachment)
     }
 
+    /// An empty window's terminal tip: shown in light and dark, passes the audit, and once
+    /// closed it isn't offered again (a new empty document has none).
+    func testEmptyWindowTerminalTipLightAndDark() throws {
+        for appearance in ["light", "dark"] {
+            launch(appearance: appearance)
+            let tip = app.buttons["terminalTip"]
+            XCTAssertTrue(tip.waitForExistence(timeout: 15), "the tip in an empty \(appearance) window")
+            XCTAssertTrue(app.buttons["terminalTipClose"].exists, "a close button beside it")
+            try audit("terminal-tip-\(appearance)")
+            if appearance == "dark" {
+                app.buttons["terminalTipClose"].click()
+                expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: tip)
+                waitForExpectations(timeout: 5)
+                // File > New: another empty document (a tab or a window) doesn't offer it again.
+                let documents = app.tabs.count
+                app.typeKey("n", modifierFlags: .command)
+                expectation(for: NSPredicate(format: "count > %d", documents), evaluatedWith: app.tabs)
+                waitForExpectations(timeout: 10)
+                XCTAssertFalse(app.buttons["terminalTip"].waitForExistence(timeout: 3), "closed for good")
+            }
+            app.terminate()
+        }
+    }
+
     func testWelcomeLight() throws {
         let url = try note("welcome-light.md")
         launch(appearance: "light", open: url, mode: "1")
