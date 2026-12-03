@@ -11,6 +11,10 @@
 #     testFilesThumbnailIsRenderedNotPlainText): on the hosted VM WebKit's snapshot comes back
 #     empty (the extension then draws its plain-text fallback, as designed). They pass on the
 #     iOS 17.4 simulator on a Mac.
+# A failed test is retried up to twice (-retry-tests-on-failure): WebKit on these GPU-less VMs
+# now and then doesn't load or scroll a page in time (preview-only Find scrolled the match into
+# view in 3 of 5 runs; the iOS reader's page load also missed once). A real regression fails
+# all three tries; a retried pass shows in the log.
 # The Find Next tests run here on purpose: the runner is macOS 27.0.1, where the find bars use
 # the plain (not incremental) find (FindBarSupport).
 # LiveReloadTests run without their 150 ms bar (HASHMARK_NO_LATENCY_BARS, below): GitHub's image
@@ -58,7 +62,7 @@ jobs:
           xcodebuild test -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-unit.xcresult \
-            -only-testing:HashmarkTests \
+            -only-testing:HashmarkTests -retry-tests-on-failure -test-iterations 3 \
             -skip-testing:HashmarkTests/OpenPerformanceTests
 
       - name: Direct build (the direct download's configuration, ad-hoc signed)
@@ -72,7 +76,7 @@ jobs:
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
             -resultBundlePath build/ios-unit.xcresult \
-            -only-testing:HashmarkiOSTests \
+            -only-testing:HashmarkiOSTests -retry-tests-on-failure -test-iterations 3 \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailExtensionDrawsAPage \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailIsRenderedNotPlainText
 
