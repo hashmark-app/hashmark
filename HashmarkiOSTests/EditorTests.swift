@@ -192,6 +192,8 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.highlighter.codeBlocks.ranges.count, 1, "fenced block indexed")
         XCTAssertTrue(editor.smartQuotesType == .no && editor.smartDashesType == .no, "Markdown punctuation stays as typed")
         XCTAssertEqual(editor.autocorrectionType, .no, "no autocorrection, as on the Mac")
+        XCTAssertEqual(editor.spellCheckingType, UIDevice.current.userInterfaceIdiom == .phone ? .no : .yes,
+                       "iPhone: no empty suggestion row between the formatting bar and the keys")
 
         // Typing restyles.
         editor.textStorage.replaceCharacters(in: NSRange(location: text.length, length: 0), with: "## More\n")

@@ -35,15 +35,17 @@ final class MarkdownEditorView: UITextView {
         keyboardDismissMode = .interactive
         textContainer.lineFragmentPadding = 0
         // As in the Mac editor: Markdown punctuation stays as typed, and words aren't corrected as
-        // they're typed (misspellings are still underlined). That also leaves the keyboard's
-        // shortcuts bar room for the formatting buttons beside Undo, Redo and Paste.
+        // they're typed (on iPad misspellings are still underlined). That also leaves the
+        // keyboard's shortcuts bar room for the formatting buttons beside Undo, Redo and Paste.
         autocorrectionType = .no
         inlinePredictionType = .no
         smartQuotesType = .no
         smartDashesType = .no
         smartInsertDeleteType = .no
         autocapitalizationType = .sentences
-        spellCheckingType = .yes
+        // iPhone: no spell checking either. With it, iOS keeps an empty suggestion row between the
+        // formatting bar and the keys (on iPad that row is the shortcuts bar, which holds the bar).
+        spellCheckingType = UIDevice.current.userInterfaceIdiom == .phone ? .no : .yes
         dataDetectorTypes = []
         allowsEditingTextAttributes = false
         adjustsFontForContentSizeCategory = true
