@@ -1,4 +1,3 @@
-import GameController
 import UIKit
 
 /// The Markdown source editor: plain text in the Mac editor's font (SF Mono), highlighted by the
@@ -63,11 +62,8 @@ final class MarkdownEditorView: UITextView {
         // Find and Replace (⌘F, ⌘G, ⇧⌘G, and the More menu).
         isFindInteractionEnabled = true
         updateFormattingBar()
-        for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.updateFormattingBar()
-            }
-        }
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChangeFrame(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -216,17 +212,37 @@ final class MarkdownEditorView: UITextView {
     private lazy var systemLeadingGroups = inputAssistantItem.leadingBarButtonGroups
     private lazy var systemTrailingGroups = inputAssistantItem.trailingBarButtonGroups
 
+    /// Whether the on-screen keyboard is showing (as of the keyboard's last frame change). Starts
+    /// out true, so the bar is ready for the keys; it's the last state seen, for every editor.
+    private(set) static var softwareKeyboardShown = true
+
     /// The formatting buttons go with the on-screen keyboard: on iPhone a row above it, on iPad in
-    /// its shortcuts bar. With a hardware keyboard there's no on-screen keyboard to go with, and
-    /// iPadOS shows its own small shortcuts bar: then there are none (⌘B, ⌘I, ⌘K… instead).
+    /// its shortcuts bar. With a hardware keyboard there are no keys on screen to go with (iPadOS
+    /// shows its own small shortcuts bar, an iPhone nothing): then there are none (⌘B, ⌘I, ⌘K…
+    /// instead). The launch hook shows them anyway, for the UI tests.
     func updateFormattingBar() {
-        let show = !HardwareKeyboard.isAttached || TestHooks.showsFormattingBar
+        let show = Self.softwareKeyboardShown || TestHooks.showsFormattingBar
+        let shown: Bool
         if UIDevice.current.userInterfaceIdiom == .pad {
+            shown = inputAssistantItem.trailingBarButtonGroups.count > systemTrailingGroups.count
+            guard show != shown else { return }
             inputAssistantItem.leadingBarButtonGroups = systemLeadingGroups + (show ? formattingBar.inlineGroups : [])
             inputAssistantItem.trailingBarButtonGroups = systemTrailingGroups + (show ? formattingBar.blockGroups : [])
         } else {
+            shown = inputAccessoryView != nil
+            guard show != shown else { return }
             inputAccessoryView = show ? formattingBar : nil
         }
         if isFirstResponder { reloadInputViews() }
+    }
+
+    /// The keyboard came up, went, or changed (keys shown or hidden, a hardware keyboard attached
+    /// or detached). The bar's own height (44) or iPadOS's small shortcuts bar (about 70) alone
+    /// don't count as keys, so taking the bar away when there are none doesn't bring it back.
+    @objc private func keyboardWillChangeFrame(_ notification: Notification) {
+        guard isFirstResponder, let screen = window?.screen.bounds,
+              let frame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+        Self.softwareKeyboardShown = SoftwareKeyboard.isShown(keyboardFrame: frame, screen: screen)
+        updateFormattingBar()
     }
 }

@@ -160,6 +160,47 @@ final class FormattingTests: XCTestCase {
         XCTAssertEqual(bar.frame.height, FormattingBar.compactHeight)
     }
 
+    /// The bar shows with the on-screen keys, whatever is attached: decided from the keyboard's
+    /// frame (a simulator says a hardware keyboard is attached while it shows the keys too).
+    func testFormattingBarFollowsTheOnScreenKeyboard() throws {
+        let phone = CGRect(x: 0, y: 0, width: 393, height: 852)
+        XCTAssertTrue(SoftwareKeyboard.isShown(keyboardFrame: CGRect(x: 0, y: 852 - 336, width: 393, height: 336), screen: phone), "the keys")
+        XCTAssertFalse(SoftwareKeyboard.isShown(keyboardFrame: CGRect(x: 0, y: 852 - 44, width: 393, height: 44), screen: phone),
+                       "the bar alone, docked (hardware keyboard)")
+        XCTAssertFalse(SoftwareKeyboard.isShown(keyboardFrame: CGRect(x: 0, y: 897, width: 393, height: 233), screen: phone),
+                       "keys below the screen (hardware keyboard)")
+        XCTAssertFalse(SoftwareKeyboard.isShown(keyboardFrame: .zero, screen: phone), "no keyboard")
+        let pad = CGRect(x: 0, y: 0, width: 1024, height: 1366)
+        XCTAssertTrue(SoftwareKeyboard.isShown(keyboardFrame: CGRect(x: 0, y: 1366 - 400, width: 1024, height: 400), screen: pad))
+        XCTAssertFalse(SoftwareKeyboard.isShown(keyboardFrame: CGRect(x: 300, y: 1366 - 69, width: 424, height: 69), screen: pad),
+                       "iPadOS's small shortcuts bar (hardware keyboard)")
+
+        // Through the editor, as UIKit tells it.
+        let editor = try editorInWindow("text")
+        let screen = try XCTUnwrap(editor.window?.screen.bounds)
+        func keyboard(height: CGFloat, onScreen: Bool = true) {
+            let frame = CGRect(x: 0, y: onScreen ? screen.maxY - height : screen.maxY + 40, width: screen.width, height: height)
+            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil,
+                                            userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame)])
+        }
+        func barShown() -> Bool {
+            UIDevice.current.userInterfaceIdiom == .pad
+                ? editor.inputAssistantItem.trailingBarButtonGroups.contains { $0.barButtonItems.contains { $0.accessibilityIdentifier == FormattingAction.quote.identifier } }
+                : editor.inputAccessoryView is FormattingBar
+        }
+        addTeardownBlock { keyboard(height: 336) } // leave it as it starts: ready for the keys
+        keyboard(height: 336)
+        XCTAssertTrue(barShown(), "keys on screen: the bar")
+        keyboard(height: 44)
+        XCTAssertFalse(barShown(), "only the bar itself (a hardware keyboard): no bar")
+        keyboard(height: 233, onScreen: false)
+        XCTAssertFalse(barShown(), "keys off screen: still none")
+        keyboard(height: 69)
+        XCTAssertFalse(barShown(), "iPadOS's small shortcuts bar: none")
+        keyboard(height: 300)
+        XCTAssertTrue(barShown(), "the keys again (the hardware keyboard detached): the bar again")
+    }
+
     private func allSubviews(of view: UIView) -> [UIView] {
         view.subviews + view.subviews.flatMap { allSubviews(of: $0) }
     }

@@ -1,9 +1,18 @@
-import GameController
 import UIKit
 
-/// Whether a hardware keyboard is attached (then there's no on-screen keyboard to carry a bar).
-enum HardwareKeyboard {
-    static var isAttached: Bool { GCKeyboard.coalesced != nil }
+/// Whether the on-screen keyboard is showing, told from the keyboard's frame as UIKit reports it
+/// (not from whether a hardware keyboard is attached: a simulator reports the Mac's keyboard as
+/// attached while it shows the on-screen one too).
+enum SoftwareKeyboard {
+    /// Taller than the formatting bar (44 points) and iPadOS's small shortcuts bar shown with a
+    /// hardware keyboard (about 70): the keys themselves are on screen.
+    static let minimumHeight: CGFloat = 100
+
+    /// `frame` (the keyboard's end frame, in screen coordinates) as it covers `screen`.
+    static func isShown(keyboardFrame frame: CGRect, screen: CGRect) -> Bool {
+        let visible = frame.intersection(screen)
+        return !visible.isNull && visible.height > minimumHeight
+    }
 }
 
 /// The formatting buttons that go with the on-screen keyboard.
