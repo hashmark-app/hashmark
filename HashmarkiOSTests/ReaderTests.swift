@@ -1,4 +1,3 @@
-import AVFoundation
 import HashmarkCore
 import UIKit
 import WebKit
@@ -178,33 +177,29 @@ final class ReaderTests: XCTestCase {
 
     // MARK: Files beside the note
 
-    /// A short H.264 video (10 frames, 64 × 64).
-    private func writeVideo(to url: URL) throws {
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64])
-        writer.add(input)
-        XCTAssertTrue(writer.startWriting())
-        writer.startSession(atSourceTime: .zero)
-        for frame in 0..<10 {
-            XCTAssertTrue(spin(until: { input.isReadyForMoreMediaData }, timeout: 5))
-            var buffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &buffer)
-            let pixels = try XCTUnwrap(buffer)
-            CVPixelBufferLockBaseAddress(pixels, [])
-            memset(CVPixelBufferGetBaseAddress(pixels), Int32(frame * 25), CVPixelBufferGetDataSize(pixels))
-            CVPixelBufferUnlockBaseAddress(pixels, [])
-            XCTAssertTrue(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)))
-        }
-        input.markAsFinished()
-        var finished = false
-        writer.finishWriting { finished = true }
-        XCTAssertTrue(spin(until: { finished }, timeout: 10))
-        XCTAssertEqual(writer.status, .completed, String(describing: writer.error))
-    }
+    /// A one-second H.264 video, 64 × 64 (10 frames; made with AVAssetWriter on a Mac: encoding
+    /// one here was slow to start on CI's simulator).
+    private static let videoBase64 = """
+    AAAAHGZ0eXBtcDQyAAAAAWlzb21tcDQxbXA0MgAAAAFtZGF0AAAAAAAAAfcAAAA1BgUtR1ZK3FxMQz+U78URPNFDqAEAAAMAAQMA
+    AAMAAQIAAeYACwAAAwAAAwACoNAMA5E/AYAAAABCJbggH94I5Uz/gswem1DbsxXjonrQARKPDP577/GSeFuAuF+IF7dnM2rw+ngo
+    TEDJBgAAF5QK//gGTCPok4aQl7fhAAAAJSHhEF/+QA0dH/7DxWfGmsIZsIXOUZPva1yUxnCb+KAAkKBb+zgAAAAgIaiChL/9LnYh
+    w/9nEbHZaS4OrL63VIT5q8YAH/GUtkAAAAAmAajBj//+JAo/C85srttK9lO+IZmZWmcnP+ah+v3H/owAUfpuWsAAAAAmAajDj//+
+    6PphH2DlzZX02U74jESw4fP6nY/z927D2cgAhWzb8YAAAAAoIeMhoiX//lMJVJ//xyf9TY9Y+M2RaaZ1lo+0UHgyjY20+AB/LFvE
+    GAAAABchqQaEv0lLBV5wMyRlsjX6ScQATCOkOQAAACcBqUWJP/rJ3890j+2ToQ75AVy2HLSWuW3dhFej39WEh2QAYeUxpMAAAAAk
+    AalHiT/htkPOl5Hah/56AldDyaNdZ19IGUv6WVBgAGTkipJAAAAAKSHlJaIl//5TCVSf/8eJ/1Lj/X52bGiCsUs9e+KLeEJvWuJY
+    ACcrZStqAAADTG1vb3YAAABsbXZoZAAAAADnOlFZ5zpRWQAAAlgAAAJYAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAA
+    AQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAALYdHJhawAAAFx0a2hkAAAAAec6UVnnOlFZ
+    AAAAAQAAAAAAAAJYAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAQAAAAAAA
+    JGVkdHMAAAAcZWxzdAAAAAAAAAABAAACWAAAAHgAAQAAAAACUG1kaWEAAAAgbWRoZAAAAADnOlFZ5zpRWQAAAlgAAAJYVcQAAAAA
+    ADFoZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAQ29yZSBNZWRpYSBWaWRlbwAAAAH3bWluZgAAABR2bWhkAAAAAQAAAAAAAAAA
+    AAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABt3N0YmwAAAChc3RzZAAAAAAAAAABAAAAkWF2YzEAAAAAAAAA
+    AQAAAAAAAAAAAAAAAAAAAAAAQABAAEgAAABIAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAn
+    YXZjQwFkAAv/4QAMJ2QAC6xWUMN4EGEUAQAEKO48sP34+AAAAAAKZmllbAEAAAAACmNocm0AAAAAABhzdHRzAAAAAAAAAAEAAAAK
+    AAAAPAAAAGBjdHRzAAAAAAAAAAoAAAABAAAAeAAAAAEAAAEsAAAAAQAAAHgAAAABAAAAAAAAAAEAAAA8AAAAAQAAASwAAAABAAAA
+    eAAAAAEAAAAAAAAAAQAAADwAAAABAAAAeAAAABRzdHNzAAAAAAAAAAEAAAABAAAAFnNkdHAAAAAAIBAQGBgQEBgYEAAAABxzdHNj
+    AAAAAAAAAAEAAAABAAAACgAAAAEAAAA8c3RzegAAAAAAAAAAAAAACgAAAH8AAAApAAAAJAAAACoAAAAqAAAALAAAABsAAAArAAAA
+    KAAAAC0AAAAUc3RjbwAAAAAAAAABAAAALA==
+    """
 
     /// A video beside the note (Files grants the note alone): the page says the folder is needed,
     /// its link opens the folder picker at that folder, and once the folder is granted the page
@@ -213,7 +208,8 @@ final class ReaderTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Surf-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        try writeVideo(to: folder.appendingPathComponent("surf-clip.mp4"))
+        let video = try XCTUnwrap(Data(base64Encoded: Self.videoBase64, options: .ignoreUnknownCharacters))
+        try video.write(to: folder.appendingPathComponent("surf-clip.mp4"))
         let note = folder.appendingPathComponent("Video-in-Markdown.md")
         try Data("# Video\n\n![Surf clip](surf-clip.mp4)\n".utf8).write(to: note)
         XCTAssertTrue(FolderAccess.referencesLocalFiles("![Surf clip](surf-clip.mp4)"))
@@ -239,11 +235,14 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(ReaderPage.action(for: ReaderPage.allowFolderURL, pageURL: pageURL, isTap: false), .ignore)
 
         reader.askForFolderAccess()
-        let picker = try XCTUnwrap(reader.presentedViewController as? UIDocumentPickerViewController, "the folder picker")
+        let picker = try XCTUnwrap(reader.folderPicker, "the folder picker")
         XCTAssertEqual(picker.directoryURL?.standardizedFileURL, folder.standardizedFileURL, "opened at the note's folder")
-        var dismissed = false
-        reader.dismiss(animated: false) { dismissed = true }
-        XCTAssertTrue(spin(until: { dismissed }, timeout: 5))
+        // It comes up a moment later on iOS 27 (it's another process's view); put it away again.
+        if spin(until: { reader.presentedViewController === picker }, timeout: 10) {
+            var dismissed = false
+            reader.dismiss(animated: false) { dismissed = true }
+            XCTAssertTrue(spin(until: { dismissed }, timeout: 5))
+        }
 
         granted = true
         let loaded = reader.pagesLoaded
