@@ -115,6 +115,7 @@ final class EditorTests: XCTestCase {
         let document = try open(url)
         var reloads = 0
         document.didReload = { reloads += 1 }
+        document.currentText = { "Before\n" } // an editor with nothing unsaved
         // Another app writes the file, coordinated (as Files and iCloud do). Off the main thread:
         // the document, a file presenter, answers the coordinator there.
         var written = false
@@ -134,6 +135,43 @@ final class EditorTests: XCTestCase {
         }
         XCTAssertEqual(document.text, "After\n")
         XCTAssertGreaterThan(reloads, 0, "the editor is told")
+    }
+
+    /// An outside change that arrives while the user is typing never overwrites the keystrokes:
+    /// the user's text is kept, and saved over the change.
+    func testReloadNeverOverwritesTyping() throws {
+        let url = try temporaryFile(Data("Before\n".utf8))
+        let document = try open(url)
+        var editorText = "Before\n"
+        document.currentText = { editorText }
+        var reloads = 0
+        document.didReload = { reloads += 1 }
+
+        editorText = "Before\nTyped, not saved yet.\n" // keystrokes
+        document.updateChangeCount(.done)
+        var written = false
+        DispatchQueue.global().async {
+            var coordinationError: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { target in
+                try? Data("Theirs\n".utf8).write(to: target, options: .atomic)
+            }
+            DispatchQueue.main.async { written = coordinationError == nil }
+        }
+        XCTAssertTrue(spin(until: { written }, timeout: 10))
+        // The change is read in (UIDocument may already have done so on its own).
+        var reverted = false
+        document.revert(toContentsOf: url) { _ in reverted = true }
+        XCTAssertTrue(spin(until: { reverted }, timeout: 10))
+
+        XCTAssertEqual(reloads, 0, "the editor's text isn't replaced")
+        XCTAssertEqual(document.text, editorText)
+        XCTAssertEqual(document.savedText, "Theirs\n", "knows what the file holds")
+        XCTAssertTrue(spin(until: { document.hasUnsavedChanges || (try? String(contentsOf: url, encoding: .utf8)) == editorText }, timeout: 5),
+                      "the typing is still to be saved")
+        XCTAssertTrue(save(document))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "Before\nTyped, not saved yet.\n", "and saved over the change")
+        XCTAssertEqual(document.savedText, editorText)
+        XCTAssertTrue(document.matchesSavedText(editorText as NSString))
     }
 
     // MARK: Editor

@@ -17,8 +17,13 @@ final class MarkdownFileDocument: UIDocument {
     private(set) var fileFormat = TextFileFormat.utf8
     /// The editor's text, read when the document saves (so a keystroke doesn't copy the text).
     var currentText: (() -> String)?
-    /// The file was read again after it changed elsewhere (called on the main queue).
+    /// The file was read again after it changed elsewhere, and the editor should show its new text
+    /// (called on the main queue). Not called when the editor's own unsaved edits were kept.
     var didReload: (() -> Void)?
+    /// The text the file holds, as far as this document knows: as last read, or last saved.
+    private(set) var savedText = ""
+    /// The text being written by a save in progress (it becomes `savedText` if the save succeeds).
+    private var writingText: String?
     private var hasLoaded = false
     private var accessingSecurityScope = false
 
@@ -72,17 +77,62 @@ final class MarkdownFileDocument: UIDocument {
         guard let data = contents as? Data else { throw CocoaError(.fileReadCorruptFile) }
         // A reload keeps a legacy encoding the bytes can't settle (plain ASCII is valid in all).
         let decoded = try TextDecoding.decodeFile(data, preferring: hasLoaded ? fileFormat : nil)
-        text = decoded.text
-        fileFormat = decoded.format
         let isReload = hasLoaded
         hasLoaded = true
+        fileFormat = decoded.format
+        // The editor has edits the file doesn't (typed since the last save, perhaps while this
+        // change arrived): they're never overwritten. They're kept, and saved over the change, as
+        // the newest edit of the two.
+        if isReload, let editorText = currentText?(), editorText != savedText {
+            savedText = decoded.text
+            text = editorText
+            // Marked changed once the revert that read this has finished (it marks the document
+            // unchanged as it ends).
+            keptEditorText = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.markKeptEditorTextChanged() }
+            return
+        }
+        text = decoded.text
+        savedText = decoded.text
         if isReload { didReload?() }
+    }
+
+    override func revert(toContentsOf url: URL, completionHandler: ((Bool) -> Void)? = nil) {
+        super.revert(toContentsOf: url) { [weak self] success in
+            self?.markKeptEditorTextChanged()
+            completionHandler?(success)
+        }
+    }
+
+    /// The editor's edits were kept over a change read from the file: they're still to be saved.
+    private var keptEditorText = false
+
+    private func markKeptEditorTextChanged() {
+        guard keptEditorText else { return }
+        keptEditorText = false
+        updateChangeCount(.done)
+    }
+
+    /// Whether `editorText` is what the file holds: then there's nothing to save (an edit undone).
+    func matchesSavedText(_ editorText: NSString) -> Bool {
+        editorText.length == (savedText as NSString).length && editorText as String == savedText
+    }
+
+    override func save(to url: URL, for saveOperation: UIDocument.SaveOperation, completionHandler: ((Bool) -> Void)? = nil) {
+        super.save(to: url, for: saveOperation) { [weak self] success in
+            if let self {
+                if success, let written = self.writingText { self.savedText = written }
+                self.writingText = nil
+            }
+            completionHandler?(success)
+        }
     }
 
     override func contents(forType typeName: String) throws -> Any {
         if let currentText { text = currentText() }
         // Never lossy: the user is asked before the file is converted to UTF-8.
         guard let data = fileFormat.encode(text) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
+        writingText = text
         return data
     }
 
