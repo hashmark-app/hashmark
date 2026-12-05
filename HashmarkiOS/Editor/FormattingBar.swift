@@ -20,14 +20,15 @@ enum SoftwareKeyboard {
 /// On iPhone this view is the keyboard's accessory row: an input view in the keyboard's own style
 /// (so it reads as part of the keyboard, with no edge between them), with Undo and Redo at the
 /// leading end, the formatting buttons scrolling between, and Hide Keyboard at the trailing end.
-/// It's 44 points tall, 36 where the height is compact (landscape), with smaller symbols.
+/// It's 44 points tall, 36 where the height is compact (landscape), with smaller symbols. When
+/// the buttons don't all fit, the side with more of them fades out, so it's plain there's more.
 ///
 /// On iPad the same actions are groups in the keyboard's shortcuts bar (`inlineGroups`,
 /// `blockGroups`), beside its own Undo, Redo and Paste; each group folds into one button when
 /// the bar is short of room.
 final class FormattingBar: UIInputView {
     private weak var editor: MarkdownEditorView?
-    private let scrollView = UIScrollView()
+    let scrollView = FadingScrollView()
     private let formats = UIStackView()
     private let leading = UIStackView()
     private let trailing = UIStackView()
@@ -182,4 +183,43 @@ final class FormattingBar: UIInputView {
         return [UIBarButtonItemGroup(barButtonItems: barItems([.bulletList, .numberedList, .task, .quote, .codeBlock]),
                                      representativeItem: representative)]
     }()
+}
+
+/// A row that scrolls sideways and fades its content out toward a side with more past it.
+final class FadingScrollView: UIScrollView {
+    /// How far in from such a side the fade reaches.
+    static let fadeWidth: CGFloat = 28
+    private let fade = CAGradientLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        layer.mask = fade
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Whether there's content scrolled out of view past the left and the right side.
+    var hiddenContent: (left: Bool, right: Bool) {
+        let offset = contentOffset.x + adjustedContentInset.left
+        let overflow = contentSize.width + adjustedContentInset.left + adjustedContentInset.right - bounds.width
+        guard overflow > 0.5 else { return (false, false) }
+        return (offset > 0.5, offset < overflow - 0.5)
+    }
+
+    // Runs on every scroll too: the mask moves with the bounds, so the fade stays at the sides.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0 else { return }
+        let hidden = hiddenContent
+        let edge = min(Self.fadeWidth / bounds.width, 0.5)
+        let opaque = UIColor.black.cgColor, clear = UIColor.clear.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        fade.colors = [hidden.left ? clear : opaque, opaque, opaque, hidden.right ? clear : opaque]
+        fade.locations = [0, NSNumber(value: Double(edge)), NSNumber(value: Double(1 - edge)), 1]
+        CATransaction.commit()
+    }
 }

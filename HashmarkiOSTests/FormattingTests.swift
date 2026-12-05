@@ -160,6 +160,43 @@ final class FormattingTests: XCTestCase {
         XCTAssertEqual(bar.frame.height, FormattingBar.compactHeight)
     }
 
+    /// On a narrow iPhone the most used buttons are the ones in view, and the side with more
+    /// buttons past it fades out, so it's plain the row scrolls.
+    func testFormattingBarOrderAndOverflow() throws {
+        XCTAssertEqual(Array(FormattingAction.allCases.prefix(7)), [.heading, .bold, .italic, .link, .bulletList, .task, .code],
+                       "the most used first")
+        let editor = try editorInWindow("word")
+        let bar = FormattingBar(editor: editor)
+        bar.frame = CGRect(x: 0, y: 0, width: 393, height: FormattingBar.regularHeight) // iPhone 15 Pro, portrait
+        bar.layoutIfNeeded()
+        let scroll = bar.scrollView
+        let formats = allSubviews(of: scroll).compactMap { $0 as? UIButton }.sorted { $0.frame.minX < $1.frame.minX }
+        XCTAssertEqual(formats.map(\.accessibilityIdentifier), FormattingAction.allCases.map(\.identifier), "in that order")
+        func inView(_ action: FormattingAction) -> Bool {
+            let button = try! XCTUnwrap(formats.first { $0.accessibilityIdentifier == action.identifier })
+            return scroll.bounds.insetBy(dx: -0.5, dy: -0.5).contains(button.convert(button.bounds, to: scroll))
+        }
+        for action in [FormattingAction.heading, .bold, .italic, .link, .bulletList] { XCTAssertTrue(inView(action), "\(action) in view") }
+        XCTAssertFalse(inView(.codeBlock))
+        let mask = try XCTUnwrap(scroll.layer.mask as? CAGradientLayer)
+        func alphas() -> [CGFloat] { (mask.colors as? [CGColor] ?? []).map(\.alpha) }
+        XCTAssertTrue(scroll.hiddenContent == (false, true), "more to the right")
+        XCTAssertEqual(alphas(), [1, 1, 1, 0], "the right side fades")
+        XCTAssertEqual(mask.frame, scroll.bounds)
+
+        scroll.contentOffset.x = scroll.contentSize.width - scroll.bounds.width // scrolled to the end
+        scroll.layoutIfNeeded()
+        XCTAssertTrue(scroll.hiddenContent == (true, false), "more to the left")
+        XCTAssertEqual(alphas(), [0, 1, 1, 1], "the left side fades")
+        XCTAssertEqual(mask.frame, scroll.bounds, "the fade stays put while the buttons scroll")
+        XCTAssertTrue(inView(.codeBlock))
+
+        bar.frame.size.width = 1000 // room for them all: no fade
+        bar.layoutIfNeeded()
+        XCTAssertTrue(scroll.hiddenContent == (false, false))
+        XCTAssertEqual(alphas(), [1, 1, 1, 1])
+    }
+
     /// The bar shows with the on-screen keys, whatever is attached: decided from the keyboard's
     /// frame (a simulator says a hardware keyboard is attached while it shows the keys too).
     func testFormattingBarFollowsTheOnScreenKeyboard() throws {

@@ -1,8 +1,9 @@
 import Foundation
 
 /// The formatting bar's actions (and their menu and keyboard twins), as Markdown text edits.
+/// In the iPhone bar's order: the most used first, so they're the ones in view on a narrow screen.
 enum FormattingAction: String, CaseIterable {
-    case heading, bold, italic, code, link, bulletList, numberedList, task, quote, codeBlock
+    case heading, bold, italic, link, bulletList, task, code, numberedList, quote, codeBlock
 
     var title: String {
         switch self {
