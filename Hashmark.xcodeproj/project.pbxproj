@@ -184,6 +184,7 @@
 		9005E094F0E88A672F2CA5D7 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36A062548EDD03231092BB4 /* main.swift */; };
 		925AB638A3890E090B757435 /* TestDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AEDD8A908794BA6DC8AF4E2 /* TestDefaults.swift */; };
 		9420AD5929AF3B0EFB4BEEB2 /* TextDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9043EA3625C54AF3B9E961C8 /* TextDecoding.swift */; };
+		948A4426CE65CF42077CCB88 /* LandscapeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67920DCF155D901036E772AF /* LandscapeUITests.swift */; };
 		9566E0EAAC13911CC9648520 /* LiveReloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDD7CA41EAB21E5910F6927 /* LiveReloadTests.swift */; };
 		969406C057D17F91AA38EF5D /* KaTeX_Math-BoldItalic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 1A7DEAEAC58A573AE264C72B /* KaTeX_Math-BoldItalic.woff2 */; };
 		96F5C42F01A9101948DB7AEE /* SupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1376F87FA58F46C2AE1E9717 /* SupportTests.swift */; };
@@ -538,6 +539,7 @@
 		5EE831277E3DF23AAC0AA92A /* KaTeX_Typewriter-Regular.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Typewriter-Regular.woff2"; sourceTree = "<group>"; };
 		5FEFAEFB0F24D51CF45AE186 /* MCPEndToEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPEndToEndTests.swift; sourceTree = "<group>"; };
 		62CE96E7B9E730D6998DC89F /* WindowIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowIntegrationTests.swift; sourceTree = "<group>"; };
+		67920DCF155D901036E772AF /* LandscapeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandscapeUITests.swift; sourceTree = "<group>"; };
 		6A2907C267DE0CDE04725134 /* DocumentSpotlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentSpotlight.swift; sourceTree = "<group>"; };
 		6A9166D9525C6ECF8340DC3D /* WindowPool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPool.swift; sourceTree = "<group>"; };
 		6CB4AEDFA0133E0767EFD29B /* PreviewTemplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewTemplate.swift; sourceTree = "<group>"; };
@@ -1149,6 +1151,7 @@
 				DCE114E6A3E1EA8AD5361F2D /* AppStoreShotsUITests.swift */,
 				EAC97FCF8267CDF515DA1F15 /* EditorUITests.swift */,
 				FBAD90190FF2CC55F62474BE /* FilesCaptureUITests.swift */,
+				67920DCF155D901036E772AF /* LandscapeUITests.swift */,
 				52A687B90CBC98CF77914985 /* QuickLookUITests.swift */,
 				DF6CF23543A33608609B7A40 /* ReaderUITests.swift */,
 			);
@@ -1989,6 +1992,7 @@
 				DDDBF89A21DE5C19CC7130C2 /* AppStoreShotsUITests.swift in Sources */,
 				A713F132659FFCDAD121DD44 /* EditorUITests.swift in Sources */,
 				E3A4E5B90D6EE69773BED5B8 /* FilesCaptureUITests.swift in Sources */,
+				948A4426CE65CF42077CCB88 /* LandscapeUITests.swift in Sources */,
 				D60F10134C065106F70F4DC2 /* QuickLookUITests.swift in Sources */,
 				45667FD1A817FD3F532672C9 /* ReaderUITests.swift in Sources */,
 			);

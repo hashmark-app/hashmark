@@ -126,6 +126,30 @@ final class MarkdownEditorView: UITextView {
         return Double(highlighter.lineNumber(at: paragraph.location, in: ns)) + fraction
     }
 
+    /// Scrolls so source line `line` (fractional: part way through it) is at the top.
+    func scroll(toSourceLine line: Double) {
+        let ns = textStorage.string as NSString
+        let target = max(1, Int(line))
+        guard target > 1 || line > 1 else { return scrollToTop() }
+        var current = 1, location = ns.length
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, _, stop in
+            if current == target { location = range.location; stop.pointee = true }
+            current += 1
+        }
+        let paragraph = ns.paragraphRange(for: NSRange(location: min(location, ns.length), length: 0))
+        let glyphs = layoutManager.glyphRange(forCharacterRange: paragraph, actualCharacterRange: nil)
+        let rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+        let y = rect.minY + rect.height * (line - Double(target)) + textContainerInset.top - adjustedContentInset.top
+        let maxY = max(-adjustedContentInset.top, contentSize.height - bounds.height + adjustedContentInset.bottom)
+        setContentOffset(CGPoint(x: 0, y: min(maxY, max(-adjustedContentInset.top, y))), animated: false)
+    }
+
+    func scrollToTop() {
+        setContentOffset(CGPoint(x: 0, y: -adjustedContentInset.top), animated: false)
+    }
+
+    var isScrolledToTop: Bool { contentOffset.y <= -adjustedContentInset.top + 1 }
+
     /// Whether the view is scrolled to the end of the text (the preview then shows its end too).
     var isScrolledToBottom: Bool {
         contentOffset.y + bounds.height - adjustedContentInset.bottom >= contentSize.height - 2

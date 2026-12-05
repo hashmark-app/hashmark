@@ -244,10 +244,24 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         guard isViewLoaded else { return }
         panes.mode = mode
         panes.layoutIfNeeded()
+        // The bar follows the pane shown (in Split, the editor, which the preview follows): clear
+        // over the top of the text, and drawn once text scrolls under it.
+        setContentScrollView(mode == .preview ? webView.scrollView : editor, for: .top)
         updateBarItems()
         if !mode.showsEditor, editor.isFirstResponder {
             editor.resignFirstResponder()
             becomeFirstResponder()
+        }
+    }
+
+    /// Rotation (and other size changes): the editor keeps the line at its top.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        guard isDocumentOpen, mode.showsEditor else { return }
+        let atTop = editor.isScrolledToTop, line = editor.topSourceLine()
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self, self.mode.showsEditor else { return }
+            if atTop { self.editor.scrollToTop() } else { self.editor.scroll(toSourceLine: line) }
         }
     }
 
@@ -551,19 +565,13 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     private func scrollEditor(toLine line: Int) {
         let ns = editor.textStorage.string as NSString
-        var current = 1, location = ns.length
+        var current = 1, location = line <= 1 ? 0 : ns.length
         ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, _, stop in
             if current == line { location = range.location; stop.pointee = true }
             current += 1
         }
-        if line <= 1 { location = 0 }
         editor.selectedRange = NSRange(location: location, length: 0)
-        let glyphs = editor.layoutManager.glyphRange(forCharacterRange: NSRange(location: location, length: 0), actualCharacterRange: nil)
-        let rect = editor.layoutManager.boundingRect(forGlyphRange: glyphs, in: editor.textContainer)
-        let maxY = max(-editor.adjustedContentInset.top,
-                       editor.contentSize.height - editor.bounds.height + editor.adjustedContentInset.bottom)
-        let y = min(maxY, rect.minY + editor.textContainerInset.top - editor.adjustedContentInset.top)
-        editor.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+        editor.scroll(toSourceLine: Double(line))
     }
 
     // MARK: Closing
