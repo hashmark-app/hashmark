@@ -1,3 +1,4 @@
+import AVFoundation
 import HashmarkCore
 import UIKit
 import WebKit
@@ -173,5 +174,85 @@ final class ReaderTests: XCTestCase {
             XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 2 }, timeout: 5),
                           "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY())")
         }
+    }
+
+    // MARK: Files beside the note
+
+    /// A short H.264 video (10 frames, 64 × 64).
+    private func writeVideo(to url: URL) throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<10 {
+            XCTAssertTrue(spin(until: { input.isReadyForMoreMediaData }, timeout: 5))
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &buffer)
+            let pixels = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            memset(CVPixelBufferGetBaseAddress(pixels), Int32(frame * 25), CVPixelBufferGetDataSize(pixels))
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            XCTAssertTrue(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)))
+        }
+        input.markAsFinished()
+        var finished = false
+        writer.finishWriting { finished = true }
+        XCTAssertTrue(spin(until: { finished }, timeout: 10))
+        XCTAssertEqual(writer.status, .completed, String(describing: writer.error))
+    }
+
+    /// A video beside the note (Files grants the note alone): the page says the folder is needed,
+    /// its link opens the folder picker at that folder, and once the folder is granted the page
+    /// reloads without the note and the video loads.
+    func testVideoBesideTheNoteNeedsItsFolderThenPlays() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Surf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try writeVideo(to: folder.appendingPathComponent("surf-clip.mp4"))
+        let note = folder.appendingPathComponent("Video-in-Markdown.md")
+        try Data("# Video\n\n![Surf clip](surf-clip.mp4)\n".utf8).write(to: note)
+        XCTAssertTrue(FolderAccess.referencesLocalFiles("![Surf clip](surf-clip.mp4)"))
+        XCTAssertFalse(FolderAccess.referencesLocalFiles("![Surf](https://example.com/surf.mp4) [top](#video)"))
+
+        var granted = false
+        FolderAccess.readableForTesting = { _ in granted }
+        addTeardownBlock { FolderAccess.readableForTesting = nil }
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: note))
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+
+        XCTAssertTrue(reader.needsFolderAccess)
+        let link = page(reader, "const a = document.querySelector('.mdr-folder-note a'); return a ? a.getAttribute('href') : null") as? String
+        XCTAssertEqual(link, ReaderPage.allowFolderURL.absoluteString, "the note asks for the folder")
+        XCTAssertEqual((page(reader, "return document.querySelector('.mdr-folder-note').textContent") as? String)?
+            .contains(folder.lastPathComponent), true, "it names the folder")
+        let pageURL = try XCTUnwrap(reader.webView.url)
+        XCTAssertEqual(ReaderPage.action(for: ReaderPage.allowFolderURL, pageURL: pageURL, isTap: true), .allowFolderAccess)
+        XCTAssertEqual(ReaderPage.action(for: ReaderPage.allowFolderURL, pageURL: pageURL, isTap: false), .ignore)
+
+        reader.askForFolderAccess()
+        let picker = try XCTUnwrap(reader.presentedViewController as? UIDocumentPickerViewController, "the folder picker")
+        XCTAssertEqual(picker.directoryURL?.standardizedFileURL, folder.standardizedFileURL, "opened at the note's folder")
+        var dismissed = false
+        reader.dismiss(animated: false) { dismissed = true }
+        XCTAssertTrue(spin(until: { dismissed }, timeout: 5))
+
+        granted = true
+        let loaded = reader.pagesLoaded
+        reader.documentPicker(picker, didPickDocumentsAt: [folder])
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "reloaded")
+        XCTAssertFalse(reader.needsFolderAccess)
+        XCTAssertEqual(page(reader, "return document.querySelectorAll('.mdr-folder-note').length") as? Int, 0, "no note")
+        XCTAssertTrue(spin(until: {
+            (self.page(reader, "const v = document.querySelector('video'); return v && !v.error ? v.readyState : -1") as? Int ?? -1) >= 1
+        }, timeout: 15), "the video beside the note loads: \(page(reader, "const v = document.querySelector('video'); return v ? [v.readyState, v.error && v.error.code, v.currentSrc].join(' ') : 'none'") ?? "nil")")
     }
 }

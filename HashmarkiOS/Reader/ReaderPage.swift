@@ -17,6 +17,8 @@ enum ReaderPage {
       border-color: var(--accent); background: var(--accent) center / 80% no-repeat
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     }
+    .mdr-folder-note { margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: var(--bg-subtle); color: var(--fg-muted); }
+    .mdr-folder-note a { white-space: nowrap; }
     """
 
     /// The whole document, math included (no placeholders: the reader's page has no script).
@@ -31,13 +33,26 @@ enum ReaderPage {
                                            with: "<input type=\"checkbox\" disabled class=\"task-list-item-checkbox\"")
     }
 
-    enum LinkAction: Equatable { case load, openOutside(URL), ignore }
+    /// The link in the folder note (`folderNote`): it asks for the document's folder.
+    static let allowFolderURL = URL(string: "hashmark-reader:allow-folder-access")!
+
+    /// Above the document when it points at files beside it that can't be read (it was opened
+    /// from Files, which grants the file alone): what's missing, and a link that asks for the
+    /// folder.
+    static func folderNote(folderName: String) -> String {
+        let text = L10n.format("Images and videos beside this note need access to its folder, “%@”.", folderName)
+        return "<p class=\"mdr-folder-note\" role=\"note\">\(HTMLSanitizer.escapeText(text)) "
+            + "<a href=\"\(allowFolderURL.absoluteString)\">\(HTMLSanitizer.escapeText(L10n.text("Allow Folder Access…")))</a></p>\n"
+    }
+
+    enum LinkAction: Equatable { case load, openOutside(URL), allowFolderAccess, ignore }
 
     /// Only the page itself (and jumps within it) load in the reader. A tapped web or mail link
-    /// opens in its own app; nothing else is followed.
+    /// opens in its own app; the folder note's link asks for the folder; nothing else is followed.
     static func action(for url: URL?, pageURL: URL, isTap: Bool) -> LinkAction {
         guard let url else { return .ignore }
         if url.withoutFragment == pageURL.withoutFragment { return .load }
+        if isTap, url == allowFolderURL { return .allowFolderAccess }
         guard isTap, let scheme = url.scheme?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return .ignore }
         return .openOutside(url)
     }
