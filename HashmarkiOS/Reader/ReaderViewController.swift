@@ -125,7 +125,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// diagrams finished, WebKit's process restarted), the new page opens where the reader was.
     private func loadPage() {
         guard let rendered else { return }
-        if pagesLoaded > 0, pendingScrollY == nil { pendingScrollY = pageScrollY }
+        if pagesLoaded > 0, pendingScrollY == nil { keepPosition() }
         let folder = document.fileURL.deletingLastPathComponent()
         schemeHandler.setDocumentDirectory(folder)
         schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
@@ -136,8 +136,23 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         webView.load(URLRequest(url: schemeHandler.templateURL))
     }
 
-    /// How far the page is scrolled, in page points (its window.scrollY), read from the scroll
-    /// view: it's there even when the page's process has gone.
+    /// Remembers where the page showing is scrolled, for the next page to open there. The page
+    /// says (asked before the next load, so the old page answers): the scroll view can lag a
+    /// scroll made in the page (an outline jump). The scroll view's own offset stands in until
+    /// then, and when the page's process has gone.
+    private func keepPosition() {
+        pendingScrollY = pageScrollY
+        positionRequest += 1
+        let request = positionRequest
+        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, request == self.positionRequest, self.pendingScrollY != nil,
+                  let y = try? result.get() as? Double else { return }
+            self.pendingScrollY = y
+        }
+    }
+    private var positionRequest = 0
+
+    /// How far the page is scrolled, in page points (its window.scrollY), from the scroll view.
     private var pageScrollY: Double {
         let scrollView = webView.scrollView
         return max(0, Double((scrollView.contentOffset.y + scrollView.adjustedContentInset.top) / max(scrollView.zoomScale, 0.01)))
@@ -148,11 +163,15 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// The document points at files beside it that the reader can't read (the page says so).
     private(set) var needsFolderAccess = false
 
+    /// The folder picker last asked for (tests).
+    private(set) weak var folderPicker: UIDocumentPickerViewController?
+
     /// The folder note's link: the folder picker, opened at the document's folder.
     func askForFolderAccess() {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
         picker.directoryURL = document.fileURL.deletingLastPathComponent()
         picker.delegate = self
+        folderPicker = picker
         present(picker, animated: true)
     }
 
