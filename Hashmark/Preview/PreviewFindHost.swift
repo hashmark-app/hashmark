@@ -37,12 +37,24 @@ final class PreviewFindHost: NSView, NSTextFinderBarContainer {
                 findBarView?.removeFromSuperview()
                 if focusWasInBar, let content { window?.returnFocus(to: content) }
             }
-            needsLayout = true
+            layOutNow()
         }
     }
 
     func contentView() -> NSView? { content }
-    func findBarViewDidChangeHeight() { needsLayout = true }
+    func findBarViewDidChangeHeight() { layOutNow() }
+
+    /// Lays out the bar and the web view at once, not at the next display pass. Find Next can come
+    /// in the same turn as the bar appearing (Use Selection for Find then Find Next, or Find Next
+    /// with the bar closed); the match must be selected and scrolled into view in the web view's
+    /// final place. Otherwise WebKit reveals it in the old geometry (the page under the toolbar,
+    /// inset by it), then the deferred layout moves the page below the bar and drops the inset,
+    /// and WebKit's adjustment for that leaves the match below the bottom edge. (The plain find
+    /// bar on macOS 27.0 and 27.1 hit this on a slow VM.)
+    private func layOutNow() {
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
 
     override var isFlipped: Bool { true }
 

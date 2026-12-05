@@ -213,6 +213,19 @@ final class WindowIntegrationTests: XCTestCase {
     /// Edit ▸ Find with only the preview showing: Cmd-F opens the find bar over the preview,
     /// and Find Next selects (and so highlights) the match, including the document's last word.
     func testFindInPreviewOnlyMode() throws {
+        try findInPreviewOnlyMode()
+    }
+
+    /// The same with the plain (not incremental) find bar of macOS 27.0 and 27.1, on any macOS.
+    /// The first Find Next used to leave the match just below the bottom edge now and then: the
+    /// page was laid out below the find bar only after WebKit had revealed the match.
+    func testFindInPreviewOnlyModeWithThePlainFindBar() throws {
+        FindBarSupport.plainForTesting = true
+        defer { FindBarSupport.plainForTesting = false }
+        try findInPreviewOnlyMode()
+    }
+
+    private func findInPreviewOnlyMode() throws {
         var text = Self.sample
         for i in 1...400 { text += "Paragraph \(i) with some filler text to make the page long.\n\n" }
         text += "The very last word is ZEBRAFINAL\n"
@@ -236,6 +249,10 @@ final class WindowIntegrationTests: XCTestCase {
         let bar = try XCTUnwrap(controller.previewFindBarForTesting, "no find bar over the preview")
         XCTAssertGreaterThan(bar.frame.height, 0)
         XCTAssertLessThan(controller.preview.webView.frame.maxY, window.contentView!.bounds.height + 1)
+        // Laid out at once, not at the next display pass: the page is below the bar before any
+        // match is selected and scrolled to.
+        XCTAssertEqual(bar.frame.minY, bar.superview!.safeAreaInsets.top, accuracy: 0.5, "the bar is below the toolbar")
+        XCTAssertEqual(controller.preview.webView.frame.minY, bar.frame.maxY, accuracy: 0.5, "the page is below the bar")
 
         func editableField(in view: NSView) -> NSTextField? {
             if let field = view as? NSTextField, field.isEditable { return field }
@@ -251,9 +268,7 @@ final class WindowIntegrationTests: XCTestCase {
             (self.bridge(controller, "return String(window.getSelection())") as? String) == "ZEBRAFINAL"
         }, timeout: 10)
         XCTAssertTrue(selected, "the last word is not selected in the preview")
-        // The match is scrolled into view. AppKit asks for that (scrollFindMatchToVisible:) right
-        // after selecting it; with the plain find bar (macOS 27.0 and 27.1) the selection can show
-        // first, so this waits for the scroll rather than checking once.
+        // The match is scrolled into view (the page scrolls a moment after the selection shows).
         let visible = spin(until: {
             (self.bridge(controller, """
                 const r = window.getSelection().getRangeAt(0).getBoundingClientRect();

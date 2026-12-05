@@ -9,7 +9,18 @@ import Foundation
 /// match with incremental searching off; 27.2 is fixed. 27.1 wasn't checked, so it gets the plain
 /// find bar too. Elsewhere the find bar stays incremental.
 enum FindBarSupport {
-    static var searchesIncrementally: Bool { searchesIncrementally(on: ProcessInfo.processInfo.operatingSystemVersion) }
+    static var searchesIncrementally: Bool {
+        #if DEBUG
+        if plainForTesting { return false }
+        #endif
+        return searchesIncrementally(on: ProcessInfo.processInfo.operatingSystemVersion)
+    }
+
+    #if DEBUG
+    /// Tests: the plain find bar of macOS 27.0 and 27.1 on any version (read when a find bar is
+    /// first set up).
+    static var plainForTesting = false
+    #endif
 
     static func searchesIncrementally(on version: OperatingSystemVersion) -> Bool {
         !(version.majorVersion == 27 && version.minorVersion < 2)
