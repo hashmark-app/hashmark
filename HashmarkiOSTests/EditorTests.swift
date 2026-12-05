@@ -214,6 +214,55 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.frame, panes.bounds)
     }
 
+    /// The editor's text column and the preview's are the same: the same left edge and width in
+    /// Edit and Preview (no sideways jump), and the same margins in both panes of Split.
+    func testEditorAndPreviewColumnsLineUp() throws {
+        let filler = (1...8).map { "Paragraph \($0) of filler text, long enough to wrap across the column on any screen." }
+        let url = try temporaryFile(Data(("# Columns\n\n" + filler.joined(separator: "\n\n") + "\n").utf8))
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url), mode: .edit)
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.isDocumentOpen && reader.pagesLoaded > 0 }, timeout: 20))
+
+        /// The page's text column, in points from the web view's left edge: [left, right gap].
+        func previewColumn() -> [Double] {
+            var result: [Double] = [], done = false
+            let script = """
+            const c = document.getElementById("mdr-content"), s = getComputedStyle(c);
+            const left = c.getBoundingClientRect().left + parseFloat(s.paddingLeft);
+            return [left, document.documentElement.clientWidth - c.getBoundingClientRect().right + parseFloat(s.paddingRight)];
+            """
+            reader.webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) {
+                result = (try? $0.get()) as? [Double] ?? []; done = true
+            }
+            _ = spin(until: { done }, timeout: 5)
+            return result
+        }
+        func editorColumn() -> [Double] {
+            reader.view.layoutIfNeeded()
+            return [Double(reader.editor.textContainerInset.left), Double(reader.editor.textContainerInset.right)]
+        }
+        func matches(_ a: [Double], _ b: [Double]) -> Bool {
+            a.count == 2 && b.count == 2 && abs(a[0] - b[0]) <= 1 && abs(a[1] - b[1]) <= 1
+        }
+
+        let edit = editorColumn()
+        XCTAssertGreaterThanOrEqual(edit[0], 16)
+        reader.setMode(.preview)
+        XCTAssertTrue(spin(until: { matches(previewColumn(), edit) }, timeout: 5),
+                      "Edit and Preview: the same column (editor \(edit), preview \(previewColumn()))")
+
+        guard reader.traitCollection.horizontalSizeClass == .regular else { return }
+        reader.setMode(.split)
+        let split = editorColumn()
+        XCTAssertEqual(split[0], split[1], "editor margins even")
+        XCTAssertEqual(split[0], reader.editor.bounds.width >= 500 ? 24 : 16, "the margin for the pane's width")
+        XCTAssertTrue(spin(until: { matches(previewColumn(), split) }, timeout: 5),
+                      "Split: the preview's margins are the editor's (editor \(split), preview \(previewColumn()))")
+    }
+
     /// The whole document screen: open in Split, type, and the preview follows; the file is saved.
     func testEditingUpdatesThePreviewAndSaves() throws {
         let url = try temporaryFile(Data("# Start\n\nText.\n".utf8))

@@ -8,8 +8,6 @@ final class MarkdownEditorView: UITextView {
     private let storage = NSTextStorage()
     /// The size the Mac editor's 14-point text looks on a Mac, here: scaled with Dynamic Type.
     static let baseFontSize: CGFloat = 15
-    /// About 80 columns: on a wide pane the text is centered rather than running edge to edge.
-    static let readableWidth: CGFloat = 720
 
     static func editorFont(for traits: UITraitCollection? = nil) -> UIFont {
         let mono = UIFont.monospacedSystemFont(ofSize: baseFontSize, weight: .regular)
@@ -73,14 +71,10 @@ final class MarkdownEditorView: UITextView {
         highlighter.highlightAll(textStorage)
     }
 
-    /// Comfortable margins: at least 16 points (24 on a wide pane) plus the safe area at the sides
-    /// (a phone in landscape), and on a wide pane a readable column, centered.
+    /// The text column of `DocumentLayout`, as the preview's: the same margins and width.
     func updateInsets() {
-        let minimum: CGFloat = bounds.width >= 500 ? 24 : 16
-        let left = safeAreaInsets.left, right = safeAreaInsets.right
-        let usable = bounds.width - left - right
-        let side = max(minimum, (usable - Self.readableWidth) / 2)
-        let insets = UIEdgeInsets(top: 12, left: left + side, bottom: 24, right: right + side)
+        let side = DocumentLayout.sideInsets(width: bounds.width, safeLeft: safeAreaInsets.left, safeRight: safeAreaInsets.right)
+        let insets = UIEdgeInsets(top: 12, left: side.left, bottom: 24, right: side.right)
         if textContainerInset != insets { textContainerInset = insets }
     }
 
