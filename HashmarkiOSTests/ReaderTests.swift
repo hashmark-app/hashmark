@@ -129,4 +129,49 @@ final class ReaderTests: XCTestCase {
         reader.scroll(to: try XCTUnwrap(reader.rendered?.headings.last))
         XCTAssertTrue(spin(until: { (page("return window.scrollY") as? Double ?? 0) > before + 100 }, timeout: 5), "outline jump")
     }
+
+    // MARK: Reloads
+
+    private func showReader(_ markdown: String) throws -> ReaderViewController {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Reader-\(UUID().uuidString).md")
+        try Data(markdown.utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url))
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+        return reader
+    }
+
+    private func page(_ reader: ReaderViewController, _ script: String) -> Any? {
+        var result: Any?, done = false
+        reader.webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) { result = try? $0.get(); done = true }
+        _ = spin(until: { done }, timeout: 10)
+        return result
+    }
+
+    /// Turning Load Remote Images on or off reloads the page (its Content-Security-Policy
+    /// changes); it opens where the reader was, not back at the top.
+    func testLoadRemoteImagesKeepsTheReadingPosition() throws {
+        let previous = ReaderSettings.loadsRemoteImages
+        ReaderSettings.loadsRemoteImages = false
+        addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
+        let filler = (1...200).map { "Paragraph \($0) of filler text, long enough to wrap onto a second line on a phone." }
+        let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
+        func scrollY() -> Double { page(reader, "return window.scrollY") as? Double ?? -1 }
+
+        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+        XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 1 }, timeout: 5), "scrolled down: \(scrollY())")
+        for on in [true, false] {
+            let loaded = reader.pagesLoaded
+            reader.setLoadsRemoteImages(on)
+            XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "reloaded")
+            XCTAssertEqual(page(reader, "return document.body.classList.contains('mdr-remote-off')") as? Bool, !on,
+                           "the new page has remote images \(on ? "on" : "off")")
+            XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 2 }, timeout: 5),
+                          "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY())")
+        }
+    }
 }

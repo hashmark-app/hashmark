@@ -79,11 +79,16 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
         // No symbol image: the menu exposes it as its own image and speaks the name "photo".
         let remote = UIAction(title: L10n.text("Load Remote Images"),
                               state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
-            ReaderSettings.loadsRemoteImages.toggle()
-            self?.loadPage()
+            self?.setLoadsRemoteImages(!ReaderSettings.loadsRemoteImages)
         }
         remote.accessibilityHint = L10n.text("Images from the web load only when this is on.")
         return [remote]
+    }
+
+    /// Turns Load Remote Images on or off; the page reloads where it was.
+    func setLoadsRemoteImages(_ on: Bool) {
+        ReaderSettings.loadsRemoteImages = on
+        loadPage()
     }
 
     // MARK: Rendering
@@ -112,20 +117,26 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate {
 
     @objc private func diagramsRendered() {
         guard let rendered, !rendered.pendingDiagrams.isEmpty, MermaidRenderer.shared.isIdle else { return }
-        // Keep the reading position across the reload.
-        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
-            self?.pendingScrollY = try? result.get() as? Double
-            self?.render()
-        }
+        render()
     }
 
+    /// Loads the page for the latest rendering. When one is showing already (a setting changed,
+    /// diagrams finished, WebKit's process restarted), the new page opens where the reader was.
     private func loadPage() {
         guard let rendered else { return }
+        if pagesLoaded > 0, pendingScrollY == nil { pendingScrollY = pageScrollY }
         schemeHandler.setDocumentDirectory(document.fileURL.deletingLastPathComponent())
         schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
         schemeHandler.themeCSS = ReaderPage.css + MathSpeech.css
         schemeHandler.body = ReaderPage.body(of: rendered)
         webView.load(URLRequest(url: schemeHandler.templateURL))
+    }
+
+    /// How far the page is scrolled, in page points (its window.scrollY), read from the scroll
+    /// view: it's there even when the page's process has gone.
+    private var pageScrollY: Double {
+        let scrollView = webView.scrollView
+        return max(0, Double((scrollView.contentOffset.y + scrollView.adjustedContentInset.top) / max(scrollView.zoomScale, 0.01)))
     }
 
     // MARK: Outline
