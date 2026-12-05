@@ -191,9 +191,11 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(storage.attribute(.foregroundColor, at: plain.location, effectiveRange: nil) as? UIColor, .label)
         XCTAssertEqual(editor.highlighter.codeBlocks.ranges.count, 1, "fenced block indexed")
         XCTAssertTrue(editor.smartQuotesType == .no && editor.smartDashesType == .no, "Markdown punctuation stays as typed")
-        XCTAssertEqual(editor.autocorrectionType, .no, "no autocorrection, as on the Mac")
-        XCTAssertEqual(editor.spellCheckingType, UIDevice.current.userInterfaceIdiom == .phone ? .no : .yes,
-                       "iPhone: no empty suggestion row between the formatting bar and the keys")
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        XCTAssertEqual(editor.autocorrectionType, phone ? .yes : .no,
+                       "corrected as typed on iPhone; on iPad the shortcuts bar keeps room for the formatting")
+        XCTAssertEqual(editor.spellCheckingType, .yes, "misspellings underlined")
+        XCTAssertEqual(editor.inlinePredictionType, .no, "no grey predicted words inside the Markdown")
 
         // Typing restyles.
         editor.textStorage.replaceCharacters(in: NSRange(location: text.length, length: 0), with: "## More\n")

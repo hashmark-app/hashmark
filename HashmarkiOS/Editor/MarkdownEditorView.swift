@@ -34,18 +34,19 @@ final class MarkdownEditorView: UITextView {
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
         textContainer.lineFragmentPadding = 0
-        // As in the Mac editor: Markdown punctuation stays as typed, and words aren't corrected as
-        // they're typed (on iPad misspellings are still underlined). That also leaves the
-        // keyboard's shortcuts bar room for the formatting buttons beside Undo, Redo and Paste.
-        autocorrectionType = .no
+        // As in the Mac editor, Markdown punctuation stays as typed. Misspellings are underlined.
+        // On iPhone words are corrected as they're typed, as in Notes; on iPad they aren't, which
+        // leaves the keyboard's shortcuts bar room for the formatting buttons beside Undo, Redo
+        // and Paste. No inline predictions: grey text inside Markdown source is noise. (On iPhone,
+        // correcting brings iOS's suggestion row between the formatting bar and the keys: that's
+        // where a correction shows before it's made, and where it's turned down.)
+        autocorrectionType = UIDevice.current.userInterfaceIdiom == .phone ? .yes : .no
+        spellCheckingType = .yes
         inlinePredictionType = .no
         smartQuotesType = .no
         smartDashesType = .no
         smartInsertDeleteType = .no
         autocapitalizationType = .sentences
-        // iPhone: no spell checking either. With it, iOS keeps an empty suggestion row between the
-        // formatting bar and the keys (on iPad that row is the shortcuts bar, which holds the bar).
-        spellCheckingType = UIDevice.current.userInterfaceIdiom == .phone ? .no : .yes
         dataDetectorTypes = []
         allowsEditingTextAttributes = false
         adjustsFontForContentSizeCategory = true
