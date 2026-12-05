@@ -116,6 +116,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
                                                name: UIDocument.stateChangedNotification, object: document)
         NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground),
                                                name: UIApplication.didEnterBackgroundNotification, object: nil)
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(undoManagerChanged(_:)), name: name, object: nil)
+        }
         document.didReload = { [weak self] in self?.documentReloaded() }
         document.open { [weak self] success in
             guard let self else { return }
@@ -346,13 +349,30 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     // MARK: UITextViewDelegate
 
     func textViewDidChange(_ textView: UITextView) {
-        document.updateChangeCount(.done)
+        updateChangeState()
         previewIsStale = true
         renderTimer?.invalidate()
         let delay = mode.showsPreview ? Self.previewDelay : Self.hiddenPreviewDelay
         renderTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             self?.render()
         }
+    }
+
+    /// Changed, unless the text is back to what the file holds (edits undone): then there's
+    /// nothing to save, and the same bytes aren't written again.
+    private func updateChangeState() {
+        guard isDocumentOpen else { return }
+        if document.matchesSavedText(editor.textStorage.string as NSString) {
+            if document.hasUnsavedChanges { document.updateChangeCount(.cleared) }
+        } else {
+            document.updateChangeCount(.done)
+        }
+    }
+
+    /// Undo and redo (typing's delegate call doesn't always come for them).
+    @objc private func undoManagerChanged(_ notification: Notification) {
+        guard let manager = notification.object as? UndoManager, manager === editor.undoManager else { return }
+        updateChangeState()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

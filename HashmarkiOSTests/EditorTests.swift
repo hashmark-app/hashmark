@@ -252,6 +252,37 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.frame, panes.bounds)
     }
 
+    /// Undoing (or deleting) back to the text the file holds leaves nothing to save.
+    func testUndoBackToTheSavedTextClearsTheChange() throws {
+        let url = try temporaryFile(Data("Saved text.\n".utf8))
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let document = MarkdownFileDocument(fileURL: url)
+        let reader = ReaderViewController(document: document, mode: .edit)
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.isDocumentOpen }, timeout: 20))
+        XCTAssertTrue(reader.editor.becomeFirstResponder())
+        reader.editor.selectedRange = NSRange(location: 5, length: 0)
+
+        reader.editor.insertText("X")
+        XCTAssertTrue(document.hasUnsavedChanges)
+        reader.editor.deleteBackward()
+        XCTAssertEqual(reader.editor.text, "Saved text.\n")
+        XCTAssertFalse(document.hasUnsavedChanges, "back to the file's text: nothing to save")
+
+        reader.editor.insertText("Y")
+        XCTAssertTrue(document.hasUnsavedChanges)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2)) // the undo group closes
+        let undo = try XCTUnwrap(reader.editor.undoManager)
+        XCTAssertTrue(undo.canUndo)
+        undo.undo()
+        XCTAssertEqual(reader.editor.text, "Saved text.\n")
+        XCTAssertFalse(document.hasUnsavedChanges, "undone: nothing to save")
+        undo.redo()
+        XCTAssertTrue(document.hasUnsavedChanges, "redone: changed again")
+    }
+
     /// The editor's text column and the preview's are the same: the same left edge and width in
     /// Edit and Preview (no sideways jump), and the same margins in both panes of Split.
     func testEditorAndPreviewColumnsLineUp() throws {
