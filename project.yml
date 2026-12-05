@@ -382,7 +382,7 @@ targets:
         SKIP_INSTALL: YES
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-  # The iPhone and iPad reader: the same bundle id as the Mac app (one universal purchase).
+  # The iPhone and iPad editor and reader: the same bundle id as the Mac app (one universal purchase).
   HashmarkiOS:
     type: application
     platform: iOS
@@ -392,6 +392,10 @@ targets:
       # images next to the document) and the hidden Mermaid renderer.
       - path: Hashmark/Preview/PreviewSchemeHandler.swift
       - path: Hashmark/Preview/MermaidRenderer.swift
+      # The Mac editor's Markdown highlighter and the indexes it keeps (AppKit parts are macOS-only).
+      - path: Hashmark/Editor/MarkdownHighlighter.swift
+      - path: Hashmark/Editor/CodeBlockIndex.swift
+      - path: Hashmark/Editor/LineIndex.swift
       - path: HashmarkiOS/Localizable.xcstrings
         buildPhase: resources
       - path: HashmarkiOS/InfoPlist.xcstrings

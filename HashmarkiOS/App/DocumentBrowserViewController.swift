@@ -22,10 +22,10 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
         if let url = documentURLs.first { presentDocument(at: url) }
     }
 
-    /// Opens `url` in a reader, closing any reader already open.
-    func presentDocument(at url: URL, animated: Bool = true) {
+    /// Opens `url`, closing any document already open: in the preview (a reader) unless `mode` says otherwise.
+    func presentDocument(at url: URL, animated: Bool = true, mode: DocumentMode = .preview, focusEditor: Bool = false) {
         let show = {
-            let document = ReaderSplitViewController(document: MarkdownFileDocument(fileURL: url))
+            let document = ReaderSplitViewController(document: MarkdownFileDocument(fileURL: url), mode: mode, focusEditor: focusEditor)
             document.modalPresentationStyle = .fullScreen
             self.present(document, animated: animated)
         }

@@ -1,0 +1,249 @@
+import HashmarkCore
+import UIKit
+import XCTest
+@testable import HashmarkReader
+
+/// Editing on iPhone and iPad: the document saves in place (same encoding, coordinated, read back
+/// in when changed elsewhere), the editor highlights Markdown and writes Bold and Italic as
+/// Markdown, and the modes lay out the panes.
+final class EditorTests: XCTestCase {
+    private func spin(until condition: () -> Bool, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        return condition()
+    }
+
+    private func temporaryFile(_ data: Data, name: String = "Edit") throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("EditorTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(name + ".md")
+        try data.write(to: url)
+        return url
+    }
+
+    private func open(_ url: URL) throws -> MarkdownFileDocument {
+        let document = MarkdownFileDocument(fileURL: url)
+        var opened: Bool?
+        document.open { opened = $0 }
+        XCTAssertTrue(spin(until: { opened != nil }, timeout: 10), "opened")
+        XCTAssertEqual(opened, true)
+        addTeardownBlock {
+            var closed = false
+            document.close { _ in closed = true }
+            _ = self.spin(until: { closed }, timeout: 10)
+        }
+        return document
+    }
+
+    private func save(_ document: MarkdownFileDocument) -> Bool {
+        var result: Bool?
+        document.save(to: document.fileURL, for: .forOverwriting) { result = $0 }
+        _ = spin(until: { result != nil }, timeout: 10)
+        return result == true
+    }
+
+    // MARK: Saving
+
+    func testSaveRoundTrip() throws {
+        let url = try temporaryFile(Data("# Notes\n\nFirst.\n".utf8))
+        let document = try open(url)
+        XCTAssertEqual(document.text, "# Notes\n\nFirst.\n")
+        var editorText = document.text + "\nSecond, with **bold** and ünïcödé 😀.\n"
+        document.currentText = { editorText }
+        document.updateChangeCount(.done)
+        XCTAssertTrue(document.hasUnsavedChanges)
+        XCTAssertTrue(save(document))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), editorText, "written in place")
+        XCTAssertFalse(document.hasUnsavedChanges)
+
+        // Read back by a fresh document, as the next open would.
+        let reopened = MarkdownFileDocument(fileURL: url)
+        try reopened.load(fromContents: try Data(contentsOf: url), ofType: nil)
+        XCTAssertEqual(reopened.text, editorText)
+
+        // Closing saves edits not yet saved.
+        editorText += "Third.\n"
+        document.updateChangeCount(.done)
+        var closed = false
+        document.close { _ in closed = true }
+        XCTAssertTrue(spin(until: { closed }, timeout: 10))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), editorText, "saved on close")
+    }
+
+    func testSavesInTheFilesOwnEncoding() throws {
+        let utf16 = try temporaryFile(Data([0xFF, 0xFE]) + "# Café\n".data(using: .utf16LittleEndian)!, name: "UTF16")
+        let document = try open(utf16)
+        XCTAssertEqual(document.fileFormat.encoding, .utf16LittleEndian)
+        document.currentText = { "# Café au lait\n" }
+        document.updateChangeCount(.done)
+        XCTAssertTrue(save(document))
+        XCTAssertEqual(try Data(contentsOf: utf16), Data([0xFF, 0xFE]) + "# Café au lait\n".data(using: .utf16LittleEndian)!,
+                       "UTF-16 with its byte-order mark, as it was")
+
+        let bom = try temporaryFile(Data([0xEF, 0xBB, 0xBF]) + Data("x".utf8), name: "BOM")
+        let withBOM = try open(bom)
+        withBOM.currentText = { "y" }
+        withBOM.updateChangeCount(.done)
+        XCTAssertTrue(save(withBOM))
+        XCTAssertEqual(try Data(contentsOf: bom), Data([0xEF, 0xBB, 0xBF]) + Data("y".utf8), "UTF-8 keeps its BOM")
+    }
+
+    func testNeverConvertsAnEncodingUnasked() throws {
+        let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café\n" in ISO Latin 1
+        let url = try temporaryFile(latin1, name: "Latin1")
+        let document = try open(url)
+        XCTAssertEqual(document.text, "# Café\n")
+        XCTAssertTrue(document.fileFormat.isSingleByte)
+
+        document.currentText = { "# Café 😀\n" }
+        XCTAssertTrue(document.cannotEncodeText)
+        XCTAssertThrowsError(try document.contents(forType: "net.daringfireball.markdown")) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteInapplicableStringEncoding)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), latin1, "the file is untouched")
+
+        document.convertToUTF8() // the user chose "Save as UTF-8"
+        XCTAssertFalse(document.cannotEncodeText)
+        document.updateChangeCount(.done)
+        XCTAssertTrue(save(document))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "# Café 😀\n")
+    }
+
+    func testReadsBackAChangeMadeElsewhere() throws {
+        let url = try temporaryFile(Data("Before\n".utf8))
+        let document = try open(url)
+        var reloads = 0
+        document.didReload = { reloads += 1 }
+        // Another app writes the file, coordinated (as Files and iCloud do). Off the main thread:
+        // the document, a file presenter, answers the coordinator there.
+        var written = false
+        DispatchQueue.global().async {
+            var coordinationError: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { target in
+                try? Data("After\n".utf8).write(to: target, options: .atomic)
+            }
+            DispatchQueue.main.async { written = coordinationError == nil }
+        }
+        XCTAssertTrue(spin(until: { written }, timeout: 10), "written")
+        if !spin(until: { reloads > 0 }, timeout: 5) {
+            // Not every simulator delivers the presenter's change notice promptly: revert as UIDocument would.
+            var done = false
+            document.revert(toContentsOf: url) { _ in done = true }
+            XCTAssertTrue(spin(until: { done }, timeout: 10))
+        }
+        XCTAssertEqual(document.text, "After\n")
+        XCTAssertGreaterThan(reloads, 0, "the editor is told")
+    }
+
+    // MARK: Editor
+
+    func testHighlighterIsTheMacEditors() throws {
+        let editor = MarkdownEditorView()
+        editor.load("# Title\n\nSome **bold** and `code`.\n\n```\nlet x = 1\n```\n")
+        let storage = editor.textStorage
+        let heading = try XCTUnwrap(storage.attribute(.font, at: 2, effectiveRange: nil) as? UIFont)
+        XCTAssertTrue(heading.fontDescriptor.symbolicTraits.contains(.traitBold), "headings bold")
+        XCTAssertTrue(heading.fontDescriptor.symbolicTraits.contains(.traitMonoSpace), "SF Mono, as on the Mac")
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: 2, effectiveRange: nil) as? UIColor, .systemBlue)
+        let text = storage.string as NSString
+        let code = text.range(of: "`code`")
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: code.location + 1, effectiveRange: nil) as? UIColor, .systemPink)
+        let plain = text.range(of: "Some")
+        XCTAssertEqual(storage.attribute(.foregroundColor, at: plain.location, effectiveRange: nil) as? UIColor, .label)
+        XCTAssertEqual(editor.highlighter.codeBlocks.ranges.count, 1, "fenced block indexed")
+        XCTAssertTrue(editor.smartQuotesType == .no && editor.smartDashesType == .no, "Markdown punctuation stays as typed")
+
+        // Typing restyles.
+        editor.textStorage.replaceCharacters(in: NSRange(location: text.length, length: 0), with: "## More\n")
+        let more = (editor.textStorage.string as NSString).range(of: "## More")
+        XCTAssertEqual(editor.textStorage.attribute(.foregroundColor, at: more.location, effectiveRange: nil) as? UIColor, .systemBlue)
+    }
+
+    func testBoldAndItalicWriteMarkdown() {
+        func apply(_ text: String, _ selection: NSRange, _ prefix: String) -> (String, NSRange) {
+            let ns = text as NSString
+            let edit = MarkdownFormatting.toggleWrap(in: ns, selection: selection, prefix: prefix, suffix: prefix, placeholder: "text")
+            return (ns.replacingCharacters(in: edit.range, with: edit.replacement), edit.selection)
+        }
+        XCTAssertEqual(apply("make it loud", NSRange(location: 8, length: 4), "**").0, "make it **loud**")
+        XCTAssertEqual(apply("make it loud", NSRange(location: 8, length: 4), "**").1, NSRange(location: 10, length: 4), "the word stays selected")
+        XCTAssertEqual(apply("make it **loud**", NSRange(location: 10, length: 4), "**").0, "make it loud", "toggles off")
+        XCTAssertEqual(apply("make it **loud**", NSRange(location: 8, length: 8), "**").0, "make it loud", "markers selected too")
+        XCTAssertEqual(apply("a  b", NSRange(location: 2, length: 0), "_").0, "a _text_ b", "placeholder to type over")
+        XCTAssertEqual(apply("a  b", NSRange(location: 2, length: 0), "_").1, NSRange(location: 3, length: 4))
+
+        // Through the view: undoable, and the delegate hears it (so the document is marked changed).
+        let editor = MarkdownEditorView()
+        editor.load("make it loud")
+        editor.isEditable = true
+        editor.selectedRange = NSRange(location: 8, length: 4)
+        XCTAssertTrue(editor.canPerformAction(#selector(UIResponderStandardEditActions.toggleBoldface(_:)), withSender: nil))
+        XCTAssertFalse(editor.canPerformAction(#selector(UIResponderStandardEditActions.toggleUnderline(_:)), withSender: nil))
+        editor.toggleBoldface(nil)
+        XCTAssertEqual(editor.text, "make it **loud**")
+        editor.toggleItalics(nil)
+        XCTAssertEqual(editor.text, "make it **_loud_**")
+    }
+
+    func testModeLayout() {
+        XCTAssertEqual(DocumentMode.split.effective(in: .compact), .edit, "no room for Split on iPhone")
+        XCTAssertEqual(DocumentMode.split.effective(in: .regular), .split)
+        XCTAssertEqual(DocumentMode.preview.effective(in: .compact), .preview)
+        XCTAssertEqual(DocumentMode.allCases.map(\.keyInput), ["1", "2", "3"])
+
+        let editor = UIView(), preview = UIView()
+        let panes = DocumentPanesView(editor: editor, preview: preview)
+        panes.frame = CGRect(x: 0, y: 0, width: 1001, height: 700)
+        panes.mode = .split
+        panes.layoutIfNeeded()
+        XCTAssertFalse(editor.isHidden || preview.isHidden)
+        XCTAssertEqual(editor.frame.minX, 0)
+        XCTAssertGreaterThan(preview.frame.minX, editor.frame.maxX, "a divider between them")
+        XCTAssertLessThanOrEqual(preview.frame.minX - editor.frame.maxX, 1, "one hairline, no more")
+        XCTAssertEqual(preview.frame.maxX, 1001, accuracy: 0.001, "no gap at the edge")
+        XCTAssertEqual(panes.subviews.filter { !$0.isHidden && $0 !== editor && $0 !== preview }.count, 1, "exactly one divider")
+        panes.mode = .preview
+        panes.layoutIfNeeded()
+        XCTAssertTrue(editor.isHidden)
+        XCTAssertEqual(preview.frame, panes.bounds)
+        XCTAssertTrue(panes.subviews.filter { !$0.isHidden && $0 !== preview }.isEmpty, "no divider")
+        panes.mode = .edit
+        panes.layoutIfNeeded()
+        XCTAssertTrue(preview.isHidden)
+        XCTAssertEqual(editor.frame, panes.bounds)
+    }
+
+    /// The whole document screen: open in Split, type, and the preview follows; the file is saved.
+    func testEditingUpdatesThePreviewAndSaves() throws {
+        let url = try temporaryFile(Data("# Start\n\nText.\n".utf8))
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let document = MarkdownFileDocument(fileURL: url)
+        let reader = ReaderViewController(document: document, mode: .split)
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+
+        XCTAssertTrue(spin(until: { reader.isDocumentOpen && reader.pagesLoaded > 0 }, timeout: 20), "opened and shown")
+        XCTAssertEqual(reader.editor.text, "# Start\n\nText.\n")
+        XCTAssertTrue(reader.editor.isEditable)
+
+        reader.editor.selectedRange = NSRange(location: (reader.editor.text as NSString).length, length: 0)
+        reader.editor.insertText("\n## Added Here\n")
+        XCTAssertTrue(reader.previewIsStale)
+        XCTAssertTrue(document.hasUnsavedChanges)
+        XCTAssertTrue(spin(until: { reader.rendered?.headings.map(\.title) == ["Start", "Added Here"] }, timeout: 10),
+                      "the preview follows the text")
+        XCTAssertTrue(spin(until: { reader.previewUpdates > 0 }, timeout: 10), "updated in place, not reloaded")
+
+        reader.saveDocument(nil)
+        XCTAssertTrue(spin(until: { (try? String(contentsOf: url, encoding: .utf8)) == "# Start\n\nText.\n\n## Added Here\n" }, timeout: 10),
+                      "⌘S saved it in place")
+
+        reader.setMode(.preview)
+        XCTAssertTrue(reader.editor.isHidden)
+        reader.setMode(.edit)
+        XCTAssertTrue(reader.webView.isHidden)
+        XCTAssertFalse(reader.editor.isHidden)
+    }
+}

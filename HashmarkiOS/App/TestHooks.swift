@@ -10,6 +10,15 @@ enum TestHooks {
         return url
     }
 
+    /// `HASHMARK_UITEST_MODE=edit|split|preview`: the sample opens in that mode.
+    static var initialMode: DocumentMode {
+        switch ProcessInfo.processInfo.environment["HASHMARK_UITEST_MODE"] {
+        case "edit": return .edit
+        case "split": return .split
+        default: return .preview
+        }
+    }
+
     /// `HASHMARK_UITEST_SCROLL=<heading anchor>`: once the page is shown, scroll to that heading.
     static var scrollAnchor: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SCROLL"] }
 
