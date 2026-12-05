@@ -160,6 +160,42 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(waitFor(editor, valueContaining: "**bold text**", not: true), "undone: \(editor.value ?? "")")
     }
 
+    /// Find from the More menu, in the editor and in the preview, and ⌘F on iPad (with a
+    /// hardware keyboard).
+    func testFind() throws {
+        let app = launch()
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        func openFromMenu(_ title: String) {
+            app.buttons["More"].tap()
+            let item = app.buttons[title]
+            XCTAssertTrue(item.waitForExistence(timeout: 5), title)
+            item.tap()
+        }
+        func navigatorShown() -> Bool { app.searchFields.firstMatch.waitForExistence(timeout: 5) || app.textFields["Find"].waitForExistence(timeout: 1) }
+        func dismissNavigator() {
+            // The Find bar's Done (not the document's Done on iPhone).
+            let done = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Done", "document.done")).firstMatch
+            if done.exists { done.tap() } else { app.typeKey(.escape, modifierFlags: []) }
+        }
+
+        openFromMenu("Find…")
+        XCTAssertTrue(navigatorShown(), "Find in the preview")
+        app.typeText("station")
+        dismissNavigator()
+
+        openFromMenu("Find and Replace…")
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 5), "replacing happens in the editor")
+        XCTAssertTrue(navigatorShown(), "Find and Replace in the editor")
+        dismissNavigator()
+
+        if isPad {
+            XCTAssertTrue(app.searchFields.firstMatch.waitForNonExistence(timeout: 5))
+            guard hasHardwareKeyboard(app, focusing: editor(app)) else { return } // ⌘F needs one (see above)
+            app.typeKey("f", modifierFlags: .command)
+            XCTAssertTrue(navigatorShown(), "⌘F")
+        }
+    }
+
     /// The editor passes the same audits as the reader (contrast, hit areas, Dynamic Type, labels).
     func testEditorAccessibilityAudit() throws {
         for appearance in ["light", "dark"] {

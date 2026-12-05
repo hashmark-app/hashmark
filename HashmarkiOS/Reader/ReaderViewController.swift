@@ -80,6 +80,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         webView.isOpaque = false
         webView.backgroundColor = DocumentTheme.background
         webView.accessibilityIdentifier = "reader.page"
+        webView.isFindInteractionEnabled = true // Find in the preview, too
 
         editor = MarkdownEditorView()
         editor.delegate = self
@@ -206,7 +207,15 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
             self?.loadPage()
         }
         remote.accessibilityHint = L10n.text("Images from the web load only when this is on.")
-        return [remote]
+        var find: [UIMenuElement] = [UIAction(title: L10n.text("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+            self?.find(nil)
+        }]
+        if isDocumentOpen {
+            find.append(UIAction(title: L10n.text("Find and Replace…"), image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
+                self?.findAndReplace(nil)
+            })
+        }
+        return [UIMenu(options: .displayInline, children: find), remote]
     }
 
     // MARK: Modes
@@ -246,13 +255,42 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     @objc func showSplitMode(_ sender: Any?) { setMode(.split, focusEditor: !mode.showsEditor) }
     @objc func showPreviewMode(_ sender: Any?) { setMode(.preview) }
 
+    // MARK: Find
+
+    /// The editor's Find while it's shown, else the preview's.
+    private var findInteraction: UIFindInteraction? {
+        mode.showsEditor && isDocumentOpen ? editor.findInteraction : webView.findInteraction
+    }
+
+    /// ⌘F (and Find… in the More menu). The editor handles it itself when it has the keyboard.
+    override func find(_ sender: Any?) {
+        findInteraction?.presentFindNavigator(showingReplace: false)
+    }
+
+    /// ⌥⌘F: replacing is in the editor, so the preview switches to it.
+    override func findAndReplace(_ sender: Any?) {
+        guard isDocumentOpen else { return }
+        if !mode.showsEditor { setMode(.edit) }
+        editor.findInteraction?.presentFindNavigator(showingReplace: true)
+    }
+
+    /// ⌘G and ⇧⌘G.
+    override func findNext(_ sender: Any?) { findInteraction?.findNext() }
+    override func findPrevious(_ sender: Any?) { findInteraction?.findPrevious() }
+
     // MARK: Keyboard shortcuts
 
-    /// ⌘S and ⌘1–3. On iPad the menu bar carries them (AppDelegate.buildMenu); an iPhone with a
-    /// hardware keyboard has no menu bar, so they're here too.
+    /// ⌘S, ⌘1–3 and Find. On iPad the menu bar carries them (AppDelegate.buildMenu, and the
+    /// system's Edit ▸ Find); an iPhone with a hardware keyboard has no menu bar, so they're here.
     override var keyCommands: [UIKeyCommand]? {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return super.keyCommands }
-        return (super.keyCommands ?? []) + Self.documentKeyCommands()
+        let find = [
+            UIKeyCommand(title: L10n.text("Find…"), action: #selector(find(_:)), input: "f", modifierFlags: .command),
+            UIKeyCommand(title: L10n.text("Find and Replace…"), action: #selector(findAndReplace(_:)), input: "f", modifierFlags: [.command, .alternate]),
+            UIKeyCommand(title: L10n.text("Find Next"), action: #selector(findNext(_:)), input: "g", modifierFlags: .command),
+            UIKeyCommand(title: L10n.text("Find Previous"), action: #selector(findPrevious(_:)), input: "g", modifierFlags: [.command, .shift]),
+        ]
+        return (super.keyCommands ?? []) + Self.documentKeyCommands() + find
     }
 
     static func documentKeyCommands() -> [UIKeyCommand] {
@@ -269,6 +307,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         case #selector(saveDocument(_:)): return isDocumentOpen
         case #selector(showSplitMode(_:)): return traitCollection.horizontalSizeClass != .compact
         case #selector(showEditMode(_:)), #selector(showPreviewMode(_:)): return true
+        case #selector(find(_:)), #selector(findNext(_:)), #selector(findPrevious(_:)): return isViewLoaded
+        case #selector(findAndReplace(_:)): return isDocumentOpen
         default: return super.canPerformAction(action, withSender: sender)
         }
     }

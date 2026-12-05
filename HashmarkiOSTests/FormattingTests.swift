@@ -3,7 +3,7 @@ import XCTest
 @testable import HashmarkReader
 
 /// The formatting bar's actions as text edits (toggle, wrap, unwrap), through the editor (one
-/// step to undo, and redo), the bar itself, and the shortcuts.
+/// step to undo, and redo), the bar itself, and Find in the editor and the preview.
 final class FormattingTests: XCTestCase {
     private func spin(until condition: () -> Bool, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -164,8 +164,8 @@ final class FormattingTests: XCTestCase {
         view.subviews + view.subviews.flatMap { allSubviews(of: $0) }
     }
 
-    /// The shortcuts: ⌘S, ⌘1–3 (the document), ⌘B, ⌘I, ⌘K (the editor), also as key commands on
-    /// iPhone, which has no menu bar.
+    /// The shortcuts: ⌘S, ⌘1–3 (the document), ⌘B, ⌘I, ⌘K (the editor), and on iPhone, with no
+    /// menu bar, Find's ⌘F, ⌥⌘F, ⌘G, ⇧⌘G as key commands too.
     func testKeyboardShortcutsAreWired() throws {
         func shortcuts(_ commands: [UIKeyCommand]) -> [String: Selector] {
             Dictionary(uniqueKeysWithValues: commands.compactMap { command in
@@ -191,6 +191,10 @@ final class FormattingTests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .phone {
             let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: URL(fileURLWithPath: "/dev/null")))
             let phone = shortcuts(reader.keyCommands ?? [])
+            XCTAssertEqual(phone["⌘f"], #selector(UIResponder.find(_:)))
+            XCTAssertEqual(phone["⌥⌘f"], #selector(UIResponder.findAndReplace(_:)))
+            XCTAssertEqual(phone["⌘g"], #selector(UIResponder.findNext(_:)))
+            XCTAssertEqual(phone["⇧⌘g"], #selector(UIResponder.findPrevious(_:)))
             XCTAssertNotNil(phone["⌘1"])
             XCTAssertNotNil(shortcuts(editor.keyCommands ?? [])["⌘k"])
         }
@@ -202,5 +206,35 @@ final class FormattingTests: XCTestCase {
         if command.modifierFlags.contains(.shift) { text += "⇧" }
         if command.modifierFlags.contains(.command) { text += "⌘" }
         return text + (command.input ?? "")
+    }
+
+    func testFindIsAvailableInTheEditorAndThePreview() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Find-\(UUID().uuidString).md")
+        try Data("# Find me\n\nNeedle in a haystack.\n".utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url), mode: .preview)
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.isDocumentOpen && reader.pagesLoaded > 0 }, timeout: 20))
+
+        XCTAssertTrue(reader.editor.isFindInteractionEnabled)
+        XCTAssertNotNil(reader.editor.findInteraction)
+        XCTAssertTrue(reader.webView.isFindInteractionEnabled, "Find in the preview")
+        for action in [#selector(UIResponder.find(_:)), #selector(UIResponder.findNext(_:)),
+                       #selector(UIResponder.findPrevious(_:)), #selector(UIResponder.findAndReplace(_:))] {
+            XCTAssertTrue(reader.canPerformAction(action, withSender: nil), "\(action)")
+        }
+
+        reader.find(nil)
+        XCTAssertTrue(spin(until: { reader.webView.findInteraction?.isFindNavigatorVisible == true }, timeout: 5), "the preview's Find")
+        reader.webView.findInteraction?.dismissFindNavigator()
+        XCTAssertTrue(spin(until: { reader.webView.findInteraction?.isFindNavigatorVisible == false }, timeout: 5))
+
+        reader.findAndReplace(nil)
+        XCTAssertEqual(reader.mode, .edit, "replacing happens in the editor")
+        XCTAssertTrue(spin(until: { reader.editor.findInteraction?.isFindNavigatorVisible == true }, timeout: 5), "the editor's Find and Replace")
+        reader.editor.findInteraction?.dismissFindNavigator()
     }
 }

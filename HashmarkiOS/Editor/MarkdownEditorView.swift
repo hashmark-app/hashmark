@@ -60,6 +60,8 @@ final class MarkdownEditorView: UITextView {
             self.formattingBar.updateSize()
             if self.isFirstResponder { self.reloadInputViews() }
         }
+        // Find and Replace (⌘F, ⌘G, ⇧⌘G, and the More menu).
+        isFindInteractionEnabled = true
         updateFormattingBar()
         for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
