@@ -19,6 +19,10 @@ enum TestHooks {
         }
     }
 
+    /// `HASHMARK_UITEST_FORMATTING_BAR=1`: the formatting bar even with a hardware keyboard (the
+    /// simulator's Mac keyboard), so the UI tests can use it.
+    static var showsFormattingBar: Bool { ProcessInfo.processInfo.environment["HASHMARK_UITEST_FORMATTING_BAR"] == "1" }
+
     /// `HASHMARK_UITEST_SCROLL=<heading anchor>`: once the page is shown, scroll to that heading.
     static var scrollAnchor: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SCROLL"] }
 

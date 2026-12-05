@@ -191,6 +191,7 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(storage.attribute(.foregroundColor, at: plain.location, effectiveRange: nil) as? UIColor, .label)
         XCTAssertEqual(editor.highlighter.codeBlocks.ranges.count, 1, "fenced block indexed")
         XCTAssertTrue(editor.smartQuotesType == .no && editor.smartDashesType == .no, "Markdown punctuation stays as typed")
+        XCTAssertEqual(editor.autocorrectionType, .no, "no autocorrection, as on the Mac")
 
         // Typing restyles.
         editor.textStorage.replaceCharacters(in: NSRange(location: text.length, length: 0), with: "## More\n")
@@ -216,11 +217,14 @@ final class EditorTests: XCTestCase {
         editor.load("make it loud")
         editor.isEditable = true
         editor.selectedRange = NSRange(location: 8, length: 4)
-        XCTAssertTrue(editor.canPerformAction(#selector(UIResponderStandardEditActions.toggleBoldface(_:)), withSender: nil))
-        XCTAssertFalse(editor.canPerformAction(#selector(UIResponderStandardEditActions.toggleUnderline(_:)), withSender: nil))
-        editor.toggleBoldface(nil)
+        XCTAssertTrue(editor.canPerformAction(#selector(MarkdownEditorView.formatBold(_:)), withSender: nil))
+        for richText in [#selector(UIResponderStandardEditActions.toggleBoldface(_:)), #selector(UIResponderStandardEditActions.toggleItalics(_:)),
+                         #selector(UIResponderStandardEditActions.toggleUnderline(_:))] {
+            XCTAssertFalse(editor.canPerformAction(richText, withSender: nil), "no rich-text B / I / U beside the Markdown ones")
+        }
+        editor.formatBold(nil)
         XCTAssertEqual(editor.text, "make it **loud**")
-        editor.toggleItalics(nil)
+        editor.formatItalic(nil)
         XCTAssertEqual(editor.text, "make it **_loud_**")
     }
 

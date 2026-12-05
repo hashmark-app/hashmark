@@ -9,8 +9,9 @@ final class EditorUITests: XCTestCase {
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    private func launch(mode: String? = nil, appearance: String = "light") -> XCUIApplication {
+    private func launch(mode: String? = nil, appearance: String = "light", formattingBar: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
+        if formattingBar { app.launchEnvironment["HASHMARK_UITEST_FORMATTING_BAR"] = "1" }
         app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
         app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = appearance
         if let mode { app.launchEnvironment["HASHMARK_UITEST_MODE"] = mode }
@@ -72,12 +73,27 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue((editor.value as? String)?.hasSuffix("Fresh words from the editor.\n") == true)
     }
 
+    /// ⌘-key presses reach the app only through a hardware keyboard: when the simulator has none
+    /// connected (its on-screen keyboard shows), the shortcut tests can't run. (Their wiring is
+    /// covered by the unit tests.)
+    private func hasHardwareKeyboard(_ app: XCUIApplication, focusing editor: XCUIElement) -> Bool {
+        editor.tap()
+        return !app.keyboards.firstMatch.waitForExistence(timeout: 5)
+    }
+
     /// ⌘1 Edit, ⌘2 Split, ⌘3 Preview; ⌘B writes bold Markdown.
     func testKeyboardShortcuts() throws {
         guard isPad else { throw XCTSkip("Hardware keyboard shortcuts are exercised on iPad") }
         let app = launch()
         XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
         let modes = app.segmentedControls["document.mode"]
+        modes.buttons["Edit"].tap()
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 5))
+        guard hasHardwareKeyboard(app, focusing: editor(app)) else {
+            throw XCTSkip("The simulator has no hardware keyboard connected, so ⌘-shortcuts can't be sent")
+        }
+        modes.buttons["Preview"].tap()
+        XCTAssertTrue(editor(app).waitForNonExistence(timeout: 5))
 
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(editor(app).waitForExistence(timeout: 5))
@@ -106,9 +122,42 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(editor.exists)
     }
 
+    private func waitFor(_ element: XCUIElement, valueContaining text: String, not: Bool = false) -> Bool {
+        let predicate = NSPredicate(format: not ? "NOT (value CONTAINS %@)" : "value CONTAINS %@", text)
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: 5) == .completed
+    }
+
     private func waitFor(_ element: XCUIElement, valueEndingWith suffix: String) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value ENDSWITH %@", suffix), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: 5) == .completed
+    }
+
+    /// The formatting bar formats the selection, and Undo takes it back. (The simulator's keyboard
+    /// counts as a hardware keyboard, which hides the bar: the launch hook shows it anyway.)
+    func testFormattingBar() throws {
+        let app = launch(mode: "edit", formattingBar: true)
+        let editor = editor(app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 20))
+        editor.tap()
+        app.typeKey(.downArrow, modifierFlags: .command) // the end of the text
+        let bold = app.buttons["format.bold"]
+        XCTAssertTrue(bold.waitForExistence(timeout: 5), "the formatting bar")
+        for action in ["heading", "bold", "italic", "code", "link", "bulletList", "numberedList", "task", "quote", "codeBlock"] {
+            XCTAssertTrue(app.buttons["format." + action].exists, action)
+        }
+        bold.tap()
+        XCTAssertTrue(waitFor(editor, valueContaining: "**bold text**"), "bold at the caret: \(editor.value ?? "")")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", "Bold")).count, 1, "one Bold button, not the system's too")
+        if isPad {
+            // Beside the shortcuts bar's own group (Undo, Redo, Paste; Cut, Copy, Paste with a
+            // selection, as now). Undo itself is covered by the unit tests.
+            XCTAssertTrue(app.buttons["Undo"].exists || app.buttons["Edit options"].exists || app.buttons["Paste"].exists)
+            return
+        } else {
+            XCTAssertTrue(app.buttons["format.undo"].isEnabled)
+            app.buttons["format.undo"].tap()
+        }
+        XCTAssertTrue(waitFor(editor, valueContaining: "**bold text**", not: true), "undone: \(editor.value ?? "")")
     }
 
     /// The editor passes the same audits as the reader (contrast, hit areas, Dynamic Type, labels).

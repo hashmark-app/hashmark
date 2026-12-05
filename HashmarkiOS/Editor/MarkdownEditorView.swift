@@ -1,3 +1,4 @@
+import GameController
 import UIKit
 
 /// The Markdown source editor: plain text in the Mac editor's font (SF Mono), highlighted by the
@@ -34,7 +35,11 @@ final class MarkdownEditorView: UITextView {
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
         textContainer.lineFragmentPadding = 0
-        // As in the Mac editor: Markdown punctuation stays as typed.
+        // As in the Mac editor: Markdown punctuation stays as typed, and words aren't corrected as
+        // they're typed (misspellings are still underlined). That also leaves the keyboard's
+        // shortcuts bar room for the formatting buttons beside Undo, Redo and Paste.
+        autocorrectionType = .no
+        inlinePredictionType = .no
         smartQuotesType = .no
         smartDashesType = .no
         smartInsertDeleteType = .no
@@ -48,6 +53,18 @@ final class MarkdownEditorView: UITextView {
 
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: MarkdownEditorView, _) in
             self.updateFont()
+        }
+        // The formatting bar is shorter where the height is compact (iPhone in landscape). It lives
+        // in the keyboard's window, which doesn't say so: the editor's traits do.
+        registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: MarkdownEditorView, _) in
+            self.formattingBar.updateSize()
+            if self.isFirstResponder { self.reloadInputViews() }
+        }
+        updateFormattingBar()
+        for name in [Notification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.updateFormattingBar()
+            }
         }
     }
 
@@ -115,67 +132,75 @@ final class MarkdownEditorView: UITextView {
     // MARK: Formatting
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(toggleBoldface(_:)) || action == #selector(toggleItalics(_:)) { return isEditable }
-        if action == #selector(toggleUnderline(_:)) { return false } // Markdown has no underline
+        if action == #selector(formatBold(_:)) || action == #selector(formatItalic(_:))
+            || action == #selector(insertMarkdownLink(_:)) { return isEditable }
+        // Rich-text styling: Markdown is written with the actions above instead. (Answering these
+        // also made iPadOS add its own B / I / U button to the shortcuts bar, beside the bar's.)
+        if action == #selector(toggleBoldface(_:)) || action == #selector(toggleItalics(_:))
+            || action == #selector(toggleUnderline(_:)) { return false }
         return super.canPerformAction(action, withSender: sender)
     }
 
-    /// ⌘B, and Bold in the menu bar and the edit menu: `**text**`.
-    override func toggleBoldface(_ sender: Any?) {
-        applyWrap(prefix: "**", suffix: "**", placeholder: L10n.text("bold text"))
+    /// ⌘B: `**text**`.
+    @objc func formatBold(_ sender: Any?) { apply(.bold) }
+
+    /// ⌘I: `_text_` (as the Mac editor writes it).
+    @objc func formatItalic(_ sender: Any?) { apply(.italic) }
+
+    /// ⌘K: `[text](https://)`, or back to the text inside a link.
+    @objc func insertMarkdownLink(_ sender: Any?) { apply(.link) }
+
+    /// Bold, Italic and Link with their shortcuts: the menu bar's Format items on iPad
+    /// (AppDelegate.buildMenu), key commands on iPhone, where there's no menu bar.
+    static func formatKeyCommands() -> [UIKeyCommand] {
+        [UIKeyCommand(title: L10n.text("Bold"), action: #selector(formatBold(_:)), input: "b", modifierFlags: .command),
+         UIKeyCommand(title: L10n.text("Italic"), action: #selector(formatItalic(_:)), input: "i", modifierFlags: .command),
+         UIKeyCommand(title: L10n.text("Link"), action: #selector(insertMarkdownLink(_:)), input: "k", modifierFlags: .command)]
     }
 
-    /// ⌘I, and Italic in the menu bar and the edit menu: `_text_` (as the Mac editor writes it).
-    override func toggleItalics(_ sender: Any?) {
-        applyWrap(prefix: "_", suffix: "_", placeholder: L10n.text("italic text"))
-    }
-
-    /// For a hardware keyboard on iPhone, where there's no menu bar to carry the shortcuts.
     override var keyCommands: [UIKeyCommand]? {
-        let bold = UIKeyCommand(title: L10n.text("Bold"), action: #selector(toggleBoldface(_:)), input: "b", modifierFlags: .command)
-        let italic = UIKeyCommand(title: L10n.text("Italic"), action: #selector(toggleItalics(_:)), input: "i", modifierFlags: .command)
-        return (super.keyCommands ?? []) + [bold, italic]
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return super.keyCommands }
+        return (super.keyCommands ?? []) + Self.formatKeyCommands()
     }
 
-    private func applyWrap(prefix: String, suffix: String, placeholder: String) {
-        let edit = MarkdownFormatting.toggleWrap(in: textStorage.string as NSString, selection: selectedRange,
-                                                 prefix: prefix, suffix: suffix, placeholder: placeholder)
+    /// Applies a formatting action to the selection (or at the caret), as one step to undo.
+    func apply(_ action: FormattingAction) {
+        guard isEditable else { return }
+        let edit = action.edit(in: textStorage.string as NSString, selection: selectedRange)
         // Through UITextInput, so the change is undoable like typing, and the delegate hears it.
         guard let start = position(from: beginningOfDocument, offset: edit.range.location),
               let end = position(from: start, offset: edit.range.length),
               let range = textRange(from: start, to: end) else { return }
         replace(range, withText: edit.replacement)
+        undoManager?.setActionName(action.title)
         selectedRange = edit.selection
-    }
-}
-
-/// Markdown formatting as text edits (the Mac editor's rules), separate from the view for tests.
-enum MarkdownFormatting {
-    struct Edit: Equatable {
-        var range: NSRange
-        var replacement: String
-        var selection: NSRange
+        scrollRangeToVisible(edit.selection)
     }
 
-    /// Wraps the selection in `prefix` and `suffix`, or unwraps it if it's already wrapped (markers
-    /// just outside the selection, or the selection's own first and last characters). An empty
-    /// selection gets `placeholder`, selected, to type over.
-    static func toggleWrap(in text: NSString, selection range: NSRange, prefix: String, suffix: String, placeholder: String) -> Edit {
-        let selected = text.substring(with: range)
-        let pl = (prefix as NSString).length, sl = (suffix as NSString).length
-        if range.location >= pl, NSMaxRange(range) + sl <= text.length,
-           text.substring(with: NSRange(location: range.location - pl, length: pl)) == prefix,
-           text.substring(with: NSRange(location: NSMaxRange(range), length: sl)) == suffix {
-            let outer = NSRange(location: range.location - pl, length: range.length + pl + sl)
-            return Edit(range: outer, replacement: selected, selection: NSRange(location: outer.location, length: range.length))
+    // MARK: Formatting bar
+
+    @discardableResult
+    override func becomeFirstResponder() -> Bool {
+        formattingBar.updateSize() // the height class may have changed while the keyboard was down
+        return super.becomeFirstResponder()
+    }
+
+    private lazy var formattingBar = FormattingBar(editor: self)
+    /// The iPad shortcuts bar's own groups (undo, redo, paste), kept ahead of the formatting.
+    private lazy var systemLeadingGroups = inputAssistantItem.leadingBarButtonGroups
+    private lazy var systemTrailingGroups = inputAssistantItem.trailingBarButtonGroups
+
+    /// The formatting buttons go with the on-screen keyboard: on iPhone a row above it, on iPad in
+    /// its shortcuts bar. With a hardware keyboard there's no on-screen keyboard to go with, and
+    /// iPadOS shows its own small shortcuts bar: then there are none (⌘B, ⌘I, ⌘K… instead).
+    func updateFormattingBar() {
+        let show = !HardwareKeyboard.isAttached || TestHooks.showsFormattingBar
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            inputAssistantItem.leadingBarButtonGroups = systemLeadingGroups + (show ? formattingBar.inlineGroups : [])
+            inputAssistantItem.trailingBarButtonGroups = systemTrailingGroups + (show ? formattingBar.blockGroups : [])
+        } else {
+            inputAccessoryView = show ? formattingBar : nil
         }
-        let length = (selected as NSString).length
-        if !selected.isEmpty, length >= pl + sl, selected.hasPrefix(prefix), selected.hasSuffix(suffix) {
-            let inner = (selected as NSString).substring(with: NSRange(location: pl, length: length - pl - sl))
-            return Edit(range: range, replacement: inner, selection: NSRange(location: range.location, length: (inner as NSString).length))
-        }
-        let body = selected.isEmpty ? placeholder : selected
-        return Edit(range: range, replacement: prefix + body + suffix,
-                    selection: NSRange(location: range.location + pl, length: (body as NSString).length))
+        if isFirstResponder { reloadInputViews() }
     }
 }
