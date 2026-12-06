@@ -105,6 +105,7 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
             progressiveCursor = max(editedRange.location, cursor + delta)
         }
         styledAhead = IndexSet() // positions moved; the edited paragraph is restyled below
+        willRestyleAfterEditing?(editedRange, delta)
         // Full-document pass keeps multi-line constructs correct; it is fast for
         // typical documents. Very large files get paragraph-local updates.
         if textStorage.length < 300_000 {
@@ -118,6 +119,12 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
     /// While true, edits only keep the code-block index current (the caller highlights
     /// everything afterwards, e.g. when a whole new document is put in the editor).
     var suspended = false
+
+    /// An edit (its range in the new text, and the change in length), before the restyle that
+    /// follows it, and each restyled range after it's styled: the iOS editor keeps its spelling
+    /// marks with these (a restyle sets every attribute afresh).
+    var willRestyleAfterEditing: ((NSRange, Int) -> Void)?
+    var didStyle: ((NSTextStorage, NSRange) -> Void)?
 
     /// Texts longer than this are highlighted progressively.
     var progressiveThreshold = 256 * 1024
@@ -285,5 +292,6 @@ final class MarkdownHighlighter: NSObject, NSTextStorageDelegate {
                 storage.addAttributes([.foregroundColor: Self.codeColor, .font: baseFont], range: r)
             }
         }
+        didStyle?(storage, range)
     }
 }

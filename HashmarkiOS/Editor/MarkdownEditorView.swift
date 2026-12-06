@@ -18,7 +18,7 @@ final class MarkdownEditorView: UITextView {
         let font = Self.editorFont()
         highlighter = MarkdownHighlighter(font: font)
         // TextKit 1, as on the Mac: the highlighter restyles the text in place on each edit.
-        let layoutManager = NSLayoutManager()
+        let layoutManager = SpellingLayoutManager() // draws the spelling marks
         layoutManager.allowsNonContiguousLayout = true
         storage.addLayoutManager(layoutManager)
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -34,14 +34,16 @@ final class MarkdownEditorView: UITextView {
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
         textContainer.lineFragmentPadding = 0
-        // As in the Mac editor, Markdown punctuation stays as typed. Misspellings are underlined.
-        // On iPhone words are corrected as they're typed, as in Notes; on iPad they aren't, which
-        // leaves the keyboard's shortcuts bar room for the formatting buttons beside Undo, Redo
-        // and Paste. No inline predictions: grey text inside Markdown source is noise. (On iPhone,
-        // correcting brings iOS's suggestion row between the formatting bar and the keys: that's
-        // where a correction shows before it's made, and where it's turned down.)
+        // As in the Mac editor, Markdown punctuation stays as typed. Misspellings are underlined,
+        // all of them, by the editor (ProseSpelling): iOS's checking marks only the word just
+        // typed, so it's off. On iPhone words are corrected as they're typed, as in Notes; on
+        // iPad they aren't, which leaves the keyboard's shortcuts bar room for the formatting
+        // buttons beside Undo, Redo and Paste. No inline predictions: grey text inside Markdown
+        // source is noise. (On iPhone, correcting brings iOS's suggestion row between the
+        // formatting bar and the keys: that's where a correction shows before it's made, and
+        // where it's turned down.)
         autocorrectionType = UIDevice.current.userInterfaceIdiom == .phone ? .yes : .no
-        spellCheckingType = .yes
+        spellCheckingType = .no
         inlinePredictionType = .no
         smartQuotesType = .no
         smartDashesType = .no
@@ -64,6 +66,13 @@ final class MarkdownEditorView: UITextView {
         }
         // Find and Replace (⌘F, ⌘G, ⇧⌘G, and the More menu).
         isFindInteractionEnabled = true
+        // Spelling marks survive the highlighter's restyles, and follow edits until rechecked.
+        highlighter.willRestyleAfterEditing = { [weak self] edited, delta in
+            guard let self else { return }
+            self.misspellings = ProseSpelling.ranges(self.misspellings, afterEditing: edited, delta: delta)
+            self.scheduleSpellCheck()
+        }
+        highlighter.didStyle = { [weak self] storage, range in self?.markMisspellings(in: storage, within: range) }
         updateFormattingBar()
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChangeFrame(_:)),
                                                name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -78,6 +87,108 @@ final class MarkdownEditorView: UITextView {
         highlighter.suspended = false
         highlighter.highlightAll(textStorage)
         undoManager?.removeAllActions()
+        checkSpelling()
+    }
+
+    // MARK: Spelling
+
+    private let textChecker = UITextChecker()
+    /// The misspelled words marked (underlined) in the text.
+    private(set) var misspellings: [NSRange] = []
+    private var spellTimer: Timer?
+    /// The word at the caret, left unmarked while it's being typed (checked once the caret leaves).
+    private var wordBeingTyped: NSRange?
+
+    /// Checks the spelling a moment from now (after an edit, or a scroll through a long text).
+    func scheduleSpellCheck(after delay: TimeInterval = 0.4) {
+        spellTimer?.invalidate()
+        spellTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in self?.checkSpelling() }
+    }
+
+    /// Finds the misspelled words in the prose (the whole text, or around the view in a long
+    /// one) and underlines them, apart from the word being typed.
+    func checkSpelling() {
+        spellTimer?.invalidate()
+        guard markedTextRange == nil else { return scheduleSpellCheck() } // a word still being composed
+        let text = textStorage.string as NSString
+        guard let language = ProseSpelling.language(typing: textInputMode?.primaryLanguage) else { return }
+        var range = NSRange(location: 0, length: text.length)
+        if text.length > ProseSpelling.wholeTextLimit, let layoutManager = textContainer.layoutManager {
+            let glyphs = layoutManager.glyphRange(forBoundingRect: bounds.offsetBy(dx: 0, dy: -textContainerInset.top), in: textContainer)
+            let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            let start = max(0, visible.location - ProseSpelling.aroundView)
+            let end = min(text.length, NSMaxRange(visible) + ProseSpelling.aroundView)
+            range = text.paragraphRange(for: NSRange(location: start, length: end - start))
+        }
+        var found = ProseSpelling.misspellings(in: text, range: range, codeBlocks: highlighter.codeBlocks.ranges,
+                                              language: language, checker: textChecker)
+        // Not the word being typed: it isn't finished (it's marked once the caret leaves it).
+        let caret = selectedRange
+        wordBeingTyped = nil
+        if isFirstResponder, caret.length == 0,
+           let typing = found.first(where: { $0.location <= caret.location && caret.location <= NSMaxRange($0) }) {
+            wordBeingTyped = typing
+            found.removeAll { $0 == typing }
+        }
+        let kept = misspellings.filter { NSIntersectionRange($0, range).length == 0 && NSMaxRange($0) <= text.length }
+        setMisspellings((kept + found).sorted { $0.location < $1.location })
+    }
+
+    /// The caret moved: a word left unmarked while it was typed gets checked now.
+    func selectionDidChange() {
+        guard let typing = wordBeingTyped else { return }
+        let caret = selectedRange
+        if caret.length > 0 || caret.location < typing.location || caret.location > NSMaxRange(typing) {
+            wordBeingTyped = nil
+            checkSpelling()
+        }
+    }
+
+    private func setMisspellings(_ ranges: [NSRange]) {
+        guard ranges != misspellings else { return }
+        let length = textStorage.length
+        textStorage.beginEditing()
+        for r in misspellings where NSMaxRange(r) <= length {
+            textStorage.removeAttribute(.underlineStyle, range: r)
+            textStorage.removeAttribute(.misspelled, range: r)
+        }
+        misspellings = ranges
+        markMisspellings(in: textStorage, within: NSRange(location: 0, length: length))
+        textStorage.endEditing()
+    }
+
+    private func markMisspellings(in storage: NSTextStorage, within range: NSRange) {
+        for r in misspellings where NSMaxRange(r) <= storage.length && NSIntersectionRange(r, range).length > 0 {
+            storage.addAttributes(ProseSpelling.underline, range: r)
+        }
+    }
+
+    /// The edit menu's spelling suggestions for a marked word at `range` (a caret or a
+    /// selection inside it): up to three replacements.
+    func spellingMenu(for range: NSRange) -> UIMenu? {
+        guard let word = misspellings.first(where: { $0.location <= range.location && NSMaxRange(range) <= NSMaxRange($0) }),
+              let language = ProseSpelling.language(typing: textInputMode?.primaryLanguage) else { return nil }
+        let text = textStorage.string
+        let original = (text as NSString).substring(with: word)
+        let guesses = (textChecker.guesses(forWordRange: word, in: text, language: language) ?? []).prefix(3)
+        guard !guesses.isEmpty else { return nil }
+        return UIMenu(options: .displayInline, children: guesses.map { guess in
+            UIAction(title: guess) { [weak self] _ in
+                guard let self, NSMaxRange(word) <= self.textStorage.length,
+                      (self.textStorage.string as NSString).substring(with: word) == original,
+                      let start = self.position(from: self.beginningOfDocument, offset: word.location),
+                      let end = self.position(from: start, offset: word.length),
+                      let textRange = self.textRange(from: start, to: end) else { return }
+                self.replace(textRange, withText: guess) // one step to undo, as typing it
+            }
+        })
+    }
+
+    override var contentOffset: CGPoint {
+        didSet {
+            // A long text is checked around the view: check again where it's scrolled to.
+            if contentOffset != oldValue, textStorage.length > ProseSpelling.wholeTextLimit { scheduleSpellCheck(after: 0.3) }
+        }
     }
 
     private func updateFont() {

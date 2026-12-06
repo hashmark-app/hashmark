@@ -194,7 +194,7 @@ final class EditorTests: XCTestCase {
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         XCTAssertEqual(editor.autocorrectionType, phone ? .yes : .no,
                        "corrected as typed on iPhone; on iPad the shortcuts bar keeps room for the formatting")
-        XCTAssertEqual(editor.spellCheckingType, .yes, "misspellings underlined")
+        XCTAssertEqual(editor.spellCheckingType, .no, "iOS marks only the word just typed: the editor underlines every misspelling itself (SpellingTests)")
         XCTAssertEqual(editor.inlinePredictionType, .no, "no grey predicted words inside the Markdown")
 
         // Typing restyles.

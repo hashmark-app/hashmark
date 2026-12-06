@@ -193,6 +193,7 @@
 		9A6BA6CAA546881375D8CA78 /* StagedOpenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53A70F5EAB559EABB6E64901 /* StagedOpenTests.swift */; };
 		9C8448269568675DACDF0005 /* cli-callouts.plain.txt in Resources */ = {isa = PBXBuildFile; fileRef = 546A8D28252188A6301298B3 /* cli-callouts.plain.txt */; };
 		9D7CCF5A29C11E51A7F05A3A /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F0DED4D97202FAA3B58B270 /* FileWatcher.swift */; };
+		9E2E59672953BEFA67A3C570 /* ProseSpelling.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78ED38864FBE81F78D20E94B /* ProseSpelling.swift */; };
 		A22E69523C059B9B450CD515 /* MarkdownFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FAEF6AD2F54B318F05FC0E2 /* MarkdownFormatting.swift */; };
 		A407F7644E43E4FCC0AEF783 /* preview-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 4FBAF77CCF98BDCB0ADC05AB /* preview-bridge.js */; };
 		A49B79B2FEA79D67CBED1897 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E9FD2CB6503C8B3E565EAE /* L10n.swift */; };
@@ -243,6 +244,7 @@
 		CFD46DC665512CD32098B5DF /* KaTeX_Main-Italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = E65403D98E170ED7F9741C2F /* KaTeX_Main-Italic.woff2 */; };
 		D045CEB7F75EEAD692D971FD /* KaTeX_Size3-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 2B69DFC87E6792C4DAD4B0DE /* KaTeX_Size3-Regular.woff2 */; };
 		D0D92DD30537F512428451B0 /* CodeBlockIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC5C03B5C3AFE03F0740DAA /* CodeBlockIndex.swift */; };
+		D0DE99E3C0592CB51A6A0AFC /* SpellingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF5402F607E7D82B3BDDCB8D /* SpellingTests.swift */; };
 		D103E95A483F68BBA23EFD86 /* KaTeX_Script-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 484EDDA31ECBC7BA73CD0129 /* KaTeX_Script-Regular.woff2 */; };
 		D22AF0E59CBB43B5A9B02916 /* CLIInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */; };
 		D34A2AA6AF6103955C9114E6 /* TaskListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */; };
@@ -555,6 +557,7 @@
 		769CC6FFC8B62274508FCB44 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		7871585E189E79564AB6511D /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		789DAD00B3F6365052D9DF7E /* SectionMover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SectionMover.swift; sourceTree = "<group>"; };
+		78ED38864FBE81F78D20E94B /* ProseSpelling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProseSpelling.swift; sourceTree = "<group>"; };
 		7937925D8AF623E2B11886E6 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		7C03BCE6AEF61DBC87BB9082 /* katex.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = katex.LICENSE.txt; sourceTree = "<group>"; };
 		7D0C5D42FD6107D03B624327 /* TerminalRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalRenderer.swift; sourceTree = "<group>"; };
@@ -618,6 +621,7 @@
 		AE707AB52F46D37E2F319B70 /* ScriptEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptEngine.swift; sourceTree = "<group>"; };
 		AF071DF69E5F5391C411F574 /* ServicesMenu.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ServicesMenu.xcstrings; sourceTree = "<group>"; };
 		AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskListEditor.swift; sourceTree = "<group>"; };
+		AF5402F607E7D82B3BDDCB8D /* SpellingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpellingTests.swift; sourceTree = "<group>"; };
 		B18403C9990FAF581BD39846 /* cli-rich.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "cli-rich.md"; sourceTree = "<group>"; };
 		B3F6F4A644E98987DA1F7AF8 /* SandboxFolderAccessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SandboxFolderAccessUITests.swift; sourceTree = "<group>"; };
 		B50462A4B9C8676EE8252685 /* DocumentStatistics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentStatistics.swift; sourceTree = "<group>"; };
@@ -942,6 +946,7 @@
 				DA87708A914664488AD3759D /* FormattingBar.swift */,
 				53DAED300901041E3D70A145 /* MarkdownEditorView.swift */,
 				8FAEF6AD2F54B318F05FC0E2 /* MarkdownFormatting.swift */,
+				78ED38864FBE81F78D20E94B /* ProseSpelling.swift */,
 			);
 			path = Editor;
 			sourceTree = "<group>";
@@ -973,6 +978,7 @@
 				2B277A1E3E46A3FE22788710 /* EditorTests.swift */,
 				08F533EC89AEF6507748E258 /* FormattingTests.swift */,
 				1CA355E99F802E0971018550 /* ReaderTests.swift */,
+				AF5402F607E7D82B3BDDCB8D /* SpellingTests.swift */,
 				8A6CACE1583856DFD778DC9D /* ThumbnailMemoryTests.swift */,
 			);
 			path = HashmarkiOSTests;
@@ -2120,6 +2126,7 @@
 				EC88F022FAC15CF09530FD80 /* MermaidRenderer.swift in Sources */,
 				DE79A01C8A2990A1648E87C1 /* OutlineViewController.swift in Sources */,
 				02DE9AB0ED01751C11672222 /* PreviewSchemeHandler.swift in Sources */,
+				9E2E59672953BEFA67A3C570 /* ProseSpelling.swift in Sources */,
 				B4A409EF2D64EDC9FA5E82EF /* ReaderPage.swift in Sources */,
 				5FF8CAB58E3EAE14ED4B6E26 /* ReaderSplitViewController.swift in Sources */,
 				1BCFEF35DD8EA4589C60DC92 /* ReaderViewController.swift in Sources */,
@@ -2135,6 +2142,7 @@
 				4B9F3A7DC7763CD6BD795CCF /* EditorTests.swift in Sources */,
 				FB1DD43AD68D23DE76C689C2 /* FormattingTests.swift in Sources */,
 				4EFF11C867B3070F8030A094 /* ReaderTests.swift in Sources */,
+				D0DE99E3C0592CB51A6A0AFC /* SpellingTests.swift in Sources */,
 				777FD7AA17274A85CFFB878A /* ThumbnailMemoryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

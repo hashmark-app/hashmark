@@ -402,6 +402,16 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     // MARK: UITextViewDelegate
 
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        editor.selectionDidChange()
+    }
+
+    /// A misspelled word's replacements first, then the usual commands.
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard let spelling = editor.spellingMenu(for: range) else { return nil }
+        return UIMenu(children: [spelling] + suggestedActions)
+    }
+
     func textViewDidChange(_ textView: UITextView) {
         updateChangeState()
         previewIsStale = true
