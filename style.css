@@ -286,7 +286,8 @@ kbd {
   .footer-inner { grid-template-columns: 1fr; }
   .footer-links { justify-content: flex-start; }
   .code { padding: 18px 18px 20px; }
-  .code pre { font-size: 12.5px; white-space: pre-wrap; }
+  .code pre { font-size: 12.5px; white-space: pre; scrollbar-width: none; }
+  .code pre::-webkit-scrollbar { display: none; }
 }
 
 /* Gradient text: negative tracking pulls the last glyph past the box and the clipped background cuts it off. Pad the box out and pull the spacing back. */
@@ -311,7 +312,7 @@ kbd {
 .brew-copy:hover { background: rgba(255,255,255,.24); }
 .brew-copy[hidden] { display: none; }
 @media (max-width: 734px) {
-  .brew-cmd { display: flex; width: 100%; box-sizing: border-box; align-items: center; padding: 8px 8px 8px 16px; border-radius: 22px; }
-  .brew-cmd code { font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .brew-cmd { display: flex; width: 100%; box-sizing: border-box; align-items: center; padding: 6px 6px 6px 16px; }
+  .brew-cmd code { font-size: 12.5px; white-space: nowrap; }
   .promise { font-size: 34px; }
 }
