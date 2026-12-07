@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		001B34DB5153ACDB5A33C60E /* CLIChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7103ABCA7E61FEE4DDD6931 /* CLIChannelTests.swift */; };
 		0160F03BB9C2243C7792BC97 /* PreviewFindHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E807102DFF3F5EB9B37E20 /* PreviewFindHost.swift */; };
 		01F222B7CEB76E8B56ACBC28 /* MediaImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0712BD8A4C00AE59A1EC4A51 /* MediaImporter.swift */; };
 		0227F7401DE4A860AB895ACA /* KaTeXHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0121007AE57D2B5E7009AF /* KaTeXHTML.swift */; };
@@ -650,6 +651,7 @@
 		E65403D98E170ED7F9741C2F /* KaTeX_Main-Italic.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Main-Italic.woff2"; sourceTree = "<group>"; };
 		E6B328D5601AC94C81BB1C8E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6DE9308E228B70AB6655E28 /* AppPolish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPolish.swift; sourceTree = "<group>"; };
+		E7103ABCA7E61FEE4DDD6931 /* CLIChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIChannelTests.swift; sourceTree = "<group>"; };
 		E868A414394536D6E728BCBA /* FolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccess.swift; sourceTree = "<group>"; };
 		EBDAE032E75759A8B1F0D020 /* CLIRoundTripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRoundTripTests.swift; sourceTree = "<group>"; };
 		EBE876D07DF348025DC54D9E /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
@@ -987,6 +989,7 @@
 			children = (
 				0D55BEAB44DD0D758B52A1E6 /* BundleNamingTests.swift */,
 				DB1BA166F91F68D51CD3ED45 /* CLICatTests.swift */,
+				E7103ABCA7E61FEE4DDD6931 /* CLIChannelTests.swift */,
 				6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */,
 				A9EFAC22B4B3596B8EF2B9D6 /* CLIJSONTests.swift */,
 				34D95237E15DBB06B44B9EEA /* CLIParsingTests.swift */,
@@ -1970,6 +1973,7 @@
 			files = (
 				290F58305B544E245300917F /* BundleNamingTests.swift in Sources */,
 				EFE38DCD707E9B954622C881 /* CLICatTests.swift in Sources */,
+				001B34DB5153ACDB5A33C60E /* CLIChannelTests.swift in Sources */,
 				D22AF0E59CBB43B5A9B02916 /* CLIInstallerTests.swift in Sources */,
 				CA07FD26C32317043E923442 /* CLIJSONTests.swift in Sources */,
 				2E5C48F6FA6FCD2815FAB3F3 /* CLIParsingTests.swift in Sources */,

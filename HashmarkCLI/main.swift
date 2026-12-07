@@ -188,11 +188,14 @@ enum AppLocator {
     }
 
     /// The app launched (or brought forward, if it's already running). `background`: not brought
-    /// forward, and no untitled window at launch (it's been started to do a job, such as an export).
+    /// forward (it's been started to do a job, such as an export). A request always follows, so
+    /// the app is told not to open an untitled document at launch.
     static func launch(_ url: URL, background: Bool = false) async -> NSRunningApplication? {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = !background
-        if background { configuration.environment = [CLIChannel.backgroundLaunchVariable: "1"] }
+        var environment = [CLIChannel.cliLaunchVariable: "1"]
+        if background { environment[CLIChannel.backgroundLaunchVariable] = "1" }
+        configuration.environment = environment
         return try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
     }
 }
