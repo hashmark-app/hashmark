@@ -151,7 +151,7 @@ default.
 `hashmark [--json] --version`
 
 ```json
-{"command": "version", "ok": true, "version": "1.0"}
+{"command": "version", "ok": true, "version": "1.0.1"}
 ```
 
 `version` is the app's short version, or `"unknown"` when the app cannot be found.
