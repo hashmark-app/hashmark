@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		001B34DB5153ACDB5A33C60E /* CLIChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7103ABCA7E61FEE4DDD6931 /* CLIChannelTests.swift */; };
 		0160F03BB9C2243C7792BC97 /* PreviewFindHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E807102DFF3F5EB9B37E20 /* PreviewFindHost.swift */; };
 		01F222B7CEB76E8B56ACBC28 /* MediaImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0712BD8A4C00AE59A1EC4A51 /* MediaImporter.swift */; };
 		0227F7401DE4A860AB895ACA /* KaTeXHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0121007AE57D2B5E7009AF /* KaTeXHTML.swift */; };
@@ -202,6 +203,7 @@
 		A6C182453C17B55049FE4A48 /* CodeBlockIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC5C03B5C3AFE03F0740DAA /* CodeBlockIndex.swift */; };
 		A713F132659FFCDAD121DD44 /* EditorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC97FCF8267CDF515DA1F15 /* EditorUITests.swift */; };
 		AA6368522895C72198BEE65F /* LiveReloadSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2EEC168594D407E79AAAB6 /* LiveReloadSelfTest.swift */; };
+		AAA8897A425143E413D7F0F0 /* FolderAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = E868A414394536D6E728BCBA /* FolderAccess.swift */; };
 		AB6CFDE12D461DD1964996EC /* KaTeX_Size3-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 2B69DFC87E6792C4DAD4B0DE /* KaTeX_Size3-Regular.woff2 */; };
 		ABA358C1B94D4E588577061C /* ScriptEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE707AB52F46D37E2F319B70 /* ScriptEngine.swift */; };
 		AC593F71CFA6A80877FA9627 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 700587DF3DE19DF7FCBF77B4 /* PrivacyInfo.xcprivacy */; };
@@ -671,6 +673,8 @@
 		E65403D98E170ED7F9741C2F /* KaTeX_Main-Italic.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Main-Italic.woff2"; sourceTree = "<group>"; };
 		E6B328D5601AC94C81BB1C8E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6DE9308E228B70AB6655E28 /* AppPolish.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPolish.swift; sourceTree = "<group>"; };
+		E7103ABCA7E61FEE4DDD6931 /* CLIChannelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIChannelTests.swift; sourceTree = "<group>"; };
+		E868A414394536D6E728BCBA /* FolderAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccess.swift; sourceTree = "<group>"; };
 		EAC97FCF8267CDF515DA1F15 /* EditorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorUITests.swift; sourceTree = "<group>"; };
 		EBDAE032E75759A8B1F0D020 /* CLIRoundTripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIRoundTripTests.swift; sourceTree = "<group>"; };
 		EBE876D07DF348025DC54D9E /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
@@ -1024,6 +1028,7 @@
 			children = (
 				0D55BEAB44DD0D758B52A1E6 /* BundleNamingTests.swift */,
 				DB1BA166F91F68D51CD3ED45 /* CLICatTests.swift */,
+				E7103ABCA7E61FEE4DDD6931 /* CLIChannelTests.swift */,
 				6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */,
 				A9EFAC22B4B3596B8EF2B9D6 /* CLIJSONTests.swift */,
 				34D95237E15DBB06B44B9EEA /* CLIParsingTests.swift */,
@@ -1270,6 +1275,7 @@
 		FA4262D4A16934BC6EF1D0F3 /* Reader */ = {
 			isa = PBXGroup;
 			children = (
+				E868A414394536D6E728BCBA /* FolderAccess.swift */,
 				C7644D6BC0A851E00FBFAA2F /* MarkdownFileDocument.swift */,
 				CCDC6F216958732090A1C2CA /* MathSpeech.swift */,
 				34D696CBEE547A6A92E81CF8 /* OutlineViewController.swift */,
@@ -2010,6 +2016,7 @@
 			files = (
 				290F58305B544E245300917F /* BundleNamingTests.swift in Sources */,
 				EFE38DCD707E9B954622C881 /* CLICatTests.swift in Sources */,
+				001B34DB5153ACDB5A33C60E /* CLIChannelTests.swift in Sources */,
 				D22AF0E59CBB43B5A9B02916 /* CLIInstallerTests.swift in Sources */,
 				CA07FD26C32317043E923442 /* CLIJSONTests.swift in Sources */,
 				2E5C48F6FA6FCD2815FAB3F3 /* CLIParsingTests.swift in Sources */,
@@ -2115,6 +2122,7 @@
 				D0D92DD30537F512428451B0 /* CodeBlockIndex.swift in Sources */,
 				FCCAA004517AF0F90993C94A /* DocumentBrowserViewController.swift in Sources */,
 				3ECD5EB4E9E865D8130F59FA /* DocumentMode.swift in Sources */,
+				AAA8897A425143E413D7F0F0 /* FolderAccess.swift in Sources */,
 				65D08E8F59A944AD7E2336B6 /* FormattingBar.swift in Sources */,
 				2B2D9136607194062CBCD737 /* L10n.swift in Sources */,
 				6EAF011999683AFE421350C2 /* LineIndex.swift in Sources */,
@@ -2299,7 +2307,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = NO;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -2311,7 +2319,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-unexported_symbol,_$$s9SwiftSoup*",
@@ -2362,11 +2370,11 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = HashmarkThumbnail/Thumbnail.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkThumbnail/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.Thumbnail;
 				PRODUCT_NAME = HashmarkThumbnail;
 				SDKROOT = macosx;
@@ -2377,7 +2385,7 @@
 		20F625930D1EAC106DB6B2EC /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -2389,7 +2397,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-unexported_symbol,_$$s9SwiftSoup*",
@@ -2438,12 +2446,12 @@
 		2436924166DBD699AECAD924 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSThumbnail/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.Thumbnail;
 				PRODUCT_NAME = HashmarkiOSThumbnail;
 				SDKROOT = iphoneos;
@@ -2512,14 +2520,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = HashmarkiOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark;
 				PRODUCT_MODULE_NAME = HashmarkReader;
 				PRODUCT_NAME = Hashmark;
@@ -2570,11 +2578,11 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = HashmarkQuickLook/QuickLook.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkQuickLook/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.QuickLook;
 				PRODUCT_NAME = HashmarkQuickLook;
 				SDKROOT = macosx;
@@ -2587,11 +2595,11 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = HashmarkThumbnail/Thumbnail.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkThumbnail/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.Thumbnail;
 				PRODUCT_NAME = HashmarkThumbnail;
 				SDKROOT = macosx;
@@ -2602,12 +2610,12 @@
 		6304847CA4933DFEEF17C230 /* Direct */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSThumbnail/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.Thumbnail;
 				PRODUCT_NAME = HashmarkiOSThumbnail;
 				SDKROOT = iphoneos;
@@ -2621,11 +2629,11 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = HashmarkThumbnail/Thumbnail.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkThumbnail/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.Thumbnail;
 				PRODUCT_NAME = HashmarkThumbnail;
 				SDKROOT = macosx;
@@ -2703,7 +2711,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Hashmark/Resources/Hashmark.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				HASHMARK_EMBED_CLI = NO;
 				INFOPLIST_FILE = Hashmark/Resources/Info.plist;
@@ -2711,7 +2719,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark;
 				PRODUCT_MODULE_NAME = Hashmark;
 				PRODUCT_NAME = Hashmark;
@@ -2734,7 +2742,7 @@
 		7FF6031475DD0BDBFF016538 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -2746,7 +2754,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-unexported_symbol,_$$s9SwiftSoup*",
@@ -2898,11 +2906,11 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = HashmarkQuickLook/QuickLook.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkQuickLook/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.QuickLook;
 				PRODUCT_NAME = HashmarkQuickLook;
 				SDKROOT = macosx;
@@ -2915,11 +2923,11 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = HashmarkQuickLook/QuickLook.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkQuickLook/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.QuickLook;
 				PRODUCT_NAME = HashmarkQuickLook;
 				SDKROOT = macosx;
@@ -2965,7 +2973,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = NO;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -2977,7 +2985,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-unexported_symbol,_$$s9SwiftSoup*",
@@ -2995,14 +3003,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = HashmarkiOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark;
 				PRODUCT_MODULE_NAME = HashmarkReader;
 				PRODUCT_NAME = Hashmark;
@@ -3015,12 +3023,12 @@
 		C6F8EE76357C836C4D57A769 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HashmarkiOSThumbnail/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark.Thumbnail;
 				PRODUCT_NAME = HashmarkiOSThumbnail;
 				SDKROOT = iphoneos;
@@ -3035,7 +3043,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Hashmark/Resources/Hashmark-Direct.entitlements";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				HASHMARK_EMBED_CLI = YES;
 				INFOPLIST_FILE = Hashmark/Resources/Info.plist;
@@ -3043,7 +3051,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark;
 				PRODUCT_MODULE_NAME = Hashmark;
 				PRODUCT_NAME = Hashmark;
@@ -3057,7 +3065,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = NO;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -3069,7 +3077,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-unexported_symbol,_$$s9SwiftSoup*",
@@ -3086,14 +3094,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = HashmarkiOS/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark;
 				PRODUCT_MODULE_NAME = HashmarkReader;
 				PRODUCT_NAME = Hashmark;
@@ -3145,7 +3153,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Hashmark/Resources/Hashmark-Debug.entitlements";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				HASHMARK_EMBED_CLI = YES;
 				INFOPLIST_FILE = Hashmark/Resources/Info.plist;
@@ -3153,7 +3161,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.toddw.Hashmark;
 				PRODUCT_MODULE_NAME = Hashmark;
 				PRODUCT_NAME = Hashmark;
@@ -3200,7 +3208,7 @@
 		F78793DBFC4CDD43BC0A6845 /* Direct */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEFINES_MODULE = YES;
 				DYLIB_COMPATIBILITY_VERSION = 1;
 				DYLIB_CURRENT_VERSION = 1;
@@ -3212,7 +3220,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-Wl,-unexported_symbol,_$$s9SwiftSoup*",

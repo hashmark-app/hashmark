@@ -12,9 +12,12 @@
 #     empty (the extension then draws its plain-text fallback, as designed). They pass on the
 #     iOS 17.4 simulator on a Mac.
 # A failed test is retried up to twice (-retry-tests-on-failure): WebKit on these GPU-less VMs
-# now and then doesn't load or scroll a page in time (preview-only Find scrolled the match into
-# view in 3 of 5 runs; the iOS reader's page load also missed once). A real regression fails
-# all three tries; a retried pass shows in the log.
+# now and then doesn't load a page in time (the iOS reader's page load missed once). A real
+# regression fails all three tries; a retried pass shows in the log.
+# Except the preview-only Find tests: never retried, and run 10 times in a step of their own.
+# (Their first Find Next used to leave the match off screen now and then on this runner: the
+# page was laid out below the find bar only after WebKit had revealed the match. Fixed in
+# PreviewFindHost; these runs keep it fixed.)
 # The Find Next tests run here on purpose: the runner is macOS 27.0.1, where the find bars use
 # the plain (not incremental) find (FindBarSupport).
 # LiveReloadTests run without their 150 ms bar (HASHMARK_NO_LATENCY_BARS, below): GitHub's image
@@ -63,7 +66,17 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-unit.xcresult \
             -only-testing:HashmarkTests -retry-tests-on-failure -test-iterations 3 \
-            -skip-testing:HashmarkTests/OpenPerformanceTests
+            -skip-testing:HashmarkTests/OpenPerformanceTests \
+            -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode \
+            -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyModeWithThePlainFindBar
+
+      - name: Preview-only Find, 10 runs, no retries
+        run: |
+          xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
+            -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+            -resultBundlePath build/mac-preview-find.xcresult -test-iterations 10 \
+            -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode \
+            -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyModeWithThePlainFindBar
 
       - name: Direct build (the direct download's configuration, ad-hoc signed)
         run: |

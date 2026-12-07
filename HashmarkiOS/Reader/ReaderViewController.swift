@@ -1,5 +1,6 @@
 import HashmarkCore
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// One document: its Markdown source in the editor, its rendered preview, or both side by side
@@ -9,7 +10,7 @@ import WebKit
 /// images are turned on (its Content-Security-Policy), and links open outside. While editing, the
 /// preview follows the text a moment after typing pauses, and in Split it follows the editor's
 /// scroll position.
-final class ReaderViewController: UIViewController, WKNavigationDelegate, UITextViewDelegate {
+final class ReaderViewController: UIViewController, WKNavigationDelegate, UITextViewDelegate, UIDocumentPickerDelegate {
     let document: MarkdownFileDocument
     private let schemeHandler = PreviewSchemeHandler()
     private(set) var webView: WKWebView!
@@ -203,8 +204,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         // No symbol image: the menu exposes it as its own image and speaks the name "photo".
         let remote = UIAction(title: L10n.text("Load Remote Images"),
                               state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
-            ReaderSettings.loadsRemoteImages.toggle()
-            self?.loadPage()
+            self?.setLoadsRemoteImages(!ReaderSettings.loadsRemoteImages)
         }
         remote.accessibilityHint = L10n.text("Images from the web load only when this is on.")
         var find: [UIMenuElement] = [UIAction(title: L10n.text("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
@@ -451,6 +451,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         }
     }
 
+    /// Turns Load Remote Images on or off; the page reloads where it was.
+    func setLoadsRemoteImages(_ on: Bool) {
+        ReaderSettings.loadsRemoteImages = on
+        loadPage()
+    }
+
     // MARK: Rendering
 
     /// Renders the text in the background, then shows it (and draws any diagrams, then renders again).
@@ -480,21 +486,22 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     @objc private func diagramsRendered() {
         guard let rendered, !rendered.pendingDiagrams.isEmpty, MermaidRenderer.shared.isIdle else { return }
-        if pageIsLoaded { return render() } // replaced in place: the reading position stays
-        // Keep the reading position across the reload.
-        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
-            self?.pendingScrollY = try? result.get() as? Double
-            self?.render()
-        }
+        render()
     }
 
+    /// Loads the page for the latest rendering. When one is showing already (a setting changed,
+    /// diagrams finished, WebKit's process restarted), the new page opens where the reader was.
     private func loadPage() {
         guard let rendered else { return }
         pageIsLoaded = false
-        schemeHandler.setDocumentDirectory(document.fileURL.deletingLastPathComponent())
+        if pagesLoaded > 0, pendingScrollY == nil { keepPosition() }
+        let folder = document.fileURL.deletingLastPathComponent()
+        schemeHandler.setDocumentDirectory(folder)
         schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
         schemeHandler.themeCSS = ReaderPage.css + MathSpeech.css
-        schemeHandler.body = ReaderPage.body(of: rendered)
+        needsFolderAccess = FolderAccess.referencesLocalFiles(document.text) && !FolderAccess.canRead(folder)
+        schemeHandler.body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")
+            + ReaderPage.body(of: rendered)
         webView.load(URLRequest(url: schemeHandler.templateURL))
     }
 
@@ -502,7 +509,15 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     /// JavaScript stays off). Falls back to loading the page if that isn't possible.
     private func replaceContent() {
         guard let rendered else { return }
-        let body = ReaderPage.body(of: rendered)
+        let folder = document.fileURL.deletingLastPathComponent()
+        let needsFolder = FolderAccess.referencesLocalFiles(document.text) && !FolderAccess.canRead(folder)
+        if needsFolder != needsFolderAccess {
+            // The folder note comes or goes: load the page again (where the reader was) so
+            // what's shown and the state agree.
+            return loadPage()
+        }
+        let body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")
+            + ReaderPage.body(of: rendered)
         schemeHandler.body = body // what a reload shows
         let script = """
         const content = document.getElementById("mdr-content");
@@ -542,6 +557,51 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         window.scrollTo(0, Math.max(0, y - 8));
         """
         webView.callAsyncJavaScript(script, arguments: ["line": line, "atBottom": atBottom], in: nil, in: .defaultClient) { _ in }
+    }
+
+    /// Remembers where the page showing is scrolled, for the next page to open there. The page
+    /// says (asked before the next load, so the old page answers): the scroll view can lag a
+    /// scroll made in the page (an outline jump). The scroll view's own offset stands in until
+    /// then, and when the page's process has gone.
+    private func keepPosition() {
+        pendingScrollY = pageScrollY
+        positionRequest += 1
+        let request = positionRequest
+        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, request == self.positionRequest, self.pendingScrollY != nil,
+                  let y = try? result.get() as? Double else { return }
+            self.pendingScrollY = y
+        }
+    }
+    private var positionRequest = 0
+
+    /// How far the page is scrolled, in page points (its window.scrollY), from the scroll view.
+    private var pageScrollY: Double {
+        let scrollView = webView.scrollView
+        return max(0, Double((scrollView.contentOffset.y + scrollView.adjustedContentInset.top) / max(scrollView.zoomScale, 0.01)))
+    }
+
+    // MARK: Folder access
+
+    /// The document points at files beside it that the reader can't read (the page says so).
+    private(set) var needsFolderAccess = false
+
+    /// The folder picker last asked for (tests).
+    private(set) weak var folderPicker: UIDocumentPickerViewController?
+
+    /// The folder note's link: the folder picker, opened at the document's folder.
+    func askForFolderAccess() {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+        picker.directoryURL = document.fileURL.deletingLastPathComponent()
+        picker.delegate = self
+        folderPicker = picker
+        present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let chosen = urls.first else { return }
+        FolderAccess.remember(chosen)
+        loadPage() // where the reader was; the note stays if the folder chosen isn't the note's
     }
 
     // MARK: Outline
@@ -614,6 +674,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         case .openOutside(let url):
             decisionHandler(.cancel)
             UIApplication.shared.open(url)
+        case .allowFolderAccess:
+            decisionHandler(.cancel)
+            askForFolderAccess()
         case .ignore: decisionHandler(.cancel)
         }
     }

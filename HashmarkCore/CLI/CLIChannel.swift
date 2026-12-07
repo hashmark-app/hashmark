@@ -16,8 +16,19 @@ public enum CLIChannel {
     }
 
     /// Set in the environment of an app the tool launched only to do a job (an export): the app
-    /// then opens no untitled window at launch.
+    /// then opens no untitled window at launch, and is not brought forward.
     public static let backgroundLaunchVariable = "HASHMARK_CLI_BACKGROUND"
+
+    /// Set in the environment of an app the tool launched for a request (open, pipe, or export).
+    /// A request always follows, so AppKit should not also open an untitled document at launch.
+    public static let cliLaunchVariable = "HASHMARK_CLI_LAUNCH"
+
+    /// Whether a new process with this environment should open an untitled document at launch.
+    public static func shouldOpenUntitledFile(environment: [String: String]) -> Bool {
+        if environment[backgroundLaunchVariable] != nil { return false }
+        if environment[cliLaunchVariable] != nil { return false }
+        return environment["MDR_OPEN_FILE"] == nil && environment["HASHMARK_SELFTEST"] == nil
+    }
 
     public enum Key {
         public static let token = "token"

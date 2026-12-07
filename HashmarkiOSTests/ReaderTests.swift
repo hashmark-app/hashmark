@@ -132,4 +132,129 @@ final class ReaderTests: XCTestCase {
         reader.scroll(to: try XCTUnwrap(reader.rendered?.headings.last))
         XCTAssertTrue(spin(until: { (page("return window.scrollY") as? Double ?? 0) > before + 100 }, timeout: 5), "outline jump")
     }
+
+    // MARK: Reloads
+
+    private func showReader(_ markdown: String) throws -> ReaderViewController {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Reader-\(UUID().uuidString).md")
+        try Data(markdown.utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url))
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+        return reader
+    }
+
+    private func page(_ reader: ReaderViewController, _ script: String) -> Any? {
+        var result: Any?, done = false
+        reader.webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) { result = try? $0.get(); done = true }
+        _ = spin(until: { done }, timeout: 10)
+        return result
+    }
+
+    /// Turning Load Remote Images on or off reloads the page (its Content-Security-Policy
+    /// changes); it opens where the reader was, not back at the top.
+    func testLoadRemoteImagesKeepsTheReadingPosition() throws {
+        let previous = ReaderSettings.loadsRemoteImages
+        ReaderSettings.loadsRemoteImages = false
+        addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
+        let filler = (1...200).map { "Paragraph \($0) of filler text, long enough to wrap onto a second line on a phone." }
+        let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
+        func scrollY() -> Double { page(reader, "return window.scrollY") as? Double ?? -1 }
+
+        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+        XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 1 }, timeout: 5), "scrolled down: \(scrollY())")
+        for on in [true, false] {
+            let loaded = reader.pagesLoaded
+            reader.setLoadsRemoteImages(on)
+            XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "reloaded")
+            XCTAssertEqual(page(reader, "return document.body.classList.contains('mdr-remote-off')") as? Bool, !on,
+                           "the new page has remote images \(on ? "on" : "off")")
+            XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 2 }, timeout: 5),
+                          "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY())")
+        }
+    }
+
+    // MARK: Files beside the note
+
+    /// A one-second H.264 video, 64 × 64 (10 frames; made with AVAssetWriter on a Mac: encoding
+    /// one here was slow to start on CI's simulator).
+    private static let videoBase64 = """
+    AAAAHGZ0eXBtcDQyAAAAAWlzb21tcDQxbXA0MgAAAAFtZGF0AAAAAAAAAfcAAAA1BgUtR1ZK3FxMQz+U78URPNFDqAEAAAMAAQMA
+    AAMAAQIAAeYACwAAAwAAAwACoNAMA5E/AYAAAABCJbggH94I5Uz/gswem1DbsxXjonrQARKPDP577/GSeFuAuF+IF7dnM2rw+ngo
+    TEDJBgAAF5QK//gGTCPok4aQl7fhAAAAJSHhEF/+QA0dH/7DxWfGmsIZsIXOUZPva1yUxnCb+KAAkKBb+zgAAAAgIaiChL/9LnYh
+    w/9nEbHZaS4OrL63VIT5q8YAH/GUtkAAAAAmAajBj//+JAo/C85srttK9lO+IZmZWmcnP+ah+v3H/owAUfpuWsAAAAAmAajDj//+
+    6PphH2DlzZX02U74jESw4fP6nY/z927D2cgAhWzb8YAAAAAoIeMhoiX//lMJVJ//xyf9TY9Y+M2RaaZ1lo+0UHgyjY20+AB/LFvE
+    GAAAABchqQaEv0lLBV5wMyRlsjX6ScQATCOkOQAAACcBqUWJP/rJ3890j+2ToQ75AVy2HLSWuW3dhFej39WEh2QAYeUxpMAAAAAk
+    AalHiT/htkPOl5Hah/56AldDyaNdZ19IGUv6WVBgAGTkipJAAAAAKSHlJaIl//5TCVSf/8eJ/1Lj/X52bGiCsUs9e+KLeEJvWuJY
+    ACcrZStqAAADTG1vb3YAAABsbXZoZAAAAADnOlFZ5zpRWQAAAlgAAAJYAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAA
+    AQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAALYdHJhawAAAFx0a2hkAAAAAec6UVnnOlFZ
+    AAAAAQAAAAAAAAJYAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAQAAAAAAA
+    JGVkdHMAAAAcZWxzdAAAAAAAAAABAAACWAAAAHgAAQAAAAACUG1kaWEAAAAgbWRoZAAAAADnOlFZ5zpRWQAAAlgAAAJYVcQAAAAA
+    ADFoZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAQ29yZSBNZWRpYSBWaWRlbwAAAAH3bWluZgAAABR2bWhkAAAAAQAAAAAAAAAA
+    AAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABt3N0YmwAAAChc3RzZAAAAAAAAAABAAAAkWF2YzEAAAAAAAAA
+    AQAAAAAAAAAAAAAAAAAAAAAAQABAAEgAAABIAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY//8AAAAn
+    YXZjQwFkAAv/4QAMJ2QAC6xWUMN4EGEUAQAEKO48sP34+AAAAAAKZmllbAEAAAAACmNocm0AAAAAABhzdHRzAAAAAAAAAAEAAAAK
+    AAAAPAAAAGBjdHRzAAAAAAAAAAoAAAABAAAAeAAAAAEAAAEsAAAAAQAAAHgAAAABAAAAAAAAAAEAAAA8AAAAAQAAASwAAAABAAAA
+    eAAAAAEAAAAAAAAAAQAAADwAAAABAAAAeAAAABRzdHNzAAAAAAAAAAEAAAABAAAAFnNkdHAAAAAAIBAQGBgQEBgYEAAAABxzdHNj
+    AAAAAAAAAAEAAAABAAAACgAAAAEAAAA8c3RzegAAAAAAAAAAAAAACgAAAH8AAAApAAAAJAAAACoAAAAqAAAALAAAABsAAAArAAAA
+    KAAAAC0AAAAUc3RjbwAAAAAAAAABAAAALA==
+    """
+
+    /// A video beside the note (Files grants the note alone): the page says the folder is needed,
+    /// its link opens the folder picker at that folder, and once the folder is granted the page
+    /// reloads without the note and the video loads.
+    func testVideoBesideTheNoteNeedsItsFolderThenPlays() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Surf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let video = try XCTUnwrap(Data(base64Encoded: Self.videoBase64, options: .ignoreUnknownCharacters))
+        try video.write(to: folder.appendingPathComponent("surf-clip.mp4"))
+        let note = folder.appendingPathComponent("Video-in-Markdown.md")
+        try Data("# Video\n\n![Surf clip](surf-clip.mp4)\n".utf8).write(to: note)
+        XCTAssertTrue(FolderAccess.referencesLocalFiles("![Surf clip](surf-clip.mp4)"))
+        XCTAssertFalse(FolderAccess.referencesLocalFiles("![Surf](https://example.com/surf.mp4) [top](#video)"))
+
+        var granted = false
+        FolderAccess.readableForTesting = { _ in granted }
+        addTeardownBlock { FolderAccess.readableForTesting = nil }
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: note))
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+
+        XCTAssertTrue(reader.needsFolderAccess)
+        let link = page(reader, "const a = document.querySelector('.mdr-folder-note a'); return a ? a.getAttribute('href') : null") as? String
+        XCTAssertEqual(link, ReaderPage.allowFolderURL.absoluteString, "the note asks for the folder")
+        XCTAssertEqual((page(reader, "return document.querySelector('.mdr-folder-note').textContent") as? String)?
+            .contains(folder.lastPathComponent), true, "it names the folder")
+        let pageURL = try XCTUnwrap(reader.webView.url)
+        XCTAssertEqual(ReaderPage.action(for: ReaderPage.allowFolderURL, pageURL: pageURL, isTap: true), .allowFolderAccess)
+        XCTAssertEqual(ReaderPage.action(for: ReaderPage.allowFolderURL, pageURL: pageURL, isTap: false), .ignore)
+
+        reader.askForFolderAccess()
+        let picker = try XCTUnwrap(reader.folderPicker, "the folder picker")
+        XCTAssertEqual(picker.directoryURL?.standardizedFileURL, folder.standardizedFileURL, "opened at the note's folder")
+        // It comes up a moment later on iOS 27 (it's another process's view); put it away again.
+        if spin(until: { reader.presentedViewController === picker }, timeout: 10) {
+            var dismissed = false
+            reader.dismiss(animated: false) { dismissed = true }
+            XCTAssertTrue(spin(until: { dismissed }, timeout: 5))
+        }
+
+        granted = true
+        let loaded = reader.pagesLoaded
+        reader.documentPicker(picker, didPickDocumentsAt: [folder])
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "reloaded")
+        XCTAssertFalse(reader.needsFolderAccess)
+        XCTAssertEqual(page(reader, "return document.querySelectorAll('.mdr-folder-note').length") as? Int, 0, "no note")
+        XCTAssertTrue(spin(until: {
+            (self.page(reader, "const v = document.querySelector('video'); return v && !v.error ? v.readyState : -1") as? Int ?? -1) >= 1
+        }, timeout: 15), "the video beside the note loads: \(page(reader, "const v = document.querySelector('video'); return v ? [v.readyState, v.error && v.error.code, v.currentSrc].join(' ') : 'none'") ?? "nil")")
+    }
 }
