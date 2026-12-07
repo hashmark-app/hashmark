@@ -1,6 +1,6 @@
 # Hashmark
 
-> Hashmark ("Hashmark: Markdown Editor") is a free, open-source (MIT) native macOS app for writing, editing, viewing and printing Markdown, built with AppKit and WebKit. It requires macOS 14 or later, has no ads, no account and no tracking, opens untrusted files safely, and makes no network requests unless you ask. It is not on the Mac App Store yet; the source is on GitHub.
+> Hashmark ("Hashmark: Markdown Editor") is a free, open-source (MIT) native macOS app for writing, editing, viewing and printing Markdown, built with AppKit and WebKit. It requires macOS 14 or later, has no ads, no account and no tracking, opens untrusted files safely, and makes no network requests unless you ask. It is not on the Mac App Store yet. The Mac app is a direct download and a Homebrew cask; a reader is on the iOS App Store. The source is on GitHub.
 
 Key facts, from the repository:
 
@@ -21,12 +21,10 @@ Key facts, from the repository:
 
 ## Command line
 
-Install the hashmark command (https://hashmarkmd.com/cli): `curl -fsSL https://hashmarkmd.com/install-cli.sh | sh`. It's a small script, separate from the App Store app, that puts `hashmark` in /usr/local/bin or ~/.local/bin. Then:
+The full `hashmark` command ships with the Mac app (https://hashmarkmd.com/cli). Install both with Homebrew: `brew install --cask hashmark-app/tap/hashmark`. Or download the app and choose Hashmark ▸ Install Command Line Tool…, which links `/usr/local/bin/hashmark` to the tool inside the app. Then:
 
 - `hashmark file.md`: open a file (or several) in Hashmark
 - `hashmark`: open Hashmark
-
-A full command line tool, with editing and conversion, comes later through Homebrew.
 
 ## Support
 

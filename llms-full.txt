@@ -65,13 +65,13 @@ Every release must pass Hashmark's own open-time scripts: a warm open under 200 
 
 Paste this into Terminal (details: https://hashmarkmd.com/cli):
 
-    curl -fsSL https://hashmarkmd.com/install-cli.sh | sh
+    brew install --cask hashmark-app/tap/hashmark
 
 Then:
 
     hashmark README.md
 
-A full command line tool, with editing and conversion, comes later through Homebrew.
+The full command, with conversion and its MCP server, installs with the Homebrew cask, or from Hashmark ▸ Install Command Line Tool… after you install the Mac app.
 
 ### Open source
 

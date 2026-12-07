@@ -57,20 +57,15 @@
     <h1 id="cli-title">The hashmark command</h1>
     <p class="effective">For Hashmark on the Mac</p>
     <div class="body">
-      <p>Open Markdown files in Hashmark from your terminal. Type <code>hashmark README.md</code> to open a file, or <code>hashmark</code> on its own to open the app. Relative paths, spaces in names and Tab completion work as in any other command.</p>
+      <p>Open Markdown files in Hashmark from your terminal. Type <code>hashmark README.md</code> to open a file, or <code>hashmark</code> on its own to open the app. Relative paths, spaces in names and Tab completion work as in any other command. The full command also handles conversion and includes an MCP&nbsp;server.</p>
       <div class="code" role="group" aria-labelledby="cli-install">
-        <p class="code-title" id="cli-install">Install</p>
-        <p class="code-step">Paste this into Terminal:</p>
-<pre><code>curl -fsSL https://hashmarkmd.com/install-cli.sh | sh</code></pre>
+        <p class="code-title" id="cli-install">Install with Homebrew</p>
+        <p class="code-step">This installs the Mac app and the <code>hashmark</code> command:</p>
+<pre><code>brew install --cask hashmark-app/tap/hashmark</code></pre>
       </div>
-      <p>It puts the command in <code>/usr/local/bin</code> if you can write there, and otherwise in <code>~/.local/bin</code>. It never asks for an administrator password. If that folder isn't on your PATH yet, the installer says so. For <code>~/.local/bin</code>, add it like this, then open a new terminal window:</p>
-      <div class="code" role="group" aria-labelledby="cli-path">
-        <p class="code-title" id="cli-path">Add ~/.local/bin to your PATH</p>
-<pre><code>echo 'export PATH="$HOME/.local/bin:$PATH"' &gt;&gt; ~/.zshrc</code></pre>
-      </div>
-      <p>The command is a short shell script that asks macOS to open the files with Hashmark. It isn't part of the App Store app, and Hashmark needs to be installed for it to work. Read it before you install it: <a href="https://github.com/hashmark-app/hashmark/blob/main/cli/hashmark">the hashmark script</a> and <a href="https://github.com/hashmark-app/hashmark/blob/main/cli/install-cli.sh">the installer</a>.</p>
-      <p>To remove it: <code>rm "$(command -v hashmark)"</code></p>
-      <p>A full command line tool, with editing and conversion, comes later through Homebrew.</p>
+      <p>Or <a href="https://github.com/hashmark-app/hashmark/releases/latest/download/Hashmark.dmg">download Hashmark</a>, drag it to Applications, open it, and choose Hashmark ▸ Install Command Line Tool…, which links <code>/usr/local/bin/hashmark</code> to the tool inside the app.</p>
+      <p>To remove a Homebrew install: <code>brew uninstall --cask hashmark</code>. To remove a copy installed from the app: Hashmark ▸ Uninstall Command Line Tool…</p>
+      <p>A smaller script that only opens files in an already-installed Hashmark is still available at <a href="/install-cli.sh">install-cli.sh</a>. It does not include conversion or the MCP server. Read it first: the <a href="https://github.com/hashmark-app/hashmark/blob/main/cli/hashmark">hashmark script</a> and the <a href="https://github.com/hashmark-app/hashmark/blob/main/cli/install-cli.sh">installer</a>.</p>
     </div>
   </div>
 </section>
