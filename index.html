@@ -102,6 +102,13 @@
       View on GitHub
     </a>
   </div>
+  <div class="brew" role="group" aria-labelledby="brew-label">
+    <p class="brew-label" id="brew-label">Or install with Homebrew</p>
+    <div class="brew-cmd">
+      <code id="brew-command">brew install --cask hashmark-app/tap/hashmark</code>
+      <button class="brew-copy" type="button" data-copy="brew-command" aria-label="Copy the Homebrew install command" hidden>Copy</button>
+    </div>
+  </div>
   <p class="fine">Free. No ads, no account, no tracking. Requires macOS&nbsp;14 or later. Universal&nbsp;app.</p>
   <figure class="shot hero-shot">
     <picture>
@@ -277,5 +284,21 @@ hashmark README.md</code></pre>
     <p class="legal">Copyright © 2026 Todd Williams. Hashmark collects no data. Mac and Mac App Store are trademarks of Apple&nbsp;Inc.</p>
   </div>
 </footer>
+<script>
+(function () {
+  var b = document.querySelector('.brew-copy');
+  if (!b || !navigator.clipboard) return;
+  b.hidden = false;
+  var t;
+  b.addEventListener('click', function () {
+    var text = document.getElementById(b.getAttribute('data-copy')).textContent;
+    navigator.clipboard.writeText(text).then(function () {
+      b.textContent = 'Copied';
+      clearTimeout(t);
+      t = setTimeout(function () { b.textContent = 'Copy'; }, 2000);
+    });
+  });
+})();
+</script>
 </body>
 </html>

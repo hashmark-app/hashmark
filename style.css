@@ -287,3 +287,25 @@ kbd {
 /* Gradient text: negative tracking pulls the last glyph past the box and the clipped background cuts it off. Pad the box out and pull the spacing back. */
 .big, .story-stat b, .stats dd b { padding-right: 0.08em; margin-right: -0.08em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .promise { padding-right: 0.06em; padding-bottom: 0.06em; }
+
+/* ---------- Homebrew command (hero) ---------- */
+.brew { margin: 28px auto 0; max-width: 100%; }
+.brew-label { font-size: 14px; font-weight: 600; color: var(--text-3); letter-spacing: -0.01em; }
+.brew-cmd {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin-top: 10px;
+  padding: 6px 6px 6px 22px; border-radius: 999px;
+  background: var(--code-bg); border: 1px solid var(--line); color: #f5f5f7;
+}
+.brew-cmd code { min-width: 0; font-size: 15px; letter-spacing: 0; white-space: nowrap; overflow-x: auto; user-select: all; -webkit-user-select: all; scrollbar-width: none; }
+.brew-cmd code::-webkit-scrollbar { display: none; }
+.brew-copy {
+  flex: none; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: rgba(255,255,255,.14); color: #fff; font: 600 14px/1 var(--font); letter-spacing: -0.01em; cursor: pointer;
+  transition: background-color .2s;
+}
+.brew-copy:hover { background: rgba(255,255,255,.24); }
+.brew-copy[hidden] { display: none; }
+@media (max-width: 734px) {
+  .brew-cmd { padding-left: 16px; }
+  .brew-cmd code { font-size: 12.5px; }
+}
