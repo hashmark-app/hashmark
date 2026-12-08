@@ -87,6 +87,7 @@
       let moved = 0;
       for (const [block, height] of above) if (block.isConnected) moved += block.getBoundingClientRect().height - height;
       if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+      if (findState) refreshFindHighlights();
       const ms = performance.now() - t0;
       mathStats.batches++; mathStats.nodes += batch.length; mathStats.ms += ms; mathStats.max = Math.max(mathStats.max, ms);
     }).catch(() => {}).finally(() => { mathInFlight = false; checkMath(); });
@@ -198,6 +199,252 @@
   }, true);
 
   let pending = null; // pieces of a large page being handed over (receivePart)
+  // ---- Find highlights in the preview ---------------------------------------------
+  // The app draws every find match (and the current one) from rectangles WebKit reports for
+  // the page as it was when the search ran. When the page's content is replaced (a background
+  // reload, a re-render after an edit) or reflows (math, diagrams), those rectangles are stale,
+  // so the matches are found again here, in the new content. The current match is the new
+  // match nearest to where the old current match was, mapped through the text change.
+  // (The same rules as FindMatchLogic.swift.)
+  let findState = null; // { query, caseInsensitive, matching, current: offset|null, text, matches }
+  let findRefreshQueued = false;
+  const CURRENT_BOX = "position:absolute;border-radius:4px;background:rgba(255,149,0,0.55);box-shadow:0 0 0 2px rgba(230,120,0,0.9)";
+
+  // The content's text nodes in order, with where each starts in the joined text (UTF-16).
+  function pageText() {
+    const root = content();
+    const nodes = [];
+    let text = "";
+    if (!root) return { nodes, text };
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      nodes.push({ node, start: text.length });
+      text += node.nodeValue;
+    }
+    return { nodes, text };
+  }
+
+  function nodeAt(index, nodes) {
+    let lo = 0, hi = nodes.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (nodes[mid].start <= index) lo = mid; else hi = mid - 1;
+    }
+    return nodes[lo];
+  }
+
+  function rangeFor(start, end, nodes) {
+    if (!nodes.length) return null;
+    const a = nodeAt(start, nodes), b = nodeAt(Math.max(start, end - 1), nodes);
+    const range = doc.createRange();
+    try {
+      range.setStart(a.node, start - a.start);
+      range.setEnd(b.node, end - b.start);
+    } catch (_) { return null; }
+    return range;
+  }
+
+  const wordChar = /[\p{L}\p{N}_]/u;
+  function isWordAt(text, i) {
+    if (i < 0 || i >= text.length) return false;
+    let c = text[i];
+    const code = text.charCodeAt(i);
+    if (code >= 0xDC00 && code <= 0xDFFF && i > 0) c = text.slice(i - 1, i + 1);
+    else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < text.length) c = text.slice(i, i + 2);
+    return wordChar.test(c);
+  }
+
+  function folded(s) {
+    const f = s.toLowerCase();
+    return f.length === s.length ? f : s;
+  }
+
+  // Non-overlapping matches of `query` in `text`, in order: [{ start, end }].
+  function findInText(text, query, caseInsensitive, matching) {
+    const result = [];
+    if (!query || text.length < query.length) return result;
+    const hay = caseInsensitive ? folded(text) : text;
+    const q = caseInsensitive ? folded(query) : query;
+    let from = 0;
+    while (from + q.length <= hay.length) {
+      const at = hay.indexOf(q, from);
+      if (at < 0) break;
+      const end = at + q.length;
+      const startsWord = at === 0 || !isWordAt(text, at - 1);
+      const endsWord = end >= text.length || !isWordAt(text, end);
+      const ok = matching === 1 ? startsWord : matching === 3 ? endsWord : matching === 2 ? startsWord && endsWord : true;
+      if (ok) result.push({ start: at, end });
+      from = end;
+    }
+    return result;
+  }
+
+  function commonAffixes(a, b) {
+    const limit = Math.min(a.length, b.length);
+    let prefix = 0;
+    while (prefix < limit && a.charCodeAt(prefix) === b.charCodeAt(prefix)) prefix++;
+    if (prefix > 0 && prefix < limit) {
+      const c = a.charCodeAt(prefix - 1);
+      if (c >= 0xD800 && c <= 0xDBFF) prefix--;
+    }
+    let suffix = 0;
+    while (suffix < limit - prefix && a.charCodeAt(a.length - 1 - suffix) === b.charCodeAt(b.length - 1 - suffix)) suffix++;
+    if (suffix > 0 && suffix < limit - prefix) {
+      const c = a.charCodeAt(a.length - suffix);
+      if (c >= 0xDC00 && c <= 0xDFFF) suffix--;
+    }
+    return { prefix, suffix };
+  }
+
+  function mapOffset(offset, oldText, newText) {
+    const { prefix, suffix } = commonAffixes(oldText, newText);
+    if (offset <= prefix) return offset;
+    const oldEnd = oldText.length - suffix, newEnd = newText.length - suffix;
+    if (offset >= oldEnd) return offset + (newEnd - oldEnd);
+    return newEnd;
+  }
+
+  function nearestMatch(offset, matches) {
+    let best = -1;
+    matches.forEach((m, i) => {
+      if (best < 0 || Math.abs(m.start - offset) < Math.abs(matches[best].start - offset)) best = i;
+    });
+    return best;
+  }
+
+  // The match (index) under a highlight box WebKit reported, or -1.
+  function matchUnderBox(box, page, matches) {
+    const x = box[0] + Math.min(3, box[2] / 2), y = box[1] + box[3] / 2;
+    let pos = null;
+    if (doc.caretPositionFromPoint) {
+      const p = doc.caretPositionFromPoint(x - window.scrollX, y - window.scrollY);
+      if (p && p.offsetNode && p.offsetNode.nodeType === 3) pos = { node: p.offsetNode, offset: p.offset };
+    } else if (doc.caretRangeFromPoint) {
+      const p = doc.caretRangeFromPoint(x - window.scrollX, y - window.scrollY);
+      if (p && p.startContainer.nodeType === 3) pos = { node: p.startContainer, offset: p.startOffset };
+    }
+    if (!pos) return -1;
+    const entry = page.nodes.find((e) => e.node === pos.node);
+    if (!entry) return -1;
+    const offset = entry.start + pos.offset;
+    let inside = matches.findIndex((m) => m.start <= offset && offset < m.end);
+    if (inside >= 0) return inside;
+    // Just past the match's end (the point is at the box's left edge plus a little).
+    inside = matches.findIndex((m) => m.end === offset);
+    return inside;
+  }
+
+  function findLayer() {
+    let layer = getById.call(doc, "mdr-find-layer");
+    if (!layer) {
+      layer = doc.createElement("div");
+      layer.id = "mdr-find-layer";
+      layer.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483646";
+      doc.documentElement.appendChild(layer);
+    }
+    return layer;
+  }
+
+  function boxStyle(rect, pad) {
+    return `position:absolute;left:${rect.left + window.scrollX - pad}px;top:${rect.top + window.scrollY - pad}px;` +
+      `width:${rect.width + 2 * pad}px;height:${rect.height + 2 * pad}px;`;
+  }
+
+  // Draws the matches from ranges in the page; `boxes` (WebKit's rectangles) are used instead
+  // when given.
+  function drawFindHighlights(page, boxes) {
+    const state = findState;
+    if (!state || (!state.matches.length && !boxes)) {
+      const old = getById.call(doc, "mdr-find-layer");
+      if (old) old.remove();
+      return;
+    }
+    const layer = findLayer();
+    const children = [];
+    const add = (rects, pad, style, id) => {
+      rects.forEach((r) => {
+        if (!(r.width > 0 || r.height > 0)) return;
+        const box = doc.createElement("div");
+        if (id) box.id = id;
+        box.style.cssText = boxStyle(r, pad) + style;
+        children.push(box);
+      });
+    };
+    if (boxes) {
+      boxes.forEach(([x, y, w, h]) => {
+        const box = doc.createElement("div");
+        box.style.cssText = `position:absolute;left:${x - 1}px;top:${y - 1}px;width:${w + 2}px;height:${h + 2}px;` +
+          "border-radius:3px;background:rgba(255,212,0,0.40)";
+        children.push(box);
+      });
+    } else {
+      state.matches.forEach((m) => {
+        const range = rangeFor(m.start, m.end, page.nodes);
+        if (range) add(Array.from(range.getClientRects()), 1, "border-radius:3px;background:rgba(255,212,0,0.40)");
+      });
+    }
+    if (state.current !== null && state.matches[state.current]) {
+      const m = state.matches[state.current];
+      const range = rangeFor(m.start, m.end, page.nodes);
+      if (range) {
+        const rects = Array.from(range.getClientRects());
+        if (rects.length) {
+          const union = rects.reduce((u, r) => ({
+            left: Math.min(u.left, r.left), top: Math.min(u.top, r.top),
+            right: Math.max(u.right, r.right), bottom: Math.max(u.bottom, r.bottom),
+          }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+          add([{ left: union.left, top: union.top, width: union.right - union.left, height: union.bottom - union.top }],
+              2, "border-radius:4px;background:rgba(255,149,0,0.55);box-shadow:0 0 0 2px rgba(230,120,0,0.9)", "mdr-find-current");
+        }
+      }
+    }
+    layer.replaceChildren(...children);
+  }
+
+  // Picks the current match among `matches` (in `page`): the same one if the text is unchanged,
+  // otherwise the new match nearest to where the old current match was, mapped through the change.
+  function pickCurrent(state, page, matches) {
+    if (!state.hadCurrent || !matches.length) return null;
+    if (state.text === page.text && state.current !== null && state.current < matches.length) return state.current;
+    const i = nearestMatch(mapOffset(state.currentOffset, state.text, page.text), matches);
+    return i >= 0 ? i : null;
+  }
+
+  function rememberCurrent(state, page, matches, current) {
+    state.current = current;
+    if (current !== null) {
+      state.hadCurrent = true;
+      state.currentOffset = matches[current].start;
+      state.text = page.text;
+    } else if (matches.length || !state.hadCurrent) {
+      // Matches, none current: nothing to remember. No matches: keep the old position.
+      state.text = page.text;
+    }
+  }
+
+  // Finds the matches again in the current content and redraws them.
+  function refreshFindHighlights() {
+    if (!findState) return;
+    const page = pageText();
+    const state = findState;
+    const matches = findInText(page.text, state.query, state.caseInsensitive, state.matching);
+    const current = pickCurrent(state, page, matches);
+    state.matches = matches;
+    rememberCurrent(state, page, matches, current);
+    drawFindHighlights(page, null);
+  }
+
+  function queueFindRefresh() {
+    if (!findState || findRefreshQueued) return;
+    findRefreshQueued = true;
+    requestAnimationFrame(() => {
+      findRefreshQueued = false;
+      refreshFindHighlights();
+    });
+  }
+  window.addEventListener("resize", queueFindRefresh);
+
   const api = {
     // shift (optional, for external reloads): { after, delta } — source lines after `after`
     // moved by `delta`; the block at the top of the view stays at the top.
@@ -231,6 +478,7 @@
         }
         if (best) window.scrollBy(0, best.node.getBoundingClientRect().top - anchor.top);
       }
+      if (findState) refreshFindHighlights();
       const target = carry || pendingFocus;
       if (target) {
         const cell = cellAt(findTable(target.line), target.row, target.col);
@@ -275,6 +523,7 @@
         old.replaceWith(node);
         replaced++;
       }
+      if (replaced && findState) refreshFindHighlights();
       return replaced;
     },
 
@@ -332,6 +581,78 @@
         setTimeout(() => n.classList.remove("mdr-changed"), 1700);
       }
       return picked.length;
+    },
+
+    // The preview's find highlights, as the app draws them from WebKit's matches (page
+    // rectangles; `current` is the current match's, or null). Kept so they can be found again
+    // when the content changes (see findState).
+    setFindHighlights(boxes, current, query, caseInsensitive, matching) {
+      const layer = getById.call(doc, "mdr-find-layer");
+      if (!query) {
+        // Nothing is searched (the field is empty, or the bar closed).
+        findState = null;
+        if (layer) layer.remove();
+        return;
+      }
+      const page = pageText();
+      const previous = findState && findState.query === query ? findState : null;
+      if (!boxes.length) {
+        // No matches now, but the search goes on: keep it (and where the current match was), so
+        // matches that come with a later change to the content are highlighted.
+        if (layer) layer.remove();
+        if (previous) { previous.matches = []; previous.current = null; return; }
+        findState = { query, caseInsensitive, matching, matches: [], text: page.text, current: null,
+                      currentOffset: 0, hadCurrent: false };
+        return;
+      }
+      const matches = findInText(page.text, query, caseInsensitive, matching);
+      const state = { query, caseInsensitive, matching, matches, text: page.text, current: null,
+                      currentOffset: 0, hadCurrent: false };
+      // The same search's matches again (WebKit reports them anew): keep the current match.
+      let index = previous ? pickCurrent(previous, page, matches) : null;
+      if (previous && index === null && previous.hadCurrent && !matches.length) {
+        state.hadCurrent = true;
+        state.currentOffset = previous.currentOffset;
+        state.text = previous.text;
+      }
+      if (current) {
+        const i = matchUnderBox(current, page, matches);
+        if (i >= 0) index = i;
+      }
+      findState = state;
+      rememberCurrent(state, page, matches, index);
+      drawFindHighlights(page, boxes);
+    },
+
+    // The current find match (page rectangle): marked, and scrolled into view, a third of the
+    // way down (unless it's in view already).
+    setCurrentFindMatch(current, query, caseInsensitive, matching) {
+      if (query && (!findState || findState.query !== query)) api.setFindHighlights([current], null, query, caseInsensitive, matching);
+      const state = findState;
+      const page = pageText();
+      if (state && query) {
+        const i = matchUnderBox(current, page, state.matches);
+        if (i >= 0) {
+          state.current = i;
+          state.currentOffset = state.matches[i].start;
+          state.hadCurrent = true;
+          state.text = page.text;
+        }
+      }
+      const layer = getById.call(doc, "mdr-find-layer");
+      if (layer) {
+        const old = getById.call(doc, "mdr-find-current");
+        if (old) old.remove();
+        const [x, y, w, h] = current;
+        const box = doc.createElement("div");
+        box.id = "mdr-find-current";
+        box.style.cssText = `position:absolute;left:${x - 2}px;top:${y - 2}px;width:${w + 4}px;height:${h + 4}px;` + CURRENT_BOX;
+        layer.appendChild(box);
+      }
+      const view = window.innerHeight;
+      if (current[1] < window.scrollY + 24 || current[1] + current[3] > window.scrollY + view - 24) {
+        window.scrollTo(window.scrollX, Math.max(0, current[1] - view / 3));
+      }
     },
 
     snapshot() {

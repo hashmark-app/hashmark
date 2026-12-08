@@ -88,6 +88,13 @@ final class PreviewFindClient: NSObject {
     var showMatches: ([NSRect]) -> Void = { _ in }
     /// The current match: mark it and scroll it into view.
     var showCurrent: (NSRect) -> Void = { _ in }
+    /// The string of the latest search.
+    var searchedString: String { latestString }
+
+    /// The find bar closed: nothing is being searched any more.
+    func forgetSearch() {
+        latestString = ""
+    }
 
     init(webView: NSView) {
         self.webView = webView

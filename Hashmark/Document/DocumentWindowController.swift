@@ -753,9 +753,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         _ = container
         let clip = editorScrollView.contentView
         let y = lineRect.minY + anchor.offset + textView.textContainerOrigin.y
-        let maxY = max(0, textView.bounds.height - clip.bounds.height)
+        // The top of the document is at a negative offset (under the toolbar, and the find bar
+        // when it's open): clamping to 0 scrolled the first lines out of sight on every reload.
+        var proposed = clip.bounds
+        proposed.origin.y = y
+        let target = clip.constrainBoundsRect(proposed).origin
         isSyncingScroll = true
-        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: min(max(0, y), maxY)))
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target.y))
         editorScrollView.reflectScrolledClipView(clip)
         isSyncingScroll = false
     }
@@ -1601,47 +1605,43 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     /// Highlights every find match in the page (page rectangles); none clears them. They're
     /// drawn in a layer of the page, so they scroll with it and suit either appearance.
+    /// The page keeps the search (query and options) so it can find the matches again when its
+    /// content changes (a background reload, a re-render), see preview-bridge.js.
     private func showPreviewMatches(_ rects: [NSRect]) {
         let boxes = rects.map { [$0.minX, $0.minY, $0.width, $0.height] }
-        preview.evaluateInBridgeWorld(arguments: ["boxes": boxes], """
-        let layer = document.getElementById("mdr-find-layer");
-        if (!boxes.length) { if (layer) layer.remove(); return; }
-        if (!layer) {
-          layer = document.createElement("div");
-          layer.id = "mdr-find-layer";
-          layer.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483646";
-          document.documentElement.appendChild(layer);
-        }
-        layer.replaceChildren(...boxes.map(([x, y, w, h]) => {
-          const box = document.createElement("div");
-          box.style.cssText = `position:absolute;left:${x - 1}px;top:${y - 1}px;width:${w + 2}px;height:${h + 2}px;` +
-            "border-radius:3px;background:rgba(255,212,0,0.40)";
-          return box;
-        }));
+        let search = previewFindSearch()
+        preview.evaluateInBridgeWorld(arguments: ["boxes": boxes, "current": NSNull(), "query": search.query,
+                                                  "caseInsensitive": search.caseInsensitive, "matching": search.matching], """
+        window.__mdr.setFindHighlights(boxes, current, query, caseInsensitive, matching);
         """)
     }
 
     /// Marks the current find match and scrolls the page so it's in view, a third of the way
     /// down (unless it's in view already).
     private func showCurrentPreviewMatch(_ rect: NSRect) {
-        preview.evaluateInBridgeWorld(arguments: ["box": [rect.minX, rect.minY, rect.width, rect.height]], """
-        const [x, y, w, h] = box;
-        const layer = document.getElementById("mdr-find-layer");
-        if (layer) {
-          let current = document.getElementById("mdr-find-current");
-          if (!current) {
-            current = document.createElement("div");
-            current.id = "mdr-find-current";
-            layer.appendChild(current);
-          }
-          current.style.cssText = `position:absolute;left:${x - 2}px;top:${y - 2}px;width:${w + 4}px;height:${h + 4}px;` +
-            "border-radius:4px;background:rgba(255,149,0,0.55);box-shadow:0 0 0 2px rgba(230,120,0,0.9)";
-        }
-        const view = window.innerHeight;
-        if (y < window.scrollY + 24 || y + h > window.scrollY + view - 24) {
-          window.scrollTo(window.scrollX, Math.max(0, y - view / 3));
-        }
+        let search = previewFindSearch()
+        preview.evaluateInBridgeWorld(arguments: ["current": [rect.minX, rect.minY, rect.width, rect.height], "query": search.query,
+                                                  "caseInsensitive": search.caseInsensitive, "matching": search.matching], """
+        window.__mdr.setCurrentFindMatch(current, query, caseInsensitive, matching);
         """)
+    }
+
+    /// The preview find bar's search: its string and options, from the find pasteboard (which
+    /// AppKit's find bar keeps up to date).
+    private func previewFindSearch() -> (query: String, caseInsensitive: Bool, matching: Int) {
+        // The string the finder last searched for (empty once the field is cleared or the bar closed).
+        let query = previewFindClient?.searchedString ?? ""
+        let pasteboard = NSPasteboard(name: .find)
+        var caseInsensitive = true
+        var matching = FindMatching.contains.rawValue
+        if let data = pasteboard.data(forType: NSPasteboard.PasteboardType("com.apple.cocoa.pasteboard.find-panel-search-options")),
+           let options = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] {
+            if let value = options["NSFindPanelCaseInsensitiveSearch"] as? NSNumber { caseInsensitive = value.boolValue }
+            if let value = options["NSFindPanelSubstringMatch"] as? NSNumber, FindMatching(rawValue: value.intValue) != nil {
+                matching = value.intValue
+            }
+        }
+        return (query, caseInsensitive, matching)
     }
 
     private func previewTextFinder() -> NSTextFinder {
@@ -1654,7 +1654,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         client.showMatches = { [weak self] rects in self?.showPreviewMatches(rects) }
         client.showCurrent = { [weak self] rect in self?.showCurrentPreviewMatch(rect) }
         previewFindClient = client // the finder doesn't keep its client
-        previewHost.findBarDidHide = { [weak self] in self?.showPreviewMatches([]) }
+        previewHost.findBarDidHide = { [weak self] in
+            self?.previewFindClient?.forgetSearch()
+            self?.showPreviewMatches([])
+        }
         finder.setValue(client, forKey: "client")
         finder.findBarContainer = previewHost
         finder.isIncrementalSearchingEnabled = FindBarSupport.searchesIncrementally // not on macOS 27.0 and 27.1
