@@ -87,6 +87,12 @@ final class FindHighlightReloadTests: XCTestCase {
         window.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
         field.currentEditor()?.insertText(query)
+        // Typing finds the first match only with incremental search. The plain find bar (macOS 27.0
+        // and 27.1, which is what the hosted CI runner has) searches on Return.
+        if !FindBarSupport.searchesIncrementally {
+            field.currentEditor()?.insertNewline(nil)
+            spin(for: 0.6)
+        }
         for _ in 0..<returns {
             field.currentEditor()?.insertNewline(nil)
             spin(for: 0.6)
@@ -185,7 +191,7 @@ final class FindHighlightReloadTests: XCTestCase {
     /// match above it.
     func testPreviewCurrentMatchFollowsTheOldCurrentMatch() throws {
         let (_, controller, url) = try open(Self.longDoc, mode: .preview)
-        // Typing makes the first match current; Return moves to the next.
+        // The search makes the first match current; each Return moves to the next.
         try searchInPreview("needle", controller, returns: 2)
         let before = snapshot(controller)
         let indexBefore = try XCTUnwrap(currentMatchIndex(before), "a current match is marked")
