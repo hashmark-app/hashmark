@@ -54,7 +54,53 @@
 			<string>Hashmark</string>
 			<key>NSSendTypes</key>
 			<array>
+				<string>public.html</string>
+				<string>public.rtf</string>
+				<string>public.utf8-plain-text</string>
 				<string>NSStringPboardType</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Copy as Rich Text</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>copyAsRichText</string>
+			<key>NSPortName</key>
+			<string>Hashmark</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.utf8-plain-text</string>
+				<string>NSStringPboardType</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Convert to Markdown</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>convertToMarkdown</string>
+			<key>NSPortName</key>
+			<string>Hashmark</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.html</string>
+				<string>public.rtf</string>
+				<string>public.utf8-plain-text</string>
+				<string>NSStringPboardType</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSReturnTypes</key>
+			<array>
 				<string>public.utf8-plain-text</string>
 			</array>
 		</dict>

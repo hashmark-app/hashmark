@@ -72,11 +72,18 @@ final class IntegrationTests: XCTestCase {
 
     func testNewNoteFromSelectionOpensAnUntitledDocument() throws {
         let opened = NSDocumentController.shared.documents.count
-        XCTAssertTrue(SelectionService.openNote(with: "# From a selection\n\nHello."))
+        let selection = NSPasteboard(name: .init(UUID().uuidString))
+        defer { selection.releaseGlobally() }
+        selection.clearContents()
+        selection.setString("<h1>From a selection</h1><p>Hello.</p>", forType: .html)
+        var error: NSString?
+        let delegate = try XCTUnwrap(NSApp.delegate as? AppDelegate)
+        delegate.newMarkdownNoteFromSelection(selection, userData: nil, error: &error)
+        XCTAssertNil(error)
         XCTAssertTrue(spin(until: { NSDocumentController.shared.documents.count > opened }))
         let document = try XCTUnwrap(NSDocumentController.shared.documents.last as? MarkdownDocument)
         XCTAssertNil(document.fileURL, "a note from a selection is untitled")
-        XCTAssertTrue(document.textForTesting.contains("From a selection"))
+        XCTAssertTrue(document.textForTesting.contains("# From a selection"))
         XCTAssertTrue(document.isDocumentEdited, "closing asks to save the note instead of dropping it")
         document.updateChangeCount(.changeCleared)
         document.close()
@@ -94,12 +101,22 @@ final class IntegrationTests: XCTestCase {
     func testServiceIsRegisteredInTheAppInfoPlist() throws {
         let info = try XCTUnwrap(Bundle.main.infoDictionary)
         let services = try XCTUnwrap(info["NSServices"] as? [[String: Any]])
-        let service = try XCTUnwrap(services.first)
-        XCTAssertEqual((service["NSMenuItem"] as? [String: String])?["default"], "New Markdown Note from Selection")
-        XCTAssertEqual(service["NSMessage"] as? String, "newMarkdownNoteFromSelection")
-        XCTAssertEqual(service["NSPortName"] as? String, "Hashmark")
-        let types = try XCTUnwrap(service["NSSendTypes"] as? [String])
-        XCTAssertTrue(types.contains("public.utf8-plain-text"))
+        XCTAssertEqual(services.count, 3)
+        let plain = ["public.utf8-plain-text", "NSStringPboardType"]
+        let rich = ["public.html", "public.rtf"] + plain
+        for (message, title, types) in [
+            ("newMarkdownNoteFromSelection", "New Markdown Note from Selection", rich),
+            ("copyAsRichText", "Copy as Rich Text", plain),
+            ("convertToMarkdown", "Convert to Markdown", rich)
+        ] {
+            let service = try XCTUnwrap(services.first { $0["NSMessage"] as? String == message })
+            XCTAssertEqual((service["NSMenuItem"] as? [String: String])?["default"], title)
+            XCTAssertEqual(service["NSPortName"] as? String, "Hashmark")
+            XCTAssertEqual(service["NSSendTypes"] as? [String], types)
+            XCTAssertNotNil(service["NSRequiredContext"])
+            XCTAssertEqual(service["NSReturnTypes"] as? [String], message == "convertToMarkdown" ? ["public.utf8-plain-text"] : nil)
+            XCTAssertTrue((NSApp.delegate as AnyObject).responds(to: NSSelectorFromString(message + ":userData:error:")))
+        }
         let activities = try XCTUnwrap(info["NSUserActivityTypes"] as? [String])
         XCTAssertTrue(activities.contains(DocumentSpotlight.activityType))
     }
@@ -107,7 +124,6 @@ final class IntegrationTests: XCTestCase {
     /// Without a services provider the system has nothing to call, and the menu item does nothing.
     func testTheAppDelegateProvidesTheService() {
         XCTAssertTrue((NSApp.servicesProvider as AnyObject?) === (NSApp.delegate as AnyObject?))
-        XCTAssertTrue((NSApp.delegate as AnyObject).responds(to: NSSelectorFromString(SelectionService.message)))
     }
 
     func testContinueUserActivityNamesTheFile() {

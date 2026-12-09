@@ -31,8 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // (docs/cli-json.md).
         CLIServer.shared.start()
         #endif
-        // Services ▸ New Markdown Note from Selection calls `newMarkdownNoteFromSelection` here
-        // (Info.plist `NSServices`). Set before launch finishes: a service can launch the app.
+        // A Services request can launch the app, so install its provider before launch finishes.
         NSApp.servicesProvider = self
         LegacyMigration.run()
         OpenTrace.mark("migration")
