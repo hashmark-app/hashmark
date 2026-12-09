@@ -33,6 +33,13 @@ final class PasteNote {
         stack.addArrangedSubview(label)
 
         if undoAction != nil {
+            // Spec 5.3: "Converted to Markdown · Undo" — label, separator, button.
+            let separator = NSTextField(labelWithString: "·")
+            separator.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            separator.textColor = .tertiaryLabelColor
+            separator.translatesAutoresizingMaskIntoConstraints = false
+            stack.addArrangedSubview(separator)
+
             let button = NSButton(title: L10n.text("Undo"), target: nil, action: nil)
             button.isBordered = false
             button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -72,6 +79,16 @@ final class PasteNote {
                 self?.fadeOut()
             }
         }
+    }
+
+    /// True when `view` is the note itself (the Undo click must not dismiss it first).
+    func contains(_ view: NSView?) -> Bool {
+        var current = view
+        while let candidate = current {
+            if candidate === pill { return true }
+            current = candidate.superview
+        }
+        return false
     }
 
     func dismiss() {

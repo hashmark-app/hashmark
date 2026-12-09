@@ -128,15 +128,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func newFromClipboard(_ sender: Any?) {
         let pb = NSPasteboard.general
-        var text: String?
-        if let plain = pb.string(forType: .string), MarkdownSniffer.looksLikeMarkdown(plain) {
-            text = plain
-        } else if let html = pb.string(forType: .html), HTMLToMarkdown.isRich(html) {
-            text = HTMLToMarkdown.convert(html)
-        } else if !(pb.types ?? []).contains(.html), let rtf = pb.data(forType: .rtf) {
-            text = HTMLToMarkdown.convert(rtf: rtf)
-        }
-        if text == nil { text = pb.string(forType: .string) }
+        // Same rules as paste (steps 5-8). Nil means the plain text already wins.
+        let text = MarkdownTextView.markdownFromRichPasteboard(pb, snifferEnabled: MarkdownTextView.markdownSnifferEnabled)
+            ?? pb.string(forType: .string)
         guard let text, !text.isEmpty else { NSSound.beep(); return }
         SelectionService.openNote(with: text)
     }
@@ -167,8 +161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if menuItem.action == #selector(installCommandLineTool(_:)) { return CLIInstaller.validateInstall(menuItem) }
         if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.validateUninstall(menuItem) }
         if menuItem.action == #selector(newFromClipboard(_:)) {
-            let pb = NSPasteboard.general
-            return pb.availableType(from: [.string, .html, .rtf]) != nil
+            // `types` only. Reading string/data here raises the pasteboard privacy alert.
+            return NSPasteboard.general.availableType(from: [.string, .html, .rtf]) != nil
         }
         return true
     }

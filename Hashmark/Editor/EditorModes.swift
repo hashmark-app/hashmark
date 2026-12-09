@@ -156,42 +156,52 @@ extension MarkdownTextView {
             insertBlock(MediaImporter.tableMarkdown(rows), actionName: L10n.text("Paste Table"))
             return true
         }
-        // Step 5: Plain text that looks like Markdown wins (no note).
-        if Self.markdownSnifferEnabled, let text, MarkdownSniffer.looksLikeMarkdown(text) {
-            let html = pasteboard.string(forType: .html)
-            if html == nil || !htmlHasStructureMissingFromPlainText(html!, text) {
-                return false
-            }
+        // Steps 5-7. Nil means the plain text already wins, so the stock paste runs.
+        guard let markdown = Self.markdownFromRichPasteboard(pasteboard, snifferEnabled: Self.markdownSnifferEnabled) else {
+            return false
         }
-        // Steps 6-7: Rich text conversion with PasteNote.
-        var markdown: String?
-        if let html = pasteboard.string(forType: .html), HTMLToMarkdown.isRich(html) {
-            markdown = HTMLToMarkdown.convert(html)
-        } else if !(pasteboard.types ?? []).contains(.html), let rtf = pasteboard.data(forType: .rtf),
-                  let converted = HTMLToMarkdown.convert(rtf: rtf), converted != text?.trimmingCharacters(in: .whitespacesAndNewlines) {
-            markdown = converted
+        // Captured now: the clipboard may change before Undo. Plain text is preferred;
+        // RTF/HTML-only pasteboards fall back to the attributed string's characters.
+        let capturedPlainText = text ?? pasteboard.attributedStringPlainText()
+        let beforeSelection = selectedRange()
+        let markdownRange: NSRange
+        if markdown.contains("\n") {
+            markdownRange = insertBlock(markdown, actionName: L10n.text("Paste"))
+        } else {
+            replace(beforeSelection, with: markdown, actionName: L10n.text("Paste"))
+            setSelectedRange(NSRange(location: beforeSelection.location + (markdown as NSString).length, length: 0))
+            markdownRange = NSRange(location: beforeSelection.location, length: (markdown as NSString).length)
         }
-        if let markdown {
-            let capturedPlainText = text
-            let beforeSelection = selectedRange()
-            if markdown.contains("\n") {
-                insertBlock(markdown, actionName: L10n.text("Paste"))
-            } else {
-                replace(beforeSelection, with: markdown, actionName: L10n.text("Paste"))
-                setSelectedRange(NSRange(location: beforeSelection.location + (markdown as NSString).length, length: 0))
-            }
-            if let controller = host as? DocumentWindowController {
-                let pastedRange = NSRange(location: beforeSelection.location,
-                                          length: selectedRange().location - beforeSelection.location)
-                controller.showConvertedPasteNote(pastedRange: pastedRange, plainText: capturedPlainText)
-            }
-            return true
+        if let controller = host as? DocumentWindowController {
+            controller.showConvertedPasteNote(pastedRange: markdownRange, plainText: capturedPlainText)
         }
-        return false
+        return true
     }
 
-    private func htmlHasStructureMissingFromPlainText(_ html: String, _ plain: String) -> Bool {
-        MarkdownSniffer.htmlHasStructuralElements(html) && !plain.contains("|") && !plain.contains("```")
+    /// Steps 5-8 of the paste arbitration (spec 5.2), shared with File ▸ New from Clipboard.
+    /// Nil means "use the plain text as-is" (already Markdown, or nothing rich to convert).
+    static func markdownFromRichPasteboard(_ pasteboard: NSPasteboard, snifferEnabled: Bool) -> String? {
+        let text = pasteboard.string(forType: .string)
+        // Step 5: plain text that looks like Markdown wins, unless the HTML has structure it lacks.
+        if snifferEnabled, let text, MarkdownSniffer.looksLikeMarkdown(text) {
+            if let html = pasteboard.string(forType: .html),
+               MarkdownSniffer.htmlHasStructureMissingFromPlainText(html, text) {
+                // Fall through to the HTML conversion.
+            } else {
+                return nil
+            }
+        }
+        // Step 6: rich HTML.
+        if let html = pasteboard.string(forType: .html), HTMLToMarkdown.isRich(html) {
+            return HTMLToMarkdown.convert(html)
+        }
+        // Step 7: RTF, only when there is no HTML representation.
+        if pasteboard.availableType(from: [.html]) == nil, let rtf = pasteboard.data(forType: .rtf),
+           let converted = HTMLToMarkdown.convert(rtf: rtf),
+           converted != text?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            return converted
+        }
+        return nil
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -257,19 +267,25 @@ extension MarkdownTextView {
     }
 
     /// Inserts `text` at the selection; as a block it gets its own paragraph.
-    func insertBlock(_ text: String, actionName: String, asBlock: Bool = true) {
+    /// The returned range is `text` itself, not the leading or trailing newlines added for padding.
+    @discardableResult
+    func insertBlock(_ text: String, actionName: String, asBlock: Bool = true) -> NSRange {
         let ns = string as NSString
         let selection = selectedRange()
+        var leading = ""
         var insertion = text
         if asBlock {
             let before = selection.location > 0 ? ns.substring(with: NSRange(location: 0, length: selection.location)) : ""
-            if !before.isEmpty && !before.hasSuffix("\n\n") { insertion = (before.hasSuffix("\n") ? "\n" : "\n\n") + insertion }
+            if !before.isEmpty && !before.hasSuffix("\n\n") { leading = before.hasSuffix("\n") ? "\n" : "\n\n" }
+            insertion = leading + insertion
             let after = NSMaxRange(selection) < ns.length ? ns.substring(from: NSMaxRange(selection)) : ""
             if !insertion.hasSuffix("\n") { insertion += "\n" }
             if !after.isEmpty && !after.hasPrefix("\n") { insertion += "\n" }
         }
         replace(selection, with: insertion, actionName: actionName)
+        let content = NSRange(location: selection.location + (leading as NSString).length, length: (text as NSString).length)
         setSelectedRange(NSRange(location: selection.location + (insertion as NSString).length, length: 0))
+        return content
     }
 
     /// The document's folder, saving an untitled document first and, in the sandbox, asking for

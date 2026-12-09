@@ -1325,6 +1325,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func textViewDidChangeSelection(_ notification: Notification) {
         if OpenTrace.enabled { OpenTrace.logWall("editor selection \(NSStringFromRange(textView.selectedRange()))") }
+        // The paste moves the caret before the note exists, so this does not dismiss the note it shows.
+        if pasteNote != nil { dismissPasteNote() }
         updateStatusBar()
         updateWordCountLabel()
         textView.updateFocusDimming()
@@ -1491,20 +1493,22 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     @objc func copyAsRichText(_ sender: Any?) {
         let (markdown, whole) = markdownForCopy
         guard !markdown.isEmpty else { return }
+        let directory = documentDirectoryURL
         if markdown.utf8.count > 1_000_000 {
             showPasteNote(L10n.text("Preparing…"), duration: 0)
-            DispatchQueue.global(qos: .userInitiated).async {
-                let html = RichTextExport.html(markdown: markdown)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let html = RichTextExport.html(markdown: markdown, baseDirectory: directory)
                 DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
                     let output = RichTextExport.output(markdown: markdown, html: html)
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
                     let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
-                    self?.showPasteNote(note, duration: 3)
+                    self.showPasteNote(note, duration: 3)
                 }
             }
         } else {
-            let output = RichTextExport.export(markdown: markdown)
+            let output = RichTextExport.export(markdown: markdown, baseDirectory: directory)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
             let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
@@ -1516,13 +1520,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let (markdown, whole) = markdownForCopy
         guard !markdown.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(RichTextExport.html(markdown: markdown), forType: .string)
+        NSPasteboard.general.setString(RichTextExport.html(markdown: markdown, baseDirectory: documentDirectoryURL), forType: .string)
         let note = whole ? L10n.text("Copied the whole document as HTML") : L10n.text("Copied as HTML")
         showPasteNote(note, duration: 3)
     }
 
     @objc func copyForAI(_ sender: Any?) {
-        let (markdown, whole) = markdownForCopy
+        let markdown = markdownForCopy.text
         guard !markdown.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(markdown, forType: .string)
@@ -1543,8 +1547,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         pasteNote?.dismiss()
         let undo: (() -> Void)? = plainText.map { plain in
             { [weak self] in
-                guard let self, NSMaxRange(pastedRange) <= (self.textView.string as NSString).length else { return }
-                // One undoable edit through the normal path, so the document is marked edited.
+                guard let self else { return }
+                let ns = self.textView.string as NSString
+                // The range is the converted Markdown, not insertBlock's padding. Drop it if
+                // the text has changed out from under the note.
+                guard pastedRange.location >= 0, NSMaxRange(pastedRange) <= ns.length else { return }
+                // One undoable edit. "Paste as plain text" is the action name, so the menu reads
+                // "Undo Paste as Plain Text".
                 self.textView.replace(pastedRange, with: plain, actionName: L10n.text("Paste as plain text"))
                 self.textView.setSelectedRange(NSRange(location: pastedRange.location + (plain as NSString).length, length: 0))
             }
@@ -1556,6 +1565,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     func dismissPasteNote() {
         pasteNote?.dismiss()
         pasteNote = nil
+    }
+
+    /// A click outside the note (and outside the editor, which already dismisses on selection change).
+    func dismissPasteNoteOnClick(in view: NSView?) {
+        guard pasteNote != nil, pasteNote?.contains(view) != true else { return }
+        dismissPasteNote()
     }
 
     private var pasteNote: PasteNote?
@@ -2044,6 +2059,12 @@ final class DocumentWindow: NSWindow {
            let controller = windowController as? DocumentWindowController, controller.importProgress != nil {
             controller.markdownDocument?.close()
             return
+        }
+        // Spec 5.3: the paste note goes away when the person clicks elsewhere. The note's own
+        // Undo click is excluded so the button can run.
+        if event.type == .leftMouseDown, let controller = windowController as? DocumentWindowController {
+            let hit = contentView?.hitTest(event.locationInWindow)
+            controller.dismissPasteNoteOnClick(in: hit)
         }
         super.sendEvent(event)
     }
