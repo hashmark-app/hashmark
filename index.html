@@ -114,14 +114,14 @@
   </div>
   <p class="fine">Free. No ads, no account, no tracking. Universal&nbsp;app.</p>
   <p class="fine platforms">Coming soon to the Mac App Store. <a href="https://apps.apple.com/us/app/hashmark-markdown-editor/id6841666913">Also on iPhone and iPad</a></p>
-  <figure class="shot hero-shot">
-    <picture>
-      <source type="image/avif" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-1200.avif 1200w, img/hero-dark-2400.avif 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
-      <source type="image/webp" media="(prefers-color-scheme: dark)" srcset="img/hero-dark-1200.webp 1200w, img/hero-dark-2400.webp 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
-      <source type="image/avif" srcset="img/hero-light-1200.avif 1200w, img/hero-light-2400.avif 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
-      <source type="image/webp" srcset="img/hero-light-1200.webp 1200w, img/hero-light-2400.webp 2400w" sizes="(min-width: 1120px) 1080px, calc(100vw - 40px)">
-      <img src="img/hero-light-1200.png" width="2400" height="1600" decoding="async" alt="Hashmark in Split view: the Markdown source of a sample README on the left and its live preview on the right, with headings, a bulleted list, a typeset math equation, a Mermaid flowchart and a table.">
-    </picture>
+  <figure class="shot hero-shot demo-shot">
+    <video class="hero-demo" autoplay muted loop playsinline preload="metadata" poster="img/demo-poster.webp" width="2560" height="1600" aria-label="A team chat and an agent terminal on the left, and Hashmark on the right highlighting each change as the agent updates the summary.">
+      <source src="video/hashmark-agent-demo.mp4" type="video/mp4">
+    </video>
+    <figcaption class="demo-caption">
+      <p class="demo-lead">Your agent writes the doc.<br>Hashmark shows you it <span class="demo-nowrap">changing, live.</span></p>
+      <p class="demo-note">On the left, a team chat, with the agent reading it underneath. On the right, Hashmark keeps the summary open and highlights each change as it lands.</p>
+    </figcaption>
   </figure>
 </section>
 
@@ -305,6 +305,18 @@ hashmark README.md</code></pre>
       t = setTimeout(function () { b.textContent = 'Copy'; }, 2000);
     });
   });
+})();
+</script>
+
+<script>
+(function () {
+  var v = document.querySelector('.hero-demo');
+  if (!v || !window.matchMedia) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    v.removeAttribute('autoplay');
+    v.pause();
+    v.controls = true;
+  }
 })();
 </script>
 </body>

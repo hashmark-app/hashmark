@@ -360,3 +360,22 @@ kbd {
   .press-grid { gap: 44px; }
   .press-facts > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
+
+/* ---------- Agent demo ---------- */
+.demo-shot video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  background: #f6f7fa;
+}
+.demo-caption { margin: 28px auto 0; max-width: 36em; text-align: center; }
+.demo-lead { font-size: clamp(21px, 2.4vw, 26px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.25; color: var(--text); }
+.demo-note { margin-top: 10px; font-size: 17px; line-height: 1.45; color: var(--text-2); letter-spacing: -0.015em; text-wrap: pretty; }
+@media (max-width: 734px) {
+  .demo-caption { margin-top: 20px; }
+  .demo-note { font-size: 16px; }
+}
+
+.demo-nowrap { white-space: nowrap; }
