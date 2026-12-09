@@ -251,6 +251,7 @@
 		D103E95A483F68BBA23EFD86 /* KaTeX_Script-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 484EDDA31ECBC7BA73CD0129 /* KaTeX_Script-Regular.woff2 */; };
 		D22AF0E59CBB43B5A9B02916 /* CLIInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA0C7B9A83940CA0E7F6212 /* CLIInstallerTests.swift */; };
 		D34A2AA6AF6103955C9114E6 /* TaskListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */; };
+		D37FD3CB62C010809C0D256C /* PasteNoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BB034F16A5DBB811A23BBC0 /* PasteNoteTests.swift */; };
 		D438836F74742A8BE4D3483A /* KaTeX_Typewriter-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 5EE831277E3DF23AAC0AA92A /* KaTeX_Typewriter-Regular.woff2 */; };
 		D60F10134C065106F70F4DC2 /* QuickLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A687B90CBC98CF77914985 /* QuickLookUITests.swift */; };
 		D6ED024A14121775381EFD2F /* DocumentSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A2907C267DE0CDE04725134 /* DocumentSpotlight.swift */; };
@@ -602,6 +603,7 @@
 		998D6594603C51F26A570524 /* AccessibilityAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityAuditUITests.swift; sourceTree = "<group>"; };
 		99A0078DCBF34FB316C4957A /* PerfAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfAudit.swift; sourceTree = "<group>"; };
 		9ADAC5BBA0FC80ECE443C0CB /* Hashmark-Direct.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Hashmark-Direct.entitlements"; sourceTree = "<group>"; };
+		9BB034F16A5DBB811A23BBC0 /* PasteNoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteNoteTests.swift; sourceTree = "<group>"; };
 		9C6E3105B96AEFC5EC35C82D /* Welcome.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Welcome.md; sourceTree = "<group>"; };
 		9D75F7FD96810279D0F41693 /* mermaid.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = mermaid.LICENSE.txt; sourceTree = "<group>"; };
 		9D855788BF38F9D774D3D288 /* KaTeX_SansSerif-Regular.woff2 */ = {isa = PBXFileReference; path = "KaTeX_SansSerif-Regular.woff2"; sourceTree = "<group>"; };
@@ -1048,6 +1050,7 @@
 				86E08C31F8B7F55C0640FADE /* MathFontsTests.swift */,
 				5FEFAEFB0F24D51CF45AE186 /* MCPEndToEndTests.swift */,
 				937B4AA63FD265666710A134 /* MCPServerTests.swift */,
+				9BB034F16A5DBB811A23BBC0 /* PasteNoteTests.swift */,
 				7E24207D99396A21AC707346 /* PDFExportTests.swift */,
 				91CDCEF8211AAF37A46B4140 /* PerformanceTests.swift */,
 				3AEF3B3AB835A84F56559FDF /* PreviewSecurityTests.swift */,
@@ -2044,6 +2047,7 @@
 				C147864DF73F839D187D5B9A /* MarkdownSnifferTests.swift in Sources */,
 				26674F1C78C36DF0C7ADD431 /* MathFontsTests.swift in Sources */,
 				67F5E12C1702F37C1DF8E9DA /* PDFExportTests.swift in Sources */,
+				D37FD3CB62C010809C0D256C /* PasteNoteTests.swift in Sources */,
 				37973E1C484AFB415E8000EE /* PerformanceTests.swift in Sources */,
 				7E73ACE487F6847A19B076D1 /* PreviewSecurityTests.swift in Sources */,
 				6431B3C95C1E3DE591D17756 /* RendererTests.swift in Sources */,
