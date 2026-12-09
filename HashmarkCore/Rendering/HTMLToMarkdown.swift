@@ -46,7 +46,7 @@ public enum HTMLToMarkdown {
         return .success(result)
     }
 
-    private static func convertBody(_ body: Element) -> String? {
+    static func convertBody(_ body: Element) -> String? {
         var converter = Converter()
         let markdown = converter.blocks(of: body, depth: 0)
         let cleaned = markdown.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)

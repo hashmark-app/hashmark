@@ -59,33 +59,34 @@ final class OCRImporterTests: XCTestCase {
                        "Blank image should produce nil or empty result")
     }
 
-    private func renderText(_ text: String) -> CGImage {
-        let width = 800
-        let height = 400
-        let context = CGContext(
-            data: nil, width: width, height: height,
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        context.setFillColor(CGColor.white)
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+}
 
-        let font = CTFontCreateWithName("Helvetica" as CFString, 36, nil)
-        let lines = text.components(separatedBy: "\n")
-        var y = CGFloat(height) - 60
+func renderText(_ text: String) -> CGImage {
+    let width = 800
+    let height = 400
+    let context = CGContext(
+        data: nil, width: width, height: height,
+        bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.setFillColor(CGColor.white)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        for line in lines {
-            let attrStr = NSAttributedString(string: line, attributes: [
-                .font: font,
-                .foregroundColor: NSColor.black,
-            ])
-            let ctLine = CTLineCreateWithAttributedString(attrStr)
-            context.textPosition = CGPoint(x: 40, y: y)
-            CTLineDraw(ctLine, context)
-            y -= 50
-        }
+    let font = CTFontCreateWithName("Helvetica" as CFString, 36, nil)
+    let lines = text.components(separatedBy: "\n")
+    var y = CGFloat(height) - 60
 
-        return context.makeImage()!
+    for line in lines {
+        let attrStr = NSAttributedString(string: line, attributes: [
+            .font: font,
+            .foregroundColor: NSColor.black,
+        ])
+        let ctLine = CTLineCreateWithAttributedString(attrStr)
+        context.textPosition = CGPoint(x: 40, y: y)
+        CTLineDraw(ctLine, context)
+        y -= 50
     }
+
+    return context.makeImage()!
 }

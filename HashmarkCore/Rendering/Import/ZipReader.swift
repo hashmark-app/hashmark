@@ -17,18 +17,26 @@ public final class ZipReader: @unchecked Sendable {
     public let entries: [Entry]
     private let data: Data
 
-    public init(data: Data) throws {
+    public convenience init(data: Data) throws {
+        try self.init(data: data, maxUncompressedBytes: Self.maxUncompressedTotal)
+    }
+
+    init(data: Data, maxUncompressedBytes: Int) throws {
         self.data = data
         self.entries = try Self.readCentralDirectory(data)
-
-        guard entries.count <= Self.maxEntries else { throw ImportFailure.zipLimits }
 
         var totalUncompressed: UInt64 = 0
         for entry in entries {
             guard !entry.path.contains("..") else { throw ImportFailure.zipLimits }
             totalUncompressed += UInt64(entry.uncompressedSize)
         }
-        guard totalUncompressed <= UInt64(Self.maxUncompressedTotal) else { throw ImportFailure.tooLarge }
+        guard totalUncompressed <= maxUncompressedBytes else { throw ImportFailure.tooLarge }
+        for entry in entries {
+            if entry.method == 0, entry.compressedSize != entry.uncompressedSize { throw ImportFailure.corrupt }
+            if Double(entry.uncompressedSize) > Double(entry.compressedSize) * Self.maxCompressionRatio {
+                throw ImportFailure.zipBomb
+            }
+        }
     }
 
     public func readEntry(_ entry: Entry) throws -> Data {
@@ -98,6 +106,7 @@ public final class ZipReader: @unchecked Sendable {
         let reader = DataReader(data)
 
         let entryCount = Int(reader.uint16(at: eocdOffset + 10))
+        guard entryCount <= maxEntries else { throw ImportFailure.zipLimits }
         var offset = Int(reader.uint32(at: eocdOffset + 16))
 
         var entries: [Entry] = []

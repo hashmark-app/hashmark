@@ -50,7 +50,7 @@ final class PDFImporterTests: XCTestCase {
             callCount += 1
             return callCount >= 2
         })
-        XCTAssertEqual(result, .failure(.empty))
+        XCTAssertEqual(result, .failure(.cancelled))
     }
 
     func testLockedPDFFails() throws {
@@ -67,7 +67,7 @@ final class PDFImporterTests: XCTestCase {
     func testEmptyPDFReturnsEmptyMarkdown() throws {
         let data = makeTextPDF(pages: [])
         let result = try PDFImporter.convert(data: data).get()
-        XCTAssertTrue(result.markdown.isEmpty, "Blank page PDF should produce empty markdown")
+        XCTAssertEqual(result, ImportResult(markdown: "", notes: [.noTextRecognized]))
     }
 
     func testHyphenationJoining() throws {
@@ -94,61 +94,19 @@ final class PDFImporterTests: XCTestCase {
         XCTAssertTrue(result.markdown.contains("•") || result.markdown.contains("First item"), result.markdown)
     }
 
-    func testOCRPageIndicesForBlankPage() throws {
+    func testOCRPageIndicesForImagePage() throws {
         let data = makeTextPDF(pages: [
             [(.body, "Normal text page with enough characters here.")],
             [(.body, "")],
         ])
-        let indices = PDFImporter.ocrPageIndices(data: data)
-        XCTAssertTrue(indices.contains(1), "Blank page should need OCR")
-        XCTAssertFalse(indices.contains(0), "Text page should not need OCR")
+        let pdf = try XCTUnwrap(PDFDocument(data: data))
+        let image = NSImage(cgImage: renderText("Scanned page"), size: NSSize(width: 800, height: 400))
+        pdf.insert(try XCTUnwrap(PDFPage(image: image)), at: 1)
+        let indices = PDFImporter.ocrPageIndices(data: try XCTUnwrap(pdf.dataRepresentation()))
+        XCTAssertEqual(indices, [1])
     }
 
     // MARK: - Helpers
-
-    private enum TextStyle { case heading, body }
-
-    private func makeTextPDF(pages: [[(TextStyle, String)]]) -> Data {
-        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let data = NSMutableData()
-        guard let consumer = CGDataConsumer(data: data as CFMutableData),
-              let context = CGContext(consumer: consumer, mediaBox: nil, nil) else {
-            return Data()
-        }
-
-        if pages.isEmpty {
-            var rect = pageRect
-            context.beginPage(mediaBox: &rect)
-            context.endPage()
-        }
-
-        for page in pages {
-            var rect = pageRect
-            context.beginPage(mediaBox: &rect)
-            var y = pageRect.height - 50
-            for (style, text) in page {
-                let font: NSFont
-                switch style {
-                case .heading:
-                    font = NSFont.boldSystemFont(ofSize: 24)
-                case .body:
-                    font = NSFont.systemFont(ofSize: 12)
-                }
-                let attrStr = NSAttributedString(string: text, attributes: [
-                    .font: font,
-                    .foregroundColor: NSColor.black,
-                ])
-                let line = CTLineCreateWithAttributedString(attrStr)
-                context.textPosition = CGPoint(x: 72, y: y)
-                CTLineDraw(line, context)
-                y -= 20
-            }
-            context.endPage()
-        }
-
-        context.closePDF()
-        return data as Data
-    }
 
     private func makeLockedPDF() -> Data {
         let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
@@ -174,4 +132,48 @@ final class PDFImporterTests: XCTestCase {
         context.closePDF()
         return data as Data
     }
+}
+
+enum PDFTextStyle { case heading, body }
+
+func makeTextPDF(pages: [[(PDFTextStyle, String)]]) -> Data {
+    let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+    let data = NSMutableData()
+    guard let consumer = CGDataConsumer(data: data as CFMutableData),
+          let context = CGContext(consumer: consumer, mediaBox: nil, nil) else {
+        return Data()
+    }
+
+    if pages.isEmpty {
+        var rect = pageRect
+        context.beginPage(mediaBox: &rect)
+        context.endPage()
+    }
+
+    for page in pages {
+        var rect = pageRect
+        context.beginPage(mediaBox: &rect)
+        var y = pageRect.height - 50
+        for (style, text) in page {
+            let font: NSFont
+            switch style {
+            case .heading:
+                font = NSFont.boldSystemFont(ofSize: 24)
+            case .body:
+                font = NSFont.systemFont(ofSize: 12)
+            }
+            let attrStr = NSAttributedString(string: text, attributes: [
+                .font: font,
+                .foregroundColor: NSColor.black,
+            ])
+            let line = CTLineCreateWithAttributedString(attrStr)
+            context.textPosition = CGPoint(x: 72, y: y)
+            CTLineDraw(line, context)
+            y -= 20
+        }
+        context.endPage()
+    }
+
+    context.closePDF()
+    return data as Data
 }

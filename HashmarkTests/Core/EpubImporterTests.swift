@@ -127,7 +127,7 @@ final class EpubImporterTests: XCTestCase {
     }
 }
 
-private class EpubBuilder {
+final class EpubBuilder {
     struct Chapter {
         let id: String
         let href: String

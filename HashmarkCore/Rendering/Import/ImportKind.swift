@@ -13,9 +13,7 @@ public enum ImportKind: String, Sendable, CaseIterable {
     case image
 
     public static func kind(of url: URL) -> ImportKind? {
-        if let utType = UTType(filenameExtension: url.pathExtension) {
-            return kind(for: utType)
-        }
+        if let utType = UTType(filenameExtension: url.pathExtension), let kind = kind(for: utType) { return kind }
         return kindByExtension(url.pathExtension.lowercased())
     }
 
@@ -23,8 +21,8 @@ public enum ImportKind: String, Sendable, CaseIterable {
         if utType.conforms(to: .pdf) { return .pdf }
         if utType.identifier == "org.openxmlformats.wordprocessingml.document"
             || utType.identifier == "com.microsoft.word.openxml.document" { return .docx }
-        if utType.conforms(to: UTType("com.microsoft.word.doc") ?? .data) { return .doc }
-        if utType.identifier == "org.idpf.epub-container" || utType.conforms(to: UTType("org.idpf.epub-container") ?? .data) { return .epub }
+        if let doc = UTType("com.microsoft.word.doc"), utType.conforms(to: doc) { return .doc }
+        if let epub = UTType("org.idpf.epub-container"), utType.conforms(to: epub) { return .epub }
         if utType.conforms(to: .rtfd) { return .rtfd }
         if utType.conforms(to: .rtf) { return .rtf }
         if utType.conforms(to: .webArchive) { return .webArchive }

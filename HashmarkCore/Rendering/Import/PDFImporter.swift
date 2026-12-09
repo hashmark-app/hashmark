@@ -23,18 +23,27 @@ public enum PDFImporter {
         let repeatedLines = findRepeatedLines(pdf, pageCount: effectivePages)
 
         var pages: [String] = []
-        var ocrPageIndices: [Int] = []
-        var truncated = false
+        var hadShortPage = false
 
         for i in 0..<effectivePages {
-            if cancel?() == true { return .failure(.empty) }
             progress?(i + 1, effectivePages)
+            if cancel?() == true { return .failure(.cancelled) }
 
             guard let page = pdf.page(at: i) else { continue }
             let pageText = page.string ?? ""
 
             if pageText.trimmingCharacters(in: .whitespacesAndNewlines).count < minTextCharsForTextPage {
-                ocrPageIndices.append(i)
+                hadShortPage = true
+                var content = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if mayContainImage(page) {
+                    let result = autoreleasepool { OCRImporter.recognizePage(page, cancel: cancel) }
+                    switch result {
+                    case .success(let text): content = text
+                    case .failure(.empty): break
+                    case .failure(let error): return .failure(error)
+                    }
+                }
+                if !content.isEmpty { pages.append(content) }
                 continue
             }
 
@@ -42,19 +51,18 @@ public enum PDFImporter {
             if !processed.isEmpty { pages.append(processed) }
         }
 
-        if effectivePages < pageCount { truncated = true }
-
         let markdown = pages.joined(separator: "\n\n")
             .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard !markdown.isEmpty || !ocrPageIndices.isEmpty else { return .failure(.empty) }
+        guard !markdown.isEmpty || hadShortPage else { return .failure(.empty) }
 
         var notes: [ImportResult.Note] = []
-        if truncated { notes.append(.truncatedAtPage(effectivePages)) }
+        if markdown.isEmpty { notes.append(.noTextRecognized) }
+        if effectivePages < pageCount { notes.append(.truncatedAtPage(effectivePages)) }
 
         return .success(ImportResult(
-            markdown: markdown.isEmpty ? "" : markdown,
+            markdown: markdown,
             notes: notes
         ))
     }
@@ -70,11 +78,32 @@ public enum PDFImporter {
             if cancel?() == true { break }
             guard let page = pdf.page(at: i) else { continue }
             let text = page.string ?? ""
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).count < minTextCharsForTextPage {
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).count < minTextCharsForTextPage, mayContainImage(page) {
                 indices.append(i)
             }
         }
         return indices
+    }
+
+    /// Image data can be inline (BI) or painted from an external object (Do),
+    /// including a form containing an image. Text-only pages need neither.
+    private static func mayContainImage(_ page: PDFPage) -> Bool {
+        guard let ref = page.pageRef, let table = CGPDFOperatorTableCreate() else { return true }
+        defer { CGPDFOperatorTableRelease(table) }
+        let stream = CGPDFContentStreamCreateWithPage(ref)
+        defer { CGPDFContentStreamRelease(stream) }
+        let mark: CGPDFOperatorCallback = { _, info in
+            info?.assumingMemoryBound(to: Bool.self).pointee = true
+        }
+        CGPDFOperatorTableSetCallback(table, "BI", mark)
+        CGPDFOperatorTableSetCallback(table, "Do", mark)
+        var found = false
+        let scanned = withUnsafeMutablePointer(to: &found) { flag in
+            let scanner = CGPDFScannerCreate(stream, table, flag)
+            defer { CGPDFScannerRelease(scanner) }
+            return CGPDFScannerScan(scanner)
+        }
+        return !scanned || found
     }
 
     private static func processPage(

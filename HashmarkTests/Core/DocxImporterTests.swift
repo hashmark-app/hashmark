@@ -104,7 +104,7 @@ final class DocxImporterTests: XCTestCase {
     }
 }
 
-private class TestDocxBuilder {
+final class TestDocxBuilder {
     struct Run {
         let text: String
         var bold = false

@@ -53,14 +53,15 @@ final class WebArchiveImporterTests: XCTestCase {
         XCTAssertTrue(result.markdown.contains("Article Title"), result.markdown)
     }
 
-    private func makeWebArchive(html: String, url: String, encoding: String? = nil) -> Data {
-        var mainResource: [String: Any] = [
-            "WebResourceData": Data(html.utf8),
-            "WebResourceMIMEType": "text/html",
-            "WebResourceURL": url,
-        ]
-        if let encoding { mainResource["WebResourceTextEncodingName"] = encoding }
-        let plist: [String: Any] = ["WebMainResource": mainResource]
-        return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)) ?? Data()
-    }
+}
+
+func makeWebArchive(html: String, url: String, encoding: String? = nil) -> Data {
+    var mainResource: [String: Any] = [
+        "WebResourceData": Data(html.utf8),
+        "WebResourceMIMEType": "text/html",
+        "WebResourceURL": url,
+    ]
+    if let encoding { mainResource["WebResourceTextEncodingName"] = encoding }
+    let plist: [String: Any] = ["WebMainResource": mainResource]
+    return (try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)) ?? Data()
 }

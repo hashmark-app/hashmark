@@ -20,35 +20,11 @@ public enum WebArchiveImporter {
 
         let encodingName = mainResource["WebResourceTextEncodingName"] as? String
         let archiveURL = (mainResource["WebResourceURL"] as? String).flatMap(URL.init(string:))
-        let baseURL = sourceURL ?? archiveURL
+        let baseURL = archiveURL ?? sourceURL
 
-        let html: String
-        if let encodingName, let encoding = encodingFromName(encodingName) {
-            guard let decoded = String(data: resourceData, encoding: encoding) else {
-                return .failure(.corrupt)
-            }
-            html = decoded
-        } else {
-            html = HtmlFileImporter.decodeHTML(resourceData) ?? ""
-        }
-
-        guard !html.isEmpty else { return .failure(.empty) }
-
-        var processed = html
-        if let baseURL {
-            processed = resolveRelativeLinks(processed, base: baseURL)
-        }
-        processed = HtmlFileImporter.stripHTMLMainContent(processed)
-
-        return HTMLToMarkdown.convertForImport(processed)
-            .map { ImportResult(markdown: $0) }
-            .mapError { failure in
-                switch failure {
-                case .empty: return .empty
-                case .inputTooLarge: return .tooLarge
-                case .parseError: return .corrupt
-                }
-            }
+        let declaredText = encodingName.flatMap(encodingFromName).flatMap { String(data: resourceData, encoding: $0) }
+        guard let html = declaredText ?? HtmlFileImporter.decodeHTML(resourceData) else { return .failure(.corrupt) }
+        return HtmlFileImporter.convertHTML(html, baseURL: baseURL)
     }
 
     private static func encodingFromName(_ name: String) -> String.Encoding? {
@@ -65,32 +41,5 @@ public enum WebArchiveImporter {
             guard cfEncoding != kCFStringEncodingInvalidId else { return nil }
             return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
         }
-    }
-
-    static func resolveRelativeLinks(_ html: String, base: URL) -> String {
-        var result = html
-        let patterns = [
-            (#"href="([^"]*)"#, "href"),
-            (#"src="([^"]*)"#, "src"),
-        ]
-        for (pattern, attr) in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-            let nsHTML = result as NSString
-            var replacements: [(NSRange, String)] = []
-            regex.enumerateMatches(in: result, range: NSRange(location: 0, length: nsHTML.length)) { match, _, _ in
-                guard let match, let valueRange = Range(match.range(at: 1), in: result) else { return }
-                let value = String(result[valueRange])
-                if value.hasPrefix("http://") || value.hasPrefix("https://") || value.hasPrefix("data:") || value.hasPrefix("#") { return }
-                if let resolved = URL(string: value, relativeTo: base)?.absoluteString {
-                    let full = "\(attr)=\"\(resolved)\""
-                    replacements.append((match.range, full))
-                }
-            }
-            for replacement in replacements.reversed() {
-                let range = Range(replacement.0, in: result)!
-                result.replaceSubrange(range, with: replacement.1)
-            }
-        }
-        return result
     }
 }

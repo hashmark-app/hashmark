@@ -54,11 +54,8 @@ final class HtmlFileImporterTests: XCTestCase {
         }
     }
 
-    func testMainContentExtraction() {
+    func testMainContentExtraction() throws {
         let html = "<html><body><header>Nav</header><main><h1>Title</h1><p>Content</p></main><footer>Foot</footer></body></html>"
-        let stripped = HtmlFileImporter.stripHTMLMainContent(html)
-        XCTAssertTrue(stripped.contains("<main"))
-        XCTAssertTrue(stripped.contains("Title"))
-        XCTAssertFalse(stripped.contains("<header"))
+        XCTAssertEqual(try HtmlFileImporter.convert(Data(html.utf8)).get().markdown, "# Title\n\nContent")
     }
 }

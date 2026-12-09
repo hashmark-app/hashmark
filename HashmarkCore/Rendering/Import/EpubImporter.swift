@@ -4,9 +4,13 @@ public enum EpubImporter {
     public static let maxSpineItems = 500
     public static let maxDecompressedContent = 64 * 1024 * 1024
 
-    public static func convert(_ data: Data) -> Result<ImportResult, ImportFailure> {
+    public static func convert(
+        _ data: Data,
+        progress: Importer.ProgressCallback? = nil,
+        cancel: (() -> Bool)? = nil
+    ) -> Result<ImportResult, ImportFailure> {
         let zip: ZipReader
-        do { zip = try ZipReader(data: data) } catch let e as ImportFailure { return .failure(e) } catch { return .failure(.corrupt) }
+        do { zip = try ZipReader(data: data, maxUncompressedBytes: maxDecompressedContent) } catch let e as ImportFailure { return .failure(e) } catch { return .failure(.corrupt) }
 
         checkMimetype(zip)
 
@@ -26,20 +30,30 @@ public enum EpubImporter {
         opf.parse()
 
         guard !opf.spineItems.isEmpty else { return .failure(.empty) }
-        guard opf.spineItems.count <= maxSpineItems else { return .failure(.tooLarge) }
+        let chapters = opf.spineItems.prefix(maxSpineItems)
 
         let navTitles = loadNavTitles(zip: zip, opf: opf)
 
         var sections: [String] = []
-        var totalBytes = 0
         var imageCount = 0
         var skippedChapters = 0
 
-        for item in opf.spineItems {
+        var remainingBytes = maxDecompressedContent
+        var visited = 0
+        for (index, item) in chapters.enumerated() {
+            progress?(index + 1, chapters.count)
+            if cancel?() == true { return .failure(.cancelled) }
+            visited = index + 1
             guard let href = opf.manifest[item.idref] else { skippedChapters += 1; continue }
             let entryPath = opfDir.isEmpty ? href : opfDir + "/" + href
             guard let entry = zip.entry(named: entryPath) else { skippedChapters += 1; continue }
 
+            let size = Int(entry.uncompressedSize)
+            guard size <= remainingBytes else {
+                visited = index
+                break
+            }
+            remainingBytes -= size
             let chapterHTML: String
             do {
                 chapterHTML = try zip.readString(entry)
@@ -47,9 +61,6 @@ public enum EpubImporter {
                 skippedChapters += 1
                 continue
             }
-
-            totalBytes += chapterHTML.utf8.count
-            if totalBytes > maxDecompressedContent { break }
 
             let chapterImages = countImages(in: chapterHTML)
             imageCount += chapterImages
@@ -72,6 +83,7 @@ public enum EpubImporter {
         guard !markdown.isEmpty else { return .failure(.empty) }
 
         var notes: [ImportResult.Note] = []
+        if visited < opf.spineItems.count { notes.append(.truncatedAtChapter(visited)) }
         if imageCount > 0 { notes.append(.skippedImages(imageCount)) }
         if skippedChapters > 0 { notes.append(.skippedChapters(skippedChapters)) }
         return .success(ImportResult(markdown: markdown, notes: notes))
