@@ -165,6 +165,83 @@ final class RichTextExportTests: XCTestCase {
         XCTAssertTrue(output.html.contains("diagram"))
     }
 
+    func testLocalImageEmbeddedFromDocumentFolder() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hashmark-rte-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // 1×1 PNG.
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        try png.write(to: dir.appendingPathComponent("dot.png"))
+
+        let output = RichTextExport.html(markdown: "![dot](dot.png)", baseDirectory: dir)
+        XCTAssertTrue(output.contains("data:image/png;base64,"), output)
+        XCTAssertTrue(output.contains(png.base64EncodedString()), output)
+        XCTAssertFalse(output.contains("dot.png"), output)
+    }
+
+    func testUnreadableLocalImageFallsBackToAlt() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hashmark-rte-\(UUID().uuidString)", isDirectory: true)
+        let output = RichTextExport.html(markdown: "![missing](nope.png)", baseDirectory: dir)
+        XCTAssertFalse(output.contains("data:image"), output)
+        XCTAssertFalse(output.contains("nope.png"), output)
+        XCTAssertTrue(output.contains("missing"), output)
+    }
+
+    func testLocalImageOutsideFolderFallsBackToAlt() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hashmark-rte-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        try png.write(to: dir.appendingPathComponent("dot.png"))
+
+        // A sibling folder is outside the document folder even after `..` is normalized.
+        let sibling = dir.deletingLastPathComponent().appendingPathComponent("hashmark-rte-out-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: sibling) }
+        try png.write(to: sibling.appendingPathComponent("dot.png"))
+
+        let output = RichTextExport.html(markdown: "![escape](../\(sibling.lastPathComponent)/dot.png)", baseDirectory: dir)
+        XCTAssertFalse(output.contains("data:image"), output)
+        XCTAssertTrue(output.contains("escape"), output)
+    }
+
+    // MARK: - Mermaid and math
+
+    func testMermaidStaysAsSourceCodeBlock() {
+        let source = "graph TD\n  A --> B"
+        let output = RichTextExport.html(markdown: "```mermaid\n\(source)\n```")
+        XCTAssertTrue(output.contains("<pre"), output)
+        XCTAssertTrue(output.contains("<code"), output)
+        XCTAssertTrue(output.contains("graph TD"), output)
+        XCTAssertTrue(output.contains("A --&gt; B") || output.contains("A --> B"), output)
+        XCTAssertFalse(output.contains("mdr-diagram"), output)
+        XCTAssertFalse(output.contains("data-diagram-key"), output)
+        XCTAssertFalse(output.contains("language-mermaid"), output)
+    }
+
+    func testInlineMathStaysAsTeXInCode() {
+        let output = RichTextExport.html(markdown: "Energy is $E = mc^2$ here.")
+        XCTAssertTrue(output.contains("<code"), output)
+        XCTAssertTrue(output.contains("E = mc^2"), output)
+        XCTAssertFalse(output.contains("katex"), output)
+        XCTAssertFalse(output.contains("data-tex"), output)
+        XCTAssertFalse(output.contains("mdr-math"), output)
+    }
+
+    func testDisplayMathStaysAsTeXInCode() {
+        // `$$…$$` is a math placeholder (`data-tex`), not a fenced code block. Copy-out
+        // keeps the TeX in a code span (spec 5.4); KaTeX markup does not travel.
+        let output = RichTextExport.html(markdown: "$$\nx + y\n$$")
+        XCTAssertTrue(output.contains("<code"), output)
+        XCTAssertTrue(output.contains("x + y"), output)
+        XCTAssertFalse(output.contains("katex"), output)
+        XCTAssertFalse(output.contains("data-tex"), output)
+        XCTAssertFalse(output.contains("mdr-math"), output)
+    }
+
     // MARK: - Links
 
     func testLinksPreserved() {

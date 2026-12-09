@@ -12,19 +12,28 @@ public enum RichTextExport {
     // MARK: - Public API
 
     /// All three flavours. Call on the main thread: the RTF step uses `NSAttributedString(html:)`.
-    public static func export(markdown: String) -> Output {
-        output(markdown: markdown, html: html(markdown: markdown))
+    public static func export(markdown: String, baseDirectory: URL? = nil) -> Output {
+        output(markdown: markdown, html: html(markdown: markdown, baseDirectory: baseDirectory))
     }
 
     /// The styled HTML fragment. Safe off the main thread (cmark and SwiftSoup only).
-    public static func html(markdown: String) -> String {
+    ///
+    /// `baseDirectory` is the document's folder. Local images under it are embedded as
+    /// `data:` URIs when they can be read and the running total stays under 2 MB;
+    /// otherwise the image becomes its alt text. Unreadable paths (sandbox) also fall
+    /// back to alt text. Remote images stay as URLs in this HTML.
+    public static func html(markdown: String, baseDirectory: URL? = nil) -> String {
         let options = RenderOptions(showFrontMatter: false, eagerMathLimit: 0)
-        return postProcess(MarkdownRenderer.renderSafely(markdown, options: options).html)
+        return postProcess(MarkdownRenderer.renderSafely(markdown, options: options).html, baseDirectory: baseDirectory)
     }
 
     /// Adds the RTF flavour to HTML from `html(markdown:)`. Main thread only: AppKit's HTML
-    /// import runs WebKit. The HTML is sanitized, styled inline and has its remote images
-    /// stripped first, so the conversion has nothing remote to load.
+    /// import runs WebKit.
+    ///
+    /// Remote images are stripped before that conversion, and the HTML is already
+    /// sanitized with inline styles only (no `<style>`, no scripts, no external
+    /// stylesheets), so the WebKit conversion loads nothing remote. A manual network
+    /// check of that claim is still pending (spec 5.4).
     public static func output(markdown: String, html: String) -> Output {
         dispatchPrecondition(condition: .onQueue(.main))
         return Output(html: html, rtfData: makeRTF(from: html), plainText: markdown)
@@ -40,13 +49,20 @@ public enum RichTextExport {
 
     // MARK: - HTML Post-Processing
 
-    static func postProcess(_ html: String) -> String {
+    /// Running total of embedded local-image bytes. Shared across one `postProcess` walk.
+    private struct ImageBudget {
+        var remaining = 2 * 1024 * 1024
+        let baseDirectory: URL?
+    }
+
+    static func postProcess(_ html: String, baseDirectory: URL? = nil) -> String {
         guard let doc = try? SwiftSoup.parseBodyFragment(html), let body = doc.body() else { return html }
-        walk(body)
+        var budget = ImageBudget(baseDirectory: baseDirectory)
+        walk(body, budget: &budget)
         return (try? body.html()) ?? html
     }
 
-    private static func walk(_ element: Element) {
+    private static func walk(_ element: Element, budget: inout ImageBudget) {
         for attr in ["data-sourcepos", "class", "id", "data-line", "data-diagram-key"] {
             try? element.removeAttr(attr)
         }
@@ -91,7 +107,8 @@ public enum RichTextExport {
                 try? element.attr("href", safe)
             }
         case "img":
-            handleImage(element)
+            handleImage(element, budget: &budget)
+            return
         case "input":
             if (try? element.attr("type")) == "checkbox" {
                 let checked = element.hasAttr("checked")
@@ -129,18 +146,95 @@ public enum RichTextExport {
         }
 
         for child in element.children().array() {
-            walk(child)
+            walk(child, budget: &budget)
         }
     }
 
-    private static func handleImage(_ element: Element) {
+    /// Remote URLs stay. `data:` URIs stay (count toward the 2 MB budget). A local
+    /// path is embedded when the file is readable and the budget allows; otherwise
+    /// the image becomes its alt text (or is dropped when there is none).
+    private static func handleImage(_ element: Element, budget: inout ImageBudget) {
         let src = (try? element.attr("src")) ?? ""
         if src.hasPrefix("http://") || src.hasPrefix("https://") {
             return
         }
-        if src.hasPrefix("data:") {
+        if src.lowercased().hasPrefix("data:") {
+            chargeDataURI(src, budget: &budget, orReplace: element)
             return
         }
+        if let base = budget.baseDirectory, let embedded = embeddedLocalImage(src: src, baseDirectory: base, budget: &budget) {
+            try? element.attr("src", embedded)
+            return
+        }
+        replaceWithAlt(element)
+    }
+
+    private static func chargeDataURI(_ src: String, budget: inout ImageBudget, orReplace element: Element) {
+        let bytes = dataURIByteCount(src)
+        guard bytes > 0, bytes <= budget.remaining else {
+            replaceWithAlt(element)
+            return
+        }
+        budget.remaining -= bytes
+    }
+
+    /// Approximate decoded size of a `data:` URI payload. Base64 is 4 characters per 3 bytes.
+    private static func dataURIByteCount(_ src: String) -> Int {
+        guard let comma = src.firstIndex(of: ",") else { return src.utf8.count }
+        let payload = src[src.index(after: comma)...]
+        let header = src[..<comma]
+        if header.lowercased().contains(";base64") {
+            let chars = payload.reduce(0) { $1.isWhitespace ? $0 : $0 + 1 }
+            return chars * 3 / 4
+        }
+        return payload.utf8.count
+    }
+
+    /// Reads a relative image next to the document and returns a `data:` URI, or nil.
+    /// Paths that leave the document folder, are not raster images, or cannot be read
+    /// (including a sandbox denial) are skipped so the caller can fall back to alt text.
+    private static func embeddedLocalImage(src: String, baseDirectory: URL, budget: inout ImageBudget) -> String? {
+        guard budget.remaining > 0 else { return nil }
+        guard HTMLSanitizer.scheme(of: src) == nil, !src.hasPrefix("/"), !src.hasPrefix("#"),
+              !src.hasPrefix("//") else { return nil }
+        let path = src.split(separator: "?", maxSplits: 1).first?.split(separator: "#", maxSplits: 1).first
+            .map(String.init) ?? src
+        guard let decoded = path.removingPercentEncoding, !decoded.isEmpty, !decoded.contains("\0") else { return nil }
+
+        let root = baseDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let file = root.appendingPathComponent(decoded).standardizedFileURL.resolvingSymlinksInPath()
+        let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        guard file.path.hasPrefix(rootPath) else { return nil }
+
+        let ext = file.pathExtension.lowercased()
+        guard let mime = mimeType(forImageExtension: ext) else { return nil }
+        guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let size = values.fileSize, size > 0,
+              size <= budget.remaining else { return nil }
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        // Charge the pasteboard payload, not just the file: base64 grows the HTML by about a third.
+        let encoded = "data:\(mime);base64," + data.base64EncodedString()
+        guard encoded.utf8.count <= budget.remaining else { return nil }
+        budget.remaining -= encoded.utf8.count
+        return encoded
+    }
+
+    /// Raster types the sanitizer also accepts as `data:` image URLs. SVG is left out.
+    private static func mimeType(forImageExtension ext: String) -> String? {
+        switch ext {
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "bmp": return "image/bmp"
+        case "avif": return "image/avif"
+        case "ico": return "image/x-icon"
+        default: return nil
+        }
+    }
+
+    private static func replaceWithAlt(_ element: Element) {
         let alt = (try? element.attr("alt")) ?? ""
         if !alt.isEmpty {
             try? element.replaceWith(TextNode(alt, ""))
