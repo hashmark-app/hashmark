@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ImportResult: Sendable {
+public struct ImportResult: Equatable, Sendable {
     public let markdown: String
     public let notes: [Note]
 
