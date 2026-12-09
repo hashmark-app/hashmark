@@ -6,6 +6,15 @@ import SwiftSoup
 public enum HTMLToMarkdown {
     public static let maxDepth = 80
     public static let maxInputBytes = 4 * 1024 * 1024
+    public static let maxImportBytes = 32 * 1024 * 1024
+
+    public enum ConversionFailure: Error, Equatable, Sendable {
+        case inputTooLarge
+        case empty
+        case parseError
+    }
+
+    public typealias ConversionResult = Result<String, ConversionFailure>
 
     /// Tags that make clipboard HTML worth converting. Code editors put plain
     /// `<div><span style=…>` HTML on the clipboard; that pastes as plain text instead.
@@ -25,6 +34,19 @@ public enum HTMLToMarkdown {
     public static func convert(_ html: String) -> String? {
         guard html.utf8.count <= maxInputBytes,
               let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else { return nil }
+        return convertBody(body)
+    }
+
+    public static func convertForImport(_ html: String) -> ConversionResult {
+        guard html.utf8.count <= maxImportBytes else { return .failure(.inputTooLarge) }
+        guard let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else {
+            return .failure(.parseError)
+        }
+        guard let result = convertBody(body) else { return .failure(.empty) }
+        return .success(result)
+    }
+
+    private static func convertBody(_ body: Element) -> String? {
         var converter = Converter()
         let markdown = converter.blocks(of: body, depth: 0)
         let cleaned = markdown.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
@@ -331,6 +353,13 @@ public enum HTMLToMarkdown {
         text = text.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+
+    public static func convertForImport(attributed: NSAttributedString) -> ConversionResult {
+        guard attributed.length > 0 else { return .failure(.empty) }
+        guard !isMostlyMonospaced(attributed) else { return .failure(.empty) }
+        guard let result = convert(attributed: attributed) else { return .failure(.empty) }
+        return .success(result)
     }
 
     private static func isMostlyMonospaced(_ text: NSAttributedString) -> Bool {

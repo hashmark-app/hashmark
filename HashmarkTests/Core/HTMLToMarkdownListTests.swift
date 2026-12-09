@@ -357,6 +357,27 @@ final class HTMLToMarkdownListTests: XCTestCase {
         XCTAssertFalse(HTMLToMarkdown.isRich(#"<div style="color:#000"><span style="color:#00f">let</span> x = 1</div>"#))
     }
 
+    // MARK: - Typed conversion results
+
+    func testConvertForImportSuccess() {
+        let result = HTMLToMarkdown.convertForImport("<h1>Hello</h1>")
+        XCTAssertEqual(try result.get(), "# Hello")
+    }
+
+    func testConvertForImportEmpty() {
+        XCTAssertEqual(HTMLToMarkdown.convertForImport("<p> </p>"), .failure(.empty))
+    }
+
+    func testConvertForImportTooLarge() {
+        let huge = String(repeating: "x", count: HTMLToMarkdown.maxImportBytes + 1)
+        XCTAssertEqual(HTMLToMarkdown.convertForImport(huge), .failure(.inputTooLarge))
+    }
+
+    func testPasteConvertStillReturnsNilForOversize() {
+        let big = String(repeating: "x", count: HTMLToMarkdown.maxInputBytes + 1)
+        XCTAssertNil(HTMLToMarkdown.convert(big))
+    }
+
     // MARK: - HR inside list
 
     func testHorizontalRuleInsideList() {
