@@ -379,3 +379,35 @@ kbd {
 }
 
 .demo-nowrap { white-space: nowrap; }
+
+/* ---------- Device-aware downloads ---------- */
+.btn-mac, .btn-ios { border: 1px solid transparent; }
+.btn-mac {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-mac:hover { background: var(--accent-hover); text-decoration: none; }
+.btn-ios {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line);
+}
+.btn-ios:hover { background: var(--bg-alt); text-decoration: none; }
+.ios-pad { display: none; }
+html.is-ipad .ios-phone { display: none; }
+html.is-ipad .ios-pad { display: inline; }
+html.is-ios .btn-ios {
+  order: -1;
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+html.is-ios .btn-ios:hover { background: var(--accent-hover); }
+html.is-ios .btn-mac {
+  order: 1;
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line);
+}
+html.is-ios .btn-mac:hover { background: var(--bg-alt); }
+html.is-ios .brew { display: none; }
