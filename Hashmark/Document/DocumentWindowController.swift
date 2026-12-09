@@ -1494,8 +1494,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         if markdown.utf8.count > 1_000_000 {
             showPasteNote(L10n.text("Preparing…"), duration: 0)
             DispatchQueue.global(qos: .userInitiated).async {
-                let output = RichTextExport.export(markdown: markdown)
+                let html = RichTextExport.html(markdown: markdown)
                 DispatchQueue.main.async { [weak self] in
+                    let output = RichTextExport.output(markdown: markdown, html: html)
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
                     let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
@@ -1514,9 +1515,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     @objc func copyAsHTML(_ sender: Any?) {
         let (markdown, whole) = markdownForCopy
         guard !markdown.isEmpty else { return }
-        let output = RichTextExport.export(markdown: markdown)
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(output.html, forType: .string)
+        NSPasteboard.general.setString(RichTextExport.html(markdown: markdown), forType: .string)
         let note = whole ? L10n.text("Copied the whole document as HTML") : L10n.text("Copied as HTML")
         showPasteNote(note, duration: 3)
     }
@@ -1543,13 +1543,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         pasteNote?.dismiss()
         let undo: (() -> Void)? = plainText.map { plain in
             { [weak self] in
-                guard let self else { return }
-                let undo = self.textView.undoManager
-                undo?.beginUndoGrouping()
-                self.textView.replaceCharacters(in: pastedRange, with: plain)
+                guard let self, NSMaxRange(pastedRange) <= (self.textView.string as NSString).length else { return }
+                // One undoable edit through the normal path, so the document is marked edited.
+                self.textView.replace(pastedRange, with: plain, actionName: L10n.text("Paste as plain text"))
                 self.textView.setSelectedRange(NSRange(location: pastedRange.location + (plain as NSString).length, length: 0))
-                undo?.setActionName(L10n.text("Undo Paste as Plain Text"))
-                undo?.endUndoGrouping()
             }
         }
         let note = PasteNote(text: L10n.text("Converted to Markdown"), duration: 6, in: statusBar, undoAction: undo)

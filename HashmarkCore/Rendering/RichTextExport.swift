@@ -11,12 +11,23 @@ public enum RichTextExport {
 
     // MARK: - Public API
 
+    /// All three flavours. Call on the main thread: the RTF step uses `NSAttributedString(html:)`.
     public static func export(markdown: String) -> Output {
+        output(markdown: markdown, html: html(markdown: markdown))
+    }
+
+    /// The styled HTML fragment. Safe off the main thread (cmark and SwiftSoup only).
+    public static func html(markdown: String) -> String {
         let options = RenderOptions(showFrontMatter: false, eagerMathLimit: 0)
-        let rendered = MarkdownRenderer.renderSafely(markdown, options: options)
-        let html = postProcess(rendered.html)
-        let rtf = makeRTF(from: html)
-        return Output(html: html, rtfData: rtf, plainText: markdown)
+        return postProcess(MarkdownRenderer.renderSafely(markdown, options: options).html)
+    }
+
+    /// Adds the RTF flavour to HTML from `html(markdown:)`. Main thread only: AppKit's HTML
+    /// import runs WebKit. The HTML is sanitized, styled inline and has its remote images
+    /// stripped first, so the conversion has nothing remote to load.
+    public static func output(markdown: String, html: String) -> Output {
+        dispatchPrecondition(condition: .onQueue(.main))
+        return Output(html: html, rtfData: makeRTF(from: html), plainText: markdown)
     }
 
     public static func pasteboardItem(from output: Output) -> NSPasteboardItem {
