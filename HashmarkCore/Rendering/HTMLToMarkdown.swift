@@ -274,13 +274,18 @@ public enum HTMLToMarkdown {
         }
     }
 
-    // MARK: RTF
+    // MARK: RTF / Attributed String
 
     /// RTF (TextEdit, Pages, Word) → markdown: bold, italic, links, headings (larger text) and lists.
     public static func convert(rtf data: Data) -> String? {
         guard data.count <= maxInputBytes,
-              let attributed = NSAttributedString(rtf: data, documentAttributes: nil), attributed.length > 0,
-              !isMostlyMonospaced(attributed) else { return nil } // code from an IDE: paste as text
+              let attributed = NSAttributedString(rtf: data, documentAttributes: nil), attributed.length > 0 else { return nil }
+        return convert(attributed: attributed)
+    }
+
+    /// Attributed string → markdown. Used by the RTF paste path and the .doc/.rtfd importers.
+    public static func convert(attributed: NSAttributedString) -> String? {
+        guard attributed.length > 0, !isMostlyMonospaced(attributed) else { return nil }
         let ns = attributed.string as NSString
         let bodySize = mostCommonFontSize(attributed)
         var lines: [String] = []
@@ -308,7 +313,6 @@ public enum HTMLToMarkdown {
             if let list = style?.textLists.last {
                 let marker = list.markerFormat.rawValue.contains("decimal") ? "1. " : "- "
                 let indent = String(repeating: "  ", count: max(0, (style?.textLists.count ?? 1) - 1))
-                // Drop the list marker AppKit puts in the text ("\t•\t").
                 line = line.replacingOccurrences(of: #"^\t?[^\t]*\t"#, with: "", options: .regularExpression)
                 line = indent + marker + line
             } else if bodySize > 0, maxSize >= bodySize * 1.6 {
@@ -318,7 +322,6 @@ public enum HTMLToMarkdown {
             }
             lines.append(line)
         }
-        // Paragraphs need a blank line between them in markdown; list items don't.
         var text = ""
         let isItem: (String) -> Bool = { $0.range(of: #"^\s*(- |\d+\. )"#, options: .regularExpression) != nil }
         for (index, line) in lines.enumerated() {
