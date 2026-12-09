@@ -42,6 +42,15 @@ enum ImportCoordinator {
     // Bound peak memory when a whole folder's worth of documents is selected.
     private static let queue = DispatchQueue(label: "Hashmark.import", qos: .userInitiated)
 
+    /// `Progress.isCancelled` is written from the window. A plain `Bool` behind a lock
+    /// is safe to read from the import queue without hopping back to the main thread.
+    private final class CancelFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return value }
+        func cancel() { lock.lock(); value = true; lock.unlock() }
+    }
+
     static func name(for filename: String) -> String {
         let safe = filename.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let stem = (safe as NSString).deletingPathExtension.drop(while: { $0 == "." })
@@ -101,6 +110,8 @@ enum ImportCoordinator {
             doc.makeWindowControllers()
             let controller = doc.mainController!
             let progress = Progress(totalUnitCount: -1)
+            let cancelled = CancelFlag()
+            progress.cancellationHandler = { cancelled.cancel() }
             let title = L10n.format("Importing %@…", url.lastPathComponent)
             controller.beginImport(progress, title: title)
             if display { doc.showWindows() }
@@ -110,15 +121,19 @@ enum ImportCoordinator {
                     defer { if access { url.stopAccessingSecurityScopedResource() } }
                     let result = Importer.importFile(at: url, password: password, progress: { current, total in
                         DispatchQueue.main.async {
-                            guard !progress.isCancelled else { return }
+                            guard !cancelled.isCancelled else { return }
                             let detail = ImportKind.kind(of: url) == .epub
                                 ? L10n.format("chapter %lld of %lld", Int64(current), Int64(total))
                                 : L10n.format("page %lld of %lld", Int64(current), Int64(total))
                             controller.setImportStatus(title + " · " + detail)
                         }
-                    }, cancel: { progress.isCancelled })
+                    }, cancel: { cancelled.isCancelled })
                     DispatchQueue.main.async {
-                        guard !progress.isCancelled else { return completion(nil, CocoaError(.userCancelled)) }
+                        guard !cancelled.isCancelled else {
+                            controller.endImport()
+                            doc.close()
+                            return completion(nil, CocoaError(.userCancelled))
+                        }
                         switch result {
                         case .success(let imported):
                             controller.endImport()
@@ -130,7 +145,11 @@ enum ImportCoordinator {
                             controller.showPasteNote(status(imported, url: url), duration: 8)
                             completion(doc, nil)
                         case .failure(.locked):
-                            guard let window = controller.window else { return completion(nil, CocoaError(.userCancelled)) }
+                            guard let window = controller.window else {
+                                controller.endImport()
+                                doc.close()
+                                return completion(nil, CocoaError(.userCancelled))
+                            }
                             if !window.isVisible { doc.showWindows() }
                             let alert = NSAlert()
                             alert.messageText = L10n.format("Enter the password for “%@”.", url.lastPathComponent)
@@ -140,7 +159,7 @@ enum ImportCoordinator {
                             alert.addButton(withTitle: L10n.text("Import"))
                             alert.addButton(withTitle: L10n.text("Cancel"))
                             alert.beginSheetModal(for: window) { response in
-                                if response == .alertFirstButtonReturn, !progress.isCancelled {
+                                if response == .alertFirstButtonReturn, !cancelled.isCancelled {
                                     convert(password: field.stringValue)
                                 } else {
                                     doc.close()
