@@ -22,6 +22,9 @@ public final class ZipReader: @unchecked Sendable {
     }
 
     init(data: Data, maxUncompressedBytes: Int) throws {
+        // Copy so every index below is 0-based. A Data slice keeps the original buffer's
+        // indices, and data[i] then traps even when i is inside the slice's count.
+        let data = Data(data)
         self.data = data
         self.entries = try Self.readCentralDirectory(data)
 
@@ -41,16 +44,20 @@ public final class ZipReader: @unchecked Sendable {
 
     public func readEntry(_ entry: Entry) throws -> Data {
         let offset = Int(entry.localHeaderOffset)
-        guard offset + 30 <= data.count else { throw ImportFailure.corrupt }
+        guard offset >= 0, offset + 30 <= data.count else { throw ImportFailure.corrupt }
         guard read32(at: offset) == 0x04034b50 else { throw ImportFailure.corrupt }
 
         let nameLen = Int(read16(at: offset + 26))
         let extraLen = Int(read16(at: offset + 28))
-        let dataStart = offset + 30 + nameLen + extraLen
         let compressedSize = Int(entry.compressedSize)
-        guard dataStart + compressedSize <= data.count else { throw ImportFailure.corrupt }
+        // nameLen/extraLen/compressedSize come from the file. Adding them can wrap.
+        guard let headerEnd = Self.checkedAdd(offset, 30),
+              let nameEnd = Self.checkedAdd(headerEnd, nameLen),
+              let dataStart = Self.checkedAdd(nameEnd, extraLen),
+              let dataEnd = Self.checkedAdd(dataStart, compressedSize),
+              dataEnd <= data.count else { throw ImportFailure.corrupt }
 
-        let compressed = data[dataStart..<(dataStart + compressedSize)]
+        let compressed = data[dataStart..<dataEnd]
 
         switch entry.method {
         case 0:
@@ -113,7 +120,7 @@ public final class ZipReader: @unchecked Sendable {
         entries.reserveCapacity(entryCount)
 
         for _ in 0..<entryCount {
-            guard offset + 46 <= data.count else { throw ImportFailure.corrupt }
+            guard offset >= 0, let headerEnd = checkedAdd(offset, 46), headerEnd <= data.count else { throw ImportFailure.corrupt }
             let sig = reader.uint32(at: offset)
             guard sig == 0x02014b50 else { throw ImportFailure.corrupt }
 
@@ -125,8 +132,10 @@ public final class ZipReader: @unchecked Sendable {
             let commentLen = Int(reader.uint16(at: offset + 32))
             let localOffset = reader.uint32(at: offset + 42)
 
-            guard offset + 46 + nameLen <= data.count else { throw ImportFailure.corrupt }
-            let nameData = data[(offset + 46)..<(offset + 46 + nameLen)]
+            guard let nameEnd = checkedAdd(headerEnd, nameLen), nameEnd <= data.count,
+                  let extraEnd = checkedAdd(nameEnd, extraLen),
+                  let next = checkedAdd(extraEnd, commentLen), next <= data.count else { throw ImportFailure.corrupt }
+            let nameData = data[headerEnd..<nameEnd]
             let path = String(data: nameData, encoding: .utf8) ?? String(data: nameData, encoding: .ascii) ?? ""
 
             entries.append(Entry(
@@ -137,7 +146,7 @@ public final class ZipReader: @unchecked Sendable {
                 localHeaderOffset: localOffset
             ))
 
-            offset += 46 + nameLen + extraLen + commentLen
+            offset = next
         }
 
         return entries
@@ -149,11 +158,21 @@ public final class ZipReader: @unchecked Sendable {
 
         let searchStart = max(0, data.count - 65557)
         for i in stride(from: data.count - minSize, through: searchStart, by: -1) {
-            if data[i] == 0x50, data[i+1] == 0x4b, data[i+2] == 0x05, data[i+3] == 0x06 {
+            // The signature check needs four bytes. The loop starts at count - 22, so they exist.
+            if data[i] == 0x50, data[i + 1] == 0x4b, data[i + 2] == 0x05, data[i + 3] == 0x06 {
+                // A comment length that runs past the end is not an end-of-central-directory record.
+                let commentLen = Int(UInt16(data[i + 20]) | UInt16(data[i + 21]) << 8)
+                guard i + minSize + commentLen == data.count else { continue }
                 return i
             }
         }
         throw ImportFailure.corrupt
+    }
+
+    /// nil when the sum would wrap. Length fields in a zip are untrusted.
+    private static func checkedAdd(_ base: Int, _ extra: Int) -> Int? {
+        guard extra >= 0, base <= Int.max - extra else { return nil }
+        return base + extra
     }
 
     private func read16(at offset: Int) -> UInt16 {
@@ -170,6 +189,7 @@ private struct DataReader {
     let data: Data
     init(_ data: Data) { self.data = data }
 
+    /// Callers check that offset + width is inside `data` before reading.
     func uint16(at offset: Int) -> UInt16 {
         UInt16(data[offset]) | UInt16(data[offset + 1]) << 8
     }

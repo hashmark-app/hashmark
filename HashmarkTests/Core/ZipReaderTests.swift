@@ -99,6 +99,32 @@ final class ZipReaderTests: XCTestCase {
         }
     }
 
+    /// A slice keeps the original buffer's indices. Indexing it as if it started at 0 used to trap.
+    func testSlicedInputDoesNotCrash() throws {
+        let zip = ZipBuilder()
+        zip.addStored(path: "sliced.txt", data: Data("slice".utf8))
+        let built = zip.build()
+        var padded = Data(repeating: 0xAB, count: 16)
+        padded.append(built)
+        let slice = padded.dropFirst(16)
+        XCTAssertGreaterThan(slice.startIndex, 0)
+        let reader = try ZipReader(data: slice)
+        XCTAssertEqual(try reader.readString(reader.entries[0]), "slice")
+    }
+
+    /// Truncating a valid archive at every length must throw, never trap.
+    func testEveryTruncationOfAValidZipThrows() throws {
+        let zip = ZipBuilder()
+        zip.addStored(path: "a.txt", data: Data("hello".utf8))
+        zip.addDeflated(path: "dir/b.txt", data: Data(String(repeating: "xyz", count: 40).utf8))
+        let built = zip.build()
+        for length in 0..<built.count {
+            XCTAssertThrowsError(try ZipReader(data: built.prefix(length))) { error in
+                XCTAssertTrue(error is ImportFailure, "length \(length): \(error)")
+            }
+        }
+    }
+
     func testZipBombRejected() throws {
         let zip = ZipBuilder()
         zip.addBomb(path: "bomb.bin", uncompressedSize: 10_000_000, compressedSize: 10)
