@@ -42,6 +42,12 @@ The three selection Services receive text on a request-specific pasteboard. Copy
 and Convert to Markdown write to the general clipboard. New Markdown Note from Selection opens
 a document. These requests and document import need no new entitlements.
 
+Convert to Markdown does not declare `NSReturnTypes`. That key makes AppKit hide the service
+where the selection is not editable (a web page in Safari), but the default behaviour is
+clipboard-only and in-place replacement was only best-effort. Omitting the key keeps the
+service available for any selected text. The service writes Markdown to the general clipboard
+and does not replace the selection.
+
 ## Debug builds and tests
 
 `Hashmark-Debug.entitlements` adds, for Debug only:

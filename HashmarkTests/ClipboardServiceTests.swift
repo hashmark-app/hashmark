@@ -31,7 +31,8 @@ final class ClipboardServiceTests: XCTestCase {
         selection.setString("<h2>Title</h2>", forType: .html)
         XCTAssertNil(ClipboardService.convertToMarkdown(from: selection, to: clipboard))
         XCTAssertEqual(clipboard.string(forType: .string), "## Title")
-        XCTAssertEqual(selection.string(forType: .string), "## Title")
+        // Clipboard-only: the request pasteboard (the selection) is left alone.
+        XCTAssertEqual(selection.string(forType: .string), "Title")
     }
 
     func testUnusableHTMLFallsBackToRTFThenPlainText() {

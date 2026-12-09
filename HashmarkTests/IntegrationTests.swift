@@ -114,7 +114,7 @@ final class IntegrationTests: XCTestCase {
             XCTAssertEqual(service["NSPortName"] as? String, "Hashmark")
             XCTAssertEqual(service["NSSendTypes"] as? [String], types)
             XCTAssertNotNil(service["NSRequiredContext"])
-            XCTAssertEqual(service["NSReturnTypes"] as? [String], message == "convertToMarkdown" ? ["public.utf8-plain-text"] : nil)
+            XCTAssertNil(service["NSReturnTypes"], "clipboard-only services stay visible on non-editable selections")
             XCTAssertTrue((NSApp.delegate as AnyObject).responds(to: NSSelectorFromString(message + ":userData:error:")))
         }
         let activities = try XCTUnwrap(info["NSUserActivityTypes"] as? [String])

@@ -39,10 +39,9 @@ enum ClipboardService {
     static func convertToMarkdown(from selection: NSPasteboard, to clipboard: NSPasteboard) -> String? {
         guard let text = markdown(from: selection) else { return L10n.text("The selection has no text.") }
         clipboard.clearContents()
+        // No NSReturnTypes (see Info.plist): writing the request pasteboard would be a
+        // replacement the service no longer offers. The clipboard result is the contract.
         guard clipboard.setString(text, forType: .string) else { return L10n.text("Hashmark could not write to the clipboard.") }
-        // An editable Services client can also consume the declared return type.
-        selection.clearContents()
-        selection.setString(text, forType: .string)
         return nil
     }
 }

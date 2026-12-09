@@ -99,10 +99,7 @@
 			</array>
 			<key>NSRequiredContext</key>
 			<dict/>
-			<key>NSReturnTypes</key>
-			<array>
-				<string>public.utf8-plain-text</string>
-			</array>
+			<!-- No NSReturnTypes: declaring one hides the service where the selection is not editable (a web page in Safari). The spec's default is clipboard-only; in-place replacement is best-effort and not promised. See docs/sandbox.md. -->
 		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
