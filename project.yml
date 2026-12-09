@@ -326,6 +326,7 @@ targets:
           - "Resources/Vendor/katex.min.css"
           - "Rendering/QuickLookRendering.swift"
           - "Rendering/HTMLToMarkdown.swift"
+          - "Rendering/RichTextExport.swift"
           - "CLI/**"
     postCompileScripts:
       - name: Compress scripts
