@@ -12,7 +12,7 @@ direct download (the Direct configuration) is the one copy of the app that isn't
 | Key | Why |
 | --- | --- |
 | `com.apple.security.app-sandbox` | Required. Without it the upload is rejected. |
-| `com.apple.security.files.user-selected.read-write` | Open, Save, Save As, Export as PDF, Export as HTML, and files handed over by Finder, Spotlight, Shortcuts, and Services. Read-only would make Save fail. |
+| `com.apple.security.files.user-selected.read-write` | Open, Save, Save As, Export as PDF, Export as HTML, and files handed over by Finder, Spotlight, and Shortcuts. Read-only would make Save fail. |
 | `com.apple.security.files.bookmarks.app-scope` | A user-selected file is readable for this launch only. Window restore and Open Recent need a security-scoped bookmark (`SandboxAccess`). The document's folder is bookmarked too, so `images/` and `videos/` beside the file stay writable. |
 | `com.apple.security.print` | File ▸ Print. Without it the sandbox blocks the print system and the print panel never opens (`HashmarkUITests.testEditPreviewTaskToggleUndoSaveAndPrint`). |
 | `com.apple.security.network.client` | WebKit's content process checks this entitlement before it starts, the same reason the thumbnail extension has it. It is also what *View ▸ Load Remote Images & Video* uses. The preview CSP still blocks script, frames, and connections; remote images load only when that menu is on. |
@@ -26,6 +26,21 @@ Not included, and why:
 - `com.apple.security.files.user-selected.executable` is absent (defaults off). Hashmark does not launch user-selected tools.
 
 Quick Look and the thumbnail extension already had their own sandbox entitlements. Those files were not changed.
+
+## Document types and Services in 1.2
+
+Markdown is registered as an Editor document type. The 1.2 Import registration uses the Viewer role
+and `LSHandlerRank = None` for PDF, DOCX, EPUB, RTF, RTFD, HTML, WebArchive, and images. Finder
+can offer Hashmark in **Open With** while preserving the default app for those formats. The existing
+user-selected file entitlement covers the chosen source. Conversion and OCR run on the Mac. Each
+result opens in an unsaved Markdown tab, and Save lets the user choose its destination.
+
+Legacy Word (`.doc`) support is unverified. The sandbox spike needs real Word 97–2003 files,
+including corrupt and password-protected samples, before support can be promised.
+
+The three selection Services receive text on a request-specific pasteboard. Copy as Rich Text
+and Convert to Markdown write to the general clipboard. New Markdown Note from Selection opens
+a document. These requests and document import need no new entitlements.
 
 ## Debug builds and tests
 
