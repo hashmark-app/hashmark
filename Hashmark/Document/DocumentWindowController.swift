@@ -1428,6 +1428,69 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         textView.perform(actions[index], with: nil)
     }
 
+    // MARK: Copy As
+
+    private var markdownForCopy: (text: String, isWholeDocument: Bool) {
+        let selection = textView.selectedRange()
+        if selection.length > 0 {
+            return ((textView.string as NSString).substring(with: selection), false)
+        }
+        return (textView.string, true)
+    }
+
+    @objc func copyAsRichText(_ sender: Any?) {
+        let (markdown, whole) = markdownForCopy
+        guard !markdown.isEmpty else { return }
+        if markdown.utf8.count > 1_000_000 {
+            showPasteNote(L10n.text("Preparing…"), duration: 0)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let output = RichTextExport.export(markdown: markdown)
+                DispatchQueue.main.async { [weak self] in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
+                    let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
+                    self?.showPasteNote(note, duration: 3)
+                }
+            }
+        } else {
+            let output = RichTextExport.export(markdown: markdown)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
+            let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
+            showPasteNote(note, duration: 3)
+        }
+    }
+
+    @objc func copyAsHTML(_ sender: Any?) {
+        let (markdown, whole) = markdownForCopy
+        guard !markdown.isEmpty else { return }
+        let output = RichTextExport.export(markdown: markdown)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(output.html, forType: .string)
+        let note = whole ? L10n.text("Copied the whole document as HTML") : L10n.text("Copied as HTML")
+        showPasteNote(note, duration: 3)
+    }
+
+    @objc func copyForAI(_ sender: Any?) {
+        let (markdown, whole) = markdownForCopy
+        guard !markdown.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(markdown, forType: .string)
+        let estimate = TokenEstimate(markdown)
+        let chars = estimate.characters.formatted()
+        let tokens = estimate.approximateTokens.formatted()
+        let note = L10n.format("Copied for AI · %@ characters · about %@ tokens", chars, tokens)
+        showPasteNote(note, duration: 4)
+    }
+
+    func showPasteNote(_ text: String, duration: TimeInterval) {
+        pasteNote?.dismiss()
+        let note = PasteNote(text: text, duration: duration, in: statusBar)
+        pasteNote = note
+    }
+
+    private var pasteNote: PasteNote?
+
     // MARK: Export
 
     @objc func exportPDF(_ sender: Any?) {
@@ -1702,6 +1765,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         case #selector(selectPreviewTheme(_:)):
             menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off
             return true
+        case #selector(copyAsRichText(_:)), #selector(copyAsHTML(_:)), #selector(copyForAI(_:)):
+            return !textView.string.isEmpty
         case #selector(performFindPanelAction(_:)):
             if editorHasFocus { return textView.validateMenuItem(menuItem) }
             guard let action = NSTextFinder.Action(rawValue: menuItem.tag), viewMode.showsPreview else { return false }

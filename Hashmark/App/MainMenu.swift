@@ -26,10 +26,11 @@ enum MainMenu {
 
     private static let catalogKeys: Set<String> = [
         "Install Command Line Tool…", "Uninstall Command Line Tool…", "Services", "Hide Others", "Show All",
-        "New", "Open…", "Open Folder…", "Open Quickly…", "Command Palette…", "Clear Menu", "Close", "Save…",
-        "Duplicate", "Rename…", "Move To…", "Revert to Saved", "Browse All Versions…", "Export as PDF…",
-        "Export as HTML…", "Share…", "Page Setup…", "Print…", "Undo", "Redo", "Cut", "Copy", "Paste",
-        "Paste and Match Style", "Delete", "Select All", "Find…", "Find and Replace…", "Find Next",
+        "New", "New from Clipboard", "Open…", "Open Folder…", "Open Quickly…", "Command Palette…", "Clear Menu",
+        "Close", "Save…", "Duplicate", "Rename…", "Move To…", "Revert to Saved", "Browse All Versions…",
+        "Export as PDF…", "Export as HTML…", "Share…", "Page Setup…", "Print…", "Undo", "Redo", "Cut", "Copy",
+        "Rich Text", "HTML", "Copy for AI",
+        "Paste", "Paste and Match Style", "Delete", "Select All", "Find…", "Find and Replace…", "Find Next",
         "Find Previous", "Use Selection for Find", "Jump to Selection", "Show Spelling and Grammar",
         "Check Document Now", "Check Spelling While Typing", "Vim Key Bindings", "Bold", "Italic",
         "Strikethrough", "Inline Code", "Code Block", "Link", "Image", "Bulleted List", "Numbered List",
@@ -39,7 +40,7 @@ enum MainMenu {
         "Actual Size", "Show Toolbar", "Customize Toolbar…", "Enter Full Screen", "Minimize", "Zoom",
         "Bring All to Front", "Markdown Reference", "Send Feedback…", "Report a Problem…",
         "File", "Edit", "Find", "Spelling and Grammar", "Format", "Heading", "View", "Preview Theme",
-        "Window", "Help", "Open Recent", "Open Themes Folder",
+        "Window", "Help", "Open Recent", "Open Themes Folder", "Copy As",
     ]
 
     private static func submenu(_ menu: NSMenu) -> NSMenuItem {
@@ -86,6 +87,7 @@ enum MainMenu {
     private static func fileMenu() -> NSMenu {
         let menu = NSMenu(title: L10n.text("File"))
         add(menu, "New", #selector(NSDocumentController.newDocument(_:)), "n")
+        add(menu, "New from Clipboard", #selector(AppDelegate.newFromClipboard(_:)), "n", [.command, .option])
         add(menu, "Open…", #selector(NSDocumentController.openDocument(_:)), "o")
         add(menu, "Open Folder…", #selector(AppDelegate.openFolder(_:)), "o", [.command, .option])
         add(menu, "Open Quickly…", #selector(AppDelegate.openQuickly(_:)), "o", [.command, .shift])
@@ -122,6 +124,11 @@ enum MainMenu {
         menu.addItem(.separator())
         add(menu, "Cut", #selector(NSText.cut(_:)), "x")
         add(menu, "Copy", #selector(NSText.copy(_:)), "c")
+        let copyAs = NSMenu(title: L10n.text("Copy As"))
+        add(copyAs, "Rich Text", #selector(DocumentWindowController.copyAsRichText(_:)), "c", [.command, .option, .shift])
+        add(copyAs, "HTML", #selector(DocumentWindowController.copyAsHTML(_:)))
+        add(menu, "Copy As", nil).submenu = copyAs
+        add(menu, "Copy for AI", #selector(DocumentWindowController.copyForAI(_:)), "a", [.command, .shift])
         add(menu, "Paste", #selector(NSText.paste(_:)), "v")
         add(menu, "Paste and Match Style", #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .option, .shift])
         add(menu, "Delete", #selector(NSText.delete(_:)), modifiers: [])

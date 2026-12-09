@@ -125,6 +125,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         FolderOpener.chooseAndOpen()
     }
 
+    @objc func newFromClipboard(_ sender: Any?) {
+        let pb = NSPasteboard.general
+        var text: String?
+        if let plain = pb.string(forType: .string), MarkdownSniffer.looksLikeMarkdown(plain) {
+            text = plain
+        } else if let html = pb.string(forType: .html), HTMLToMarkdown.isRich(html) {
+            text = HTMLToMarkdown.convert(html)
+        } else if !(pb.types ?? []).contains(.html), let rtf = pb.data(forType: .rtf) {
+            text = HTMLToMarkdown.convert(rtf: rtf)
+        }
+        if text == nil { text = pb.string(forType: .string) }
+        guard let text, !text.isEmpty else { NSSound.beep(); return }
+        SelectionService.openNote(with: text)
+    }
+
     @objc func installCommandLineTool(_ sender: Any?) { CLIInstaller.install() }
     @objc func uninstallCommandLineTool(_ sender: Any?) { CLIInstaller.uninstall() }
 
@@ -150,6 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if menuItem.action == #selector(installCommandLineTool(_:)) { return CLIInstaller.validateInstall(menuItem) }
         if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.validateUninstall(menuItem) }
+        if menuItem.action == #selector(newFromClipboard(_:)) {
+            let pb = NSPasteboard.general
+            return pb.string(forType: .string) != nil || pb.string(forType: .html) != nil || pb.data(forType: .rtf) != nil
+        }
         return true
     }
 
