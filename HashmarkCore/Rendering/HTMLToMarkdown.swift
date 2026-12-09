@@ -175,11 +175,7 @@ public enum HTMLToMarkdown {
                         guard !trimmed.isEmpty else { continue }
                         let indented = trimmed.split(separator: "\n", omittingEmptySubsequences: false)
                             .map { $0.isEmpty ? "" : continuation + $0 }.joined(separator: "\n")
-                        if firstLine.trimmingCharacters(in: .whitespaces).isEmpty {
-                            trailing += "\n\n" + indented
-                        } else {
-                            trailing += "\n\n" + indented
-                        }
+                        trailing += "\n\n" + indented
                     case .nested(let md):
                         seenBlock = true
                         let trimmed = md.trimmingCharacters(in: .newlines)
@@ -335,6 +331,7 @@ public enum HTMLToMarkdown {
             if let list = style?.textLists.last {
                 let marker = list.markerFormat.rawValue.contains("decimal") ? "1. " : "- "
                 let indent = String(repeating: "  ", count: max(0, (style?.textLists.count ?? 1) - 1))
+                // Drop the list marker AppKit puts in the text ("\t•\t").
                 line = line.replacingOccurrences(of: #"^\t?[^\t]*\t"#, with: "", options: .regularExpression)
                 line = indent + marker + line
             } else if bodySize > 0, maxSize >= bodySize * 1.6 {
@@ -344,6 +341,7 @@ public enum HTMLToMarkdown {
             }
             lines.append(line)
         }
+        // Paragraphs need a blank line between them in markdown; list items don't.
         var text = ""
         let isItem: (String) -> Bool = { $0.range(of: #"^\s*(- |\d+\. )"#, options: .regularExpression) != nil }
         for (index, line) in lines.enumerated() {

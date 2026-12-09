@@ -35,7 +35,7 @@ final class RtfImporterTests: XCTestCase {
         attrStr.append(NSAttributedString(attachment: attachment))
         attrStr.append(NSAttributedString(string: " After image.", attributes: [.font: NSFont.systemFont(ofSize: 12)]))
 
-        guard let data = try? attrStr.rtfdFileWrapper(from: NSRange(location: 0, length: attrStr.length), documentAttributes: [:]) else {
+        guard let data = attrStr.rtfdFileWrapper(from: NSRange(location: 0, length: attrStr.length), documentAttributes: [:]) else {
             XCTFail("Could not create RTFD wrapper")
             return
         }
