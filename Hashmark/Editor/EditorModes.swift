@@ -115,14 +115,19 @@ extension MarkdownTextView {
         super.paste(sender)
     }
 
+    // Gated on real-clipboard captures (spec 14.2) before release.
+    static var markdownSnifferEnabled = true
+
     /// Handles files, images, links and spreadsheet ranges; false = paste as plain text.
     @discardableResult
     func pasteSpecial(from pasteboard: NSPasteboard) -> Bool {
+        // Step 1: Files
         let files = MediaImporter.fileURLs(from: pasteboard)
         if !files.isEmpty, files.allSatisfy({ MediaImporter.kind(of: $0) != .other }) {
             insertFiles(files)
             return true
         }
+        // Step 2: Image
         if files.isEmpty, let image = MediaImporter.imageData(from: pasteboard) {
             withDocumentDirectory { [weak self] directory in
                 do {
@@ -134,6 +139,7 @@ extension MarkdownTextView {
             }
             return true
         }
+        // Step 3: URL on selection
         let text = pasteboard.string(forType: .string)
         let selection = selectedRange()
         if selection.length > 0, let url = MediaImporter.linkURL(from: text) {
@@ -144,12 +150,19 @@ extension MarkdownTextView {
                 return true
             }
         }
+        // Step 4: Spreadsheet / CSV
         if let text, let rows = MediaImporter.spreadsheetRows(text) {
             insertBlock(MediaImporter.tableMarkdown(rows), actionName: L10n.text("Paste Table"))
             return true
         }
-        // Rich text from a web page, Notes, TextEdit, Pages… becomes clean markdown.
-        // (Paste and Match Style, ⌥⇧⌘V, always pastes plain text.)
+        // Step 5: Plain text that looks like Markdown wins (no note).
+        if Self.markdownSnifferEnabled, let text, MarkdownSniffer.looksLikeMarkdown(text) {
+            let html = pasteboard.string(forType: .html)
+            if html == nil || !htmlHasStructureMissingFromPlainText(html!, text) {
+                return false
+            }
+        }
+        // Steps 6-7: Rich text conversion with PasteNote.
         var markdown: String?
         if let html = pasteboard.string(forType: .html), HTMLToMarkdown.isRich(html) {
             markdown = HTMLToMarkdown.convert(html)
@@ -158,16 +171,26 @@ extension MarkdownTextView {
             markdown = converted
         }
         if let markdown {
+            let capturedPlainText = text
+            let beforeSelection = selectedRange()
             if markdown.contains("\n") {
                 insertBlock(markdown, actionName: L10n.text("Paste"))
             } else {
-                let selection = selectedRange()
-                replace(selection, with: markdown, actionName: L10n.text("Paste"))
-                setSelectedRange(NSRange(location: selection.location + (markdown as NSString).length, length: 0))
+                replace(beforeSelection, with: markdown, actionName: L10n.text("Paste"))
+                setSelectedRange(NSRange(location: beforeSelection.location + (markdown as NSString).length, length: 0))
+            }
+            if let controller = host as? DocumentWindowController {
+                let pastedRange = NSRange(location: beforeSelection.location,
+                                          length: selectedRange().location - beforeSelection.location)
+                controller.showConvertedPasteNote(pastedRange: pastedRange, plainText: capturedPlainText)
             }
             return true
         }
         return false
+    }
+
+    private func htmlHasStructureMissingFromPlainText(_ html: String, _ plain: String) -> Bool {
+        MarkdownSniffer.htmlHasStructuralElements(html) && !plain.contains("|") && !plain.contains("```")
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {

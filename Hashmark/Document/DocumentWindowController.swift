@@ -496,6 +496,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func textDidChange(_ notification: Notification) {
         guard !isApplyingDocumentText else { return }
+        dismissPasteNote()
         markdownDocument?.editorDidChangeText(textView.string)
         if terminalTipInstalled, !terminalTip.isHidden { updateTerminalTip() }
         scheduleRender(immediately: false)
@@ -1487,6 +1488,28 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         pasteNote?.dismiss()
         let note = PasteNote(text: text, duration: duration, in: statusBar)
         pasteNote = note
+    }
+
+    func showConvertedPasteNote(pastedRange: NSRange, plainText: String?) {
+        pasteNote?.dismiss()
+        let undo: (() -> Void)? = plainText.map { plain in
+            { [weak self] in
+                guard let self else { return }
+                let undo = self.textView.undoManager
+                undo?.beginUndoGrouping()
+                self.textView.replaceCharacters(in: pastedRange, with: plain)
+                self.textView.setSelectedRange(NSRange(location: pastedRange.location + (plain as NSString).length, length: 0))
+                undo?.setActionName(L10n.text("Undo Paste as Plain Text"))
+                undo?.endUndoGrouping()
+            }
+        }
+        let note = PasteNote(text: L10n.text("Converted to Markdown"), duration: 6, in: statusBar, undoAction: undo)
+        pasteNote = note
+    }
+
+    func dismissPasteNote() {
+        pasteNote?.dismiss()
+        pasteNote = nil
     }
 
     private var pasteNote: PasteNote?
