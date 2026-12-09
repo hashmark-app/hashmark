@@ -111,6 +111,7 @@ extension MarkdownTextView {
     // MARK: Smart paste and drop
 
     override func paste(_ sender: Any?) {
+        guard isEditable else { return }
         if pasteSpecial(from: .general) { return }
         super.paste(sender)
     }
@@ -193,16 +194,27 @@ extension MarkdownTextView {
         MarkdownSniffer.htmlHasStructuralElements(html) && !plain.contains("|") && !plain.contains("```")
     }
 
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let native = super.draggingEntered(sender)
+        if native.isEmpty, sender.draggingPasteboard.availableType(from: [.fileURL, .URL]) != nil { return .copy }
+        return native
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let native = super.draggingUpdated(sender)
+        if native.isEmpty, sender.draggingPasteboard.availableType(from: [.fileURL, .URL]) != nil { return .copy }
+        return native
+    }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let files = MediaImporter.fileURLs(from: sender.draggingPasteboard)
-        guard !files.isEmpty, files.allSatisfy({ MediaImporter.kind(of: $0) != .other }) else {
-            return super.performDragOperation(sender)
-        }
-        let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
-        window?.makeFirstResponder(self)
-        setSelectedRange(NSRange(location: index, length: 0))
-        insertFiles(files)
-        return true
+        if let controller = host as? DocumentWindowController,
+           controller.handleImportDrop(sender.draggingPasteboard, preview: false, insert: { files in
+               let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+               window?.makeFirstResponder(self)
+               setSelectedRange(NSRange(location: index, length: 0))
+               insertFiles(files)
+           }) { return true }
+        return super.performDragOperation(sender)
     }
 
     /// Images/videos are copied next to the document, CSV files become tables,

@@ -120,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func reportProblem(_ sender: Any?) { Support.reportProblem() }
     @objc func openGitHub(_ sender: Any?) { Support.openRepository() }
 
+    @objc func importDocuments(_ sender: Any?) { ImportCoordinator.chooseFiles() }
+
     @objc func openFolder(_ sender: Any?) {
         FolderOpener.chooseAndOpen()
     }
@@ -166,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.validateUninstall(menuItem) }
         if menuItem.action == #selector(newFromClipboard(_:)) {
             let pb = NSPasteboard.general
-            return pb.string(forType: .string) != nil || pb.string(forType: .html) != nil || pb.data(forType: .rtf) != nil
+            return pb.availableType(from: [.string, .html, .rtf]) != nil
         }
         return true
     }
@@ -347,12 +349,16 @@ final class DocumentController: NSDocumentController {
     /// A folder opens its README (or first Markdown file) with the Files sidebar.
     override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
                                completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue,
-           url.pathExtension.isEmpty || url.pathExtension.lowercased() != "textbundle" {
+        switch ImportRoute.open(url) {
+        case .convert:
+            ImportCoordinator.start(url, display: displayDocument) { completionHandler($0, false, $1) }
+        case .pages:
+            ImportCoordinator.showPagesNote()
+            completionHandler(nil, false, CocoaError(.userCancelled))
+        case .folder:
             FolderOpener.open(url) { completionHandler($0, false, nil) }
-            return
+        case .existing:
+            super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
         }
-        super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
     }
 }

@@ -161,6 +161,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
+    private var showsImportTip = false
+    private lazy var importTipLabel: NSTextField = {
+        let label = NSTextField(labelWithString: L10n.text("Drop a PDF or Word file here to import it as Markdown"))
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .secondaryLabelColor
+        label.setAccessibilityIdentifier("importTip")
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
+
     /// In a window with no file and no text yet: a quiet link to hashmarkmd.com/cli, closed for good.
     private lazy var terminalTip: NSStackView = {
         let title = L10n.text("Live in the terminal? Set up the hashmark command.")
@@ -181,7 +191,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         close.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
         close.toolTip = L10n.text("Hide this tip")
         close.setAccessibilityIdentifier("terminalTipClose")
-        let stack = NSStackView(views: [link, close])
+        let stack = NSStackView(views: [link, importTipLabel, close])
         stack.spacing = 4
         stack.isHidden = true
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -295,6 +305,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         editorScrollView.contentView.postsBoundsChangedNotifications = true
         editorScrollView.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(updateTerminalTip), name: ImportTip.retired, object: nil)
         center.addObserver(self, selector: #selector(editorDidScroll(_:)), name: NSView.boundsDidChangeNotification,
                            object: editorScrollView.contentView)
         center.addObserver(self, selector: #selector(editorFrameChanged(_:)), name: NSView.frameDidChangeNotification,
@@ -341,13 +352,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         preview.onOpenDocument = Self.open
         preview.onTableMessage = { [weak self] message in self?.handleTable(message) }
-        (preview.webView as? PreviewWebView)?.onDropFiles = { [weak self] files in
-            // Inserted where the editor's caret is (at the end in preview-only mode).
-            guard let self else { return }
-            if self.viewMode == .preview {
-                self.textView.setSelectedRange(NSRange(location: (self.textView.string as NSString).length, length: 0))
+        (preview.webView as? PreviewWebView)?.onDrop = { [weak self] board in
+            guard let self else { return false }
+            return self.handleImportDrop(board, preview: true) { files in
+                if self.viewMode == .preview {
+                    self.textView.setSelectedRange(NSRange(location: (self.textView.string as NSString).length, length: 0))
+                }
+                self.textView.insertFiles(files)
             }
-            self.textView.insertFiles(files)
         }
         preview.documentDirectory = documentDirectoryURL
         if isPreviewLoaded { preview.webView.pageZoom = AppSettings.fontSize / 14 }
@@ -383,6 +395,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     func windowWillClose(_ notification: Notification) {
+        importProgress?.cancel()
         liveReload.stop()
         if let sidebarItem { AppSettings.showSidebar = !sidebarItem.isCollapsed }
     }
@@ -884,9 +897,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// for it (its symbol image is slow to load on a fresh launch).
     private var terminalTipInstalled = false
 
-    private func updateTerminalTip() {
-        let shows = TerminalTip.shows(hasFile: markdownDocument?.fileURL != nil,
-                                      isEmpty: (textView.textStorage?.length ?? 0) == 0)
+    @objc private func updateTerminalTip() {
+        let empty = isEmptyForImport
+        let offerImport = showsImportTip && !ImportTip.isRetired()
+        let shows = empty && (offerImport || TerminalTip.shows(hasFile: false, isEmpty: true))
         if shows, !terminalTipInstalled, savedLabel.superview === statusBar, vimPositionLabel.superview === statusBar {
             terminalTipInstalled = true
             statusBar.addSubview(terminalTip)
@@ -900,6 +914,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             ])
         }
         guard terminalTipInstalled else { return }
+        terminalTip.arrangedSubviews.first?.isHidden = offerImport
+        importTipLabel.isHidden = !offerImport
         terminalTip.isHidden = !shows
     }
 
@@ -909,6 +925,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     @objc func closeTerminalTip(_ sender: Any?) {
+        if showsImportTip && !ImportTip.isRetired() {
+            ImportTip.retire()
+            return
+        }
         TerminalTip.dismiss()
         terminalTip.isHidden = true
     }
@@ -1020,7 +1040,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         // anything else is set up.
         CATransaction.flush()
         OpenTrace.mark("window shown")
+        if !windowShown, isEmptyForImport { showsImportTip = ImportTip.claim() }
         windowShown = true
+        updateTerminalTip()
         if previewContentInserted { OpenTrace.mark("preview content shown") }
         stagedRender?.startWhole()
         if let diagrams = diagramsAfterFirstFrame {
@@ -1131,7 +1153,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     // MARK: Status bar
 
     private func makeMainContainer() -> NSView {
-        let container = NSView()
+        let container = DocumentDropView()
+        container.controller = self
+        container.registerForDraggedTypes([.fileURL, .URL])
         let content = splitViewController.view
         content.translatesAutoresizingMaskIntoConstraints = false
         statusBar.translatesAutoresizingMaskIntoConstraints = false
@@ -1238,7 +1262,32 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
     }
 
+    private(set) var importProgress: Progress?
+    var isEmptyForImport: Bool {
+        guard let doc = markdownDocument else { return false }
+        return doc.fileURL == nil && doc.importedName == nil && textView.string.isEmpty && !doc.isDocumentEdited
+    }
+
+    func beginImport(_ progress: Progress, title: String) {
+        importProgress = progress
+        textView.isEditable = false
+        setImportStatus(title)
+    }
+
+    func setImportStatus(_ title: String) {
+        savedLabel.stringValue = title
+        savedLabel.toolTip = title
+    }
+
+    func endImport() {
+        importProgress = nil
+        textView.isEditable = true
+        savedLabel.toolTip = nil
+        updateSavedLabel(edited: false)
+    }
+
     private func updateSavedLabel(edited: Bool) {
+        guard importProgress == nil else { return }
         if markdownDocument?.fileURL == nil {
             savedLabel.stringValue = L10n.text("Not saved")
         } else if markdownDocument?.isDeletedFromDisk == true {
@@ -1993,6 +2042,15 @@ private final class ProgressStrip: NSView {
 /// be recalculated. AppKit asks every time a window joins a tab group, for every window in
 /// the group: ~14–22 ms per document opened, almost all of it for windows nobody tabs through.
 final class DocumentWindow: NSWindow {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53,
+           let controller = windowController as? DocumentWindowController, controller.importProgress != nil {
+            controller.markdownDocument?.close()
+            return
+        }
+        super.sendEvent(event)
+    }
+
     private var keyViewLoopIsStale = false
 
     override func recalculateKeyViewLoop() {

@@ -479,27 +479,23 @@ private final class WeakMathHandler: NSObject, WKScriptMessageHandlerWithReply {
 /// Images, videos and CSV files dropped on the preview are inserted into the document
 /// (like dropping them on the editor) instead of being opened.
 final class PreviewWebView: WKWebView {
-    var onDropFiles: (([URL]) -> Void)?
+    var onDrop: ((NSPasteboard) -> Bool)?
 
-    private func droppableFiles(_ info: NSDraggingInfo) -> [URL]? {
-        let files = MediaImporter.fileURLs(from: info.draggingPasteboard)
-        let kinds: Set<MediaImporter.Kind> = [.image, .video, .csv]
-        guard onDropFiles != nil, !files.isEmpty, files.allSatisfy({ kinds.contains(MediaImporter.kind(of: $0)) }) else { return nil }
-        return files
+    private func accepts(_ sender: NSDraggingInfo) -> Bool {
+        onDrop != nil && sender.draggingPasteboard.availableType(from: [.fileURL, .URL]) != nil
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        droppableFiles(sender) != nil ? .copy : super.draggingEntered(sender)
+        accepts(sender) ? .copy : super.draggingEntered(sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        droppableFiles(sender) != nil ? .copy : super.draggingUpdated(sender)
+        accepts(sender) ? .copy : super.draggingUpdated(sender)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let files = droppableFiles(sender) else { return super.performDragOperation(sender) }
-        onDropFiles?(files)
-        return true
+        if accepts(sender), onDrop?(sender.draggingPasteboard) == true { return true }
+        return super.performDragOperation(sender)
     }
 }
 

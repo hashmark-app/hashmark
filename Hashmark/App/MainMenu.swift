@@ -26,7 +26,7 @@ enum MainMenu {
 
     private static let catalogKeys: Set<String> = [
         "Install Command Line Tool…", "Uninstall Command Line Tool…", "Services", "Hide Others", "Show All",
-        "New", "New from Clipboard", "Open…", "Open Folder…", "Open Quickly…", "Command Palette…", "Clear Menu",
+        "New", "Import…", "New from Clipboard", "Open…", "Open Folder…", "Open Quickly…", "Command Palette…", "Clear Menu",
         "Close", "Save…", "Duplicate", "Rename…", "Move To…", "Revert to Saved", "Browse All Versions…",
         "Export as PDF…", "Export as HTML…", "Share…", "Page Setup…", "Print…", "Undo", "Redo", "Cut", "Copy",
         "Rich Text", "HTML", "Copy for AI",
@@ -95,6 +95,7 @@ enum MainMenu {
         let recent = NSMenu(title: L10n.text("Open Recent"))
         add(recent, "Clear Menu", #selector(NSDocumentController.clearRecentDocuments(_:)), modifiers: [])
         add(menu, "Open Recent", nil).submenu = recent
+        add(menu, "Import…", #selector(AppDelegate.importDocuments(_:)), "i", [.command, .shift])
         menu.addItem(.separator())
         add(menu, "Close", #selector(NSWindow.performClose(_:)), "w")
         add(menu, "Save…", #selector(NSDocument.save(_:)), "s")
