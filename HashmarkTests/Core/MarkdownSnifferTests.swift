@@ -23,6 +23,14 @@ final class MarkdownSnifferTests: XCTestCase {
         XCTAssertTrue(MarkdownSniffer.looksLikeMarkdown("| Left | Right |\n| :--- | ---: |\n| a | b |"))
     }
 
+    func testOneColumnTableDelimiter() {
+        XCTAssertTrue(MarkdownSniffer.looksLikeMarkdown("| A |\n| --- |\n| a |"))
+    }
+
+    func testHorizontalRuleIsNotATable() {
+        XCTAssertFalse(MarkdownSniffer.looksLikeMarkdown("A sentence.\n\n---\n\nAnother sentence."))
+    }
+
     // MARK: - True: two or more different signals
 
     func testHeadingAndBold() {
@@ -47,6 +55,20 @@ final class MarkdownSnifferTests: XCTestCase {
 
     func testHeadingAndBlockQuote() {
         XCTAssertTrue(MarkdownSniffer.looksLikeMarkdown("## Summary\n\n> Important context here"))
+    }
+
+    // MARK: - False: the same signal repeated is still one kind
+
+    func testTwoHeadingsAreOneSignal() {
+        XCTAssertFalse(MarkdownSniffer.looksLikeMarkdown("# One\n\nSome prose.\n\n## Two"))
+    }
+
+    func testTwoQuotesAreOneSignal() {
+        XCTAssertFalse(MarkdownSniffer.looksLikeMarkdown("> first thought\n>\n> second thought"))
+    }
+
+    func testTwoBoldSpansAreOneSignal() {
+        XCTAssertFalse(MarkdownSniffer.looksLikeMarkdown("This is **one** word and **another** word."))
     }
 
     // MARK: - False: a single signal alone
@@ -143,7 +165,65 @@ final class MarkdownSnifferTests: XCTestCase {
         XCTAssertFalse(MarkdownSniffer.htmlHasStructuralElements("<p>Just <b>bold</b> text</p>"))
     }
 
-    func testHTMLWithCodeInline() {
-        XCTAssertTrue(MarkdownSniffer.htmlHasStructuralElements("<p>Use <code>foo</code></p>"))
+    func testHTMLWithCodeInlineIsNotStructural() {
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructuralElements("<p>Use <code>foo</code></p>"))
+    }
+
+    func testHTMLTagMustBeARealTag() {
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructuralElements("<p>see &lt;table later</p>"))
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructuralElements("<p>not <imgx src='nope'></p>"))
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructuralElements("<IMG SRC=\"x.png\" alt=\"a\">"))
+    }
+
+    // MARK: - Structure missing from the plain text (spec 5.2)
+
+    func testTableMissingWhenPlainHasNoDelimiter() {
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<table><tr><td>a</td></tr></table>", "just words"))
+    }
+
+    func testTablePresentWhenPlainHasDelimiter() {
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<table><tr><td>a</td></tr></table>", "| A |\n| --- |\n| a |"))
+    }
+
+    func testPipeInProseDoesNotCoverATable() {
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<table><tr><td>a</td></tr></table>", "a | b in a sentence"))
+    }
+
+    func testPreMissingWhenPlainHasNoFence() {
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<pre><code>let x = 1</code></pre>", "let x = 1"))
+    }
+
+    func testPrePresentWhenPlainHasFence() {
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<pre>code</pre>", "```\ncode\n```"))
+    }
+
+    func testIndentedBackticksAreNotAFence() {
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<pre>code</pre>", "use ```inline``` here"))
+    }
+
+    func testImageMissingWhenPlainHasNoMarkdownImage() {
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<p>text <img src='x.png'></p>", "text"))
+    }
+
+    func testImagePresentWhenPlainHasMarkdownImage() {
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<p><img src='x.png'></p>", "![diagram](images/x.png)"))
+    }
+
+    func testTableDoesNotExcuseAMissingImage() {
+        XCTAssertTrue(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<table><tr><td>a</td></tr></table><img src='x.png'>", "| A |\n| --- |\n| a |"))
+    }
+
+    func testInlineCodeAloneIsNotMissingStructure() {
+        XCTAssertFalse(MarkdownSniffer.htmlHasStructureMissingFromPlainText(
+            "<p>Use <code>foo</code> here</p>", "Use foo here"))
     }
 }
