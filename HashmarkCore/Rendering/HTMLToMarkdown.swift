@@ -101,35 +101,91 @@ public enum HTMLToMarkdown {
             }
         }
 
+        static let structuralBlockTags: Set<String> = ["pre", "blockquote", "table", "hr"]
+
         mutating func list(_ element: Element, ordered: Bool, depth: Int, indent: String, single: Bool = false) -> String {
             var out = ""
             var number = Int((try? element.attr("start")) ?? "") ?? 1
             let items = single ? [element] : element.children().array().filter { $0.tagNameNormal() == "li" }
             for item in items {
                 let marker = ordered ? "\(number). " : "- "
+                let continuation = indent + String(repeating: " ", count: marker.count)
                 number += 1
-                var text = ""
-                var nested = ""
+                var parts: [ListItemPart] = []
                 for node in item.getChildNodes() {
-                    if let element = node as? Element, ["ul", "ol"].contains(element.tagNameNormal()) {
-                        nested += list(element, ordered: element.tagNameNormal() == "ol", depth: depth + 1,
-                                       indent: indent + String(repeating: " ", count: marker.count))
-                    } else if let element = node as? Element, Self.blockTags.contains(element.tagNameNormal()) {
-                        text += " " + blocks(of: element, depth: depth + 1).trimmingCharacters(in: .whitespacesAndNewlines)
-                            .replacingOccurrences(of: "\n\n", with: " ")
-                    } else if let element = node as? Element {
-                        text += inline(element, depth: depth + 1)
+                    if let el = node as? Element {
+                        let tag = el.tagNameNormal()
+                        if Self.ignored.contains(tag) { continue }
+                        if ["ul", "ol"].contains(tag) {
+                            parts.append(.nested(list(el, ordered: tag == "ol", depth: depth + 1, indent: continuation)))
+                        } else if Self.structuralBlockTags.contains(tag) {
+                            parts.append(.block(block(el, tag: tag, depth: depth + 1)))
+                        } else if Self.blockTags.contains(tag) {
+                            if hasStructuralDescendant(el) {
+                                parts.append(.block(blocks(of: el, depth: depth + 1)))
+                            } else {
+                                parts.append(.inline(inlineChildren(el, depth: depth + 1)))
+                            }
+                        } else {
+                            parts.append(.inline(self.inline(el, depth: depth + 1)))
+                        }
                     } else if let textNode = node as? TextNode {
-                        text += escape(collapse(textNode.getWholeText()))
+                        parts.append(.inline(escape(collapse(textNode.getWholeText()))))
                     }
                 }
-                var line = text.trimmingCharacters(in: .whitespaces)
+                var firstLine = ""
+                var trailing = ""
+                var seenBlock = false
+                for part in parts {
+                    switch part {
+                    case .inline(let text):
+                        if seenBlock {
+                            let trimmed = text.trimmingCharacters(in: .whitespaces)
+                            if !trimmed.isEmpty {
+                                trailing += "\n\n" + continuation + trimmed
+                            }
+                        } else {
+                            firstLine += text
+                        }
+                    case .block(let md):
+                        seenBlock = true
+                        let trimmed = md.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { continue }
+                        let indented = trimmed.split(separator: "\n", omittingEmptySubsequences: false)
+                            .map { $0.isEmpty ? "" : continuation + $0 }.joined(separator: "\n")
+                        if firstLine.trimmingCharacters(in: .whitespaces).isEmpty {
+                            trailing += "\n\n" + indented
+                        } else {
+                            trailing += "\n\n" + indented
+                        }
+                    case .nested(let md):
+                        seenBlock = true
+                        let trimmed = md.trimmingCharacters(in: .newlines)
+                        if !trimmed.isEmpty { trailing += "\n" + trimmed }
+                    }
+                }
+                var line = firstLine.trimmingCharacters(in: .whitespaces)
                 if let checkbox = try? item.select("> input[type=checkbox]").first() {
                     line = (checkbox.hasAttr("checked") ? "[x] " : "[ ] ") + line
                 }
-                out += indent + marker + line + "\n" + nested
+                out += indent + marker + line + trailing + "\n"
             }
             return out
+        }
+
+        private func hasStructuralDescendant(_ element: Element) -> Bool {
+            for child in element.children().array() {
+                let tag = child.tagNameNormal()
+                if Self.structuralBlockTags.contains(tag) || ["ul", "ol"].contains(tag) { return true }
+                if hasStructuralDescendant(child) { return true }
+            }
+            return false
+        }
+
+        private enum ListItemPart {
+            case inline(String)
+            case block(String)
+            case nested(String)
         }
 
         mutating func inlineChildren(_ element: Element, depth: Int) -> String {
