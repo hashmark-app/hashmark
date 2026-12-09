@@ -59,6 +59,13 @@ final class PDFImporterTests: XCTestCase {
         XCTAssertEqual(result, .failure(.locked))
     }
 
+    func testLockedPDFRequiresTheCorrectPassword() throws {
+        let data = makeLockedPDF()
+        XCTAssertEqual(PDFImporter.convert(data: data, password: "wrong"), .failure(.locked))
+        let result = try PDFImporter.convert(data: data, password: "password123").get()
+        XCTAssertTrue(result.markdown.contains("Secret content"))
+    }
+
     func testCorruptDataFails() {
         let result = PDFImporter.convert(data: Data("not a pdf".utf8))
         XCTAssertEqual(result, .failure(.corrupt))

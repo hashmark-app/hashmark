@@ -9,11 +9,12 @@ public enum PDFImporter {
 
     public static func convert(
         data: Data,
+        password: String? = nil,
         progress: ProgressCallback? = nil,
         cancel: (() -> Bool)? = nil
     ) -> Result<ImportResult, ImportFailure> {
         guard let pdf = PDFDocument(data: data) else { return .failure(.corrupt) }
-        if pdf.isLocked { return .failure(.locked) }
+        if pdf.isLocked, password.map({ pdf.unlock(withPassword: $0) }) != true { return .failure(.locked) }
 
         let pageCount = pdf.pageCount
         guard pageCount > 0 else { return .failure(.empty) }

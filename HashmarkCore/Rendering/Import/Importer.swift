@@ -6,6 +6,7 @@ public enum Importer {
 
     public static func importFile(
         at url: URL,
+        password: String? = nil,
         progress: ProgressCallback? = nil,
         cancel: (() -> Bool)? = nil
     ) -> Result<ImportResult, ImportFailure> {
@@ -32,7 +33,7 @@ public enum Importer {
 
             let result: Result<ImportResult, ImportFailure>
             switch kind {
-            case .pdf: result = PDFImporter.convert(data: data, progress: progress, cancel: cancel)
+            case .pdf: result = PDFImporter.convert(data: data, password: password, progress: progress, cancel: cancel)
             case .docx: result = DocxImporter.convert(data)
             case .doc: result = DocImporter.convert(data)
             case .epub: result = EpubImporter.convert(data, progress: progress, cancel: cancel)
