@@ -63,6 +63,37 @@ final class DocxImporterTests: XCTestCase {
         XCTAssertTrue(result.markdown.contains("1. Step two"), result.markdown)
     }
 
+    func testLinkInsideParagraphOnlyWrapsLinkText() throws {
+        let docx = TestDocxBuilder()
+        docx.addParagraphWithLink(before: "Read the ", linkText: "docs", url: "https://example.com", after: " first.")
+        let result = try DocxImporter.convert(docx.build()).get()
+        XCTAssertTrue(result.markdown.contains("Read the [docs](https://example.com) first."), result.markdown)
+    }
+
+    func testListFollowedByParagraphHasBlankLine() throws {
+        let docx = TestDocxBuilder()
+        docx.addListItem("One", numId: "1", level: 0, format: "bullet")
+        docx.addListItem("Two", numId: "1", level: 0, format: "bullet")
+        docx.addParagraph("After the list.")
+        let result = try DocxImporter.convert(docx.build()).get()
+        XCTAssertTrue(result.markdown.contains("- Two\n\nAfter the list."), result.markdown)
+    }
+
+    func testBulletListFollowedByNumberedListAreSeparateLists() throws {
+        let docx = TestDocxBuilder()
+        docx.addListItem("Bullet", numId: "1", level: 0, format: "bullet")
+        docx.addListItem("First", numId: "2", level: 0, format: "decimal")
+        let result = try DocxImporter.convert(docx.build()).get()
+        XCTAssertTrue(result.markdown.contains("- Bullet\n\n1. First"), result.markdown)
+    }
+
+    func testBlockQuoteStyle() throws {
+        let docx = TestDocxBuilder()
+        docx.addStyledParagraph("Quoted words.", style: "BlockText")
+        let result = try DocxImporter.convert(docx.build()).get()
+        XCTAssertTrue(result.markdown.contains("> Quoted words."), result.markdown)
+    }
+
     func testTable() throws {
         let docx = TestDocxBuilder()
         docx.addTable([["Name", "Score"], ["Alice", "95"], ["Bob", "87"]])
@@ -154,6 +185,21 @@ final class TestDocxBuilder {
         """
     }
 
+    func addStyledParagraph(_ text: String, style: String) {
+        bodyXML += "<w:p><w:pPr><w:pStyle w:val=\"\(style)\"/></w:pPr><w:r><w:t>\(esc(text))</w:t></w:r></w:p>"
+    }
+
+    func addParagraphWithLink(before: String, linkText: String, url: String, after: String) {
+        let rId = "rId\(relCounter)"
+        relCounter += 1
+        relationships.append((id: rId, target: url))
+        bodyXML += """
+        <w:p><w:r><w:t xml:space="preserve">\(esc(before))</w:t></w:r>\
+        <w:hyperlink r:id="\(rId)"><w:r><w:t>\(esc(linkText))</w:t></w:r></w:hyperlink>\
+        <w:r><w:t>\(esc(after))</w:t></w:r></w:p>
+        """
+    }
+
     func addTable(_ rows: [[String]]) {
         bodyXML += "<w:tbl>"
         for row in rows {
@@ -196,11 +242,15 @@ final class TestDocxBuilder {
 
         var numberingBody = ""
         for (numId, levels) in numberingLevels {
-            numberingBody += "<w:abstractNum w:abstractNumId=\"\(numId)\">"
+            // Word writes abstractNum ids and num ids from separate counters, so keep them different.
+            numberingBody += "<w:abstractNum w:abstractNumId=\"9\(numId)\">"
             for (level, format) in levels.sorted(by: { $0.key < $1.key }) {
                 numberingBody += "<w:lvl w:ilvl=\"\(level)\"><w:numFmt w:val=\"\(format)\"/></w:lvl>"
             }
             numberingBody += "</w:abstractNum>"
+        }
+        for numId in numberingLevels.keys {
+            numberingBody += "<w:num w:numId=\"\(numId)\"><w:abstractNumId w:val=\"9\(numId)\"/></w:num>"
         }
         let numbering = """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>

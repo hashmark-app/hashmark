@@ -144,6 +144,9 @@ private final class DocxNumberingParser: NSObject, XMLParserDelegate {
     private var currentNumId: String?
     private var currentLevel: Int?
     private var currentFormat: String?
+    /// `w:num` instances (what paragraphs reference) mapped to their `w:abstractNum`.
+    private var instanceToAbstract: [String: String] = [:]
+    private var currentInstance: String?
 
     init(xml: String) { self.xml = xml }
 
@@ -152,6 +155,10 @@ private final class DocxNumberingParser: NSObject, XMLParserDelegate {
         parser.shouldResolveExternalEntities = false
         parser.delegate = self
         parser.parse()
+        // Paragraphs reference numId, not abstractNumId; real documents rarely use the same value for both.
+        for (instance, abstract) in instanceToAbstract {
+            if let levels = formats[abstract] { formats[instance] = levels }
+        }
     }
 
     func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
@@ -164,6 +171,10 @@ private final class DocxNumberingParser: NSObject, XMLParserDelegate {
             currentFormat = nil
         } else if local == "numFmt" {
             currentFormat = attributes["w:val"]
+        } else if local == "num" {
+            currentInstance = attributes["w:numId"]
+        } else if local == "abstractNumId", let instance = currentInstance, let val = attributes["w:val"] {
+            instanceToAbstract[instance] = val
         }
     }
 
@@ -176,6 +187,8 @@ private final class DocxNumberingParser: NSObject, XMLParserDelegate {
             currentFormat = nil
         } else if local == "abstractNum" {
             currentNumId = nil
+        } else if local == "num" {
+            currentInstance = nil
         }
     }
 }
@@ -226,6 +239,9 @@ private final class DocxDocumentParser: NSObject, XMLParserDelegate {
     private var inParagraph = false
     private var inRun = false
     private var inHyperlink = false
+    private var hyperlinkStart = 0
+    private var lastBlockWasList = false
+    private var lastListNumId: String?
 
     private var listNumId: String?
     private var listLevel: Int?
@@ -283,6 +299,7 @@ private final class DocxDocumentParser: NSObject, XMLParserDelegate {
             if inRun, attributes["w:val"] != "0" { isItalic = true }
         case "hyperlink":
             inHyperlink = true
+            hyperlinkStart = inTableCell ? currentCell.count : currentText.count
             if let rId = attributes["r:id"] {
                 hyperlink = relationships[rId]
             }
@@ -341,13 +358,16 @@ private final class DocxDocumentParser: NSObject, XMLParserDelegate {
             isBold = false
             isItalic = false
         case "hyperlink":
-            if let url = hyperlink, !currentText.isEmpty || !currentCell.isEmpty {
+            if let url = hyperlink {
+                // Only the text inside this hyperlink becomes the link label.
                 if inTableCell {
-                    let linkText = currentCell.isEmpty ? url : currentCell
-                    currentCell = "[\(linkText)](\(url))"
+                    let head = String(currentCell.prefix(hyperlinkStart))
+                    let label = String(currentCell.dropFirst(hyperlinkStart))
+                    if !label.isEmpty { currentCell = head + "[\(label)](\(url))" }
                 } else {
-                    let linkText = currentText.isEmpty ? url : currentText
-                    currentText = "[\(linkText)](\(url))"
+                    let head = String(currentText.prefix(hyperlinkStart))
+                    let label = String(currentText.dropFirst(hyperlinkStart))
+                    if !label.isEmpty { currentText = head + "[\(label)](\(url))" }
                 }
             }
             inHyperlink = false
@@ -368,11 +388,23 @@ private final class DocxDocumentParser: NSObject, XMLParserDelegate {
         case "tbl":
             inTable = false
             if !tableRows.isEmpty {
+                endListIfNeeded()
                 markdown += MarkdownTable.markdown(tableRows) + "\n"
             }
             tableRows = []
         default:
             break
+        }
+    }
+
+    private static let quoteStyles: Set<String> = ["blocktext", "quote", "intensequote", "blockquote"]
+
+    /// Ends a list with a blank line so the next block isn't absorbed into the last item.
+    private func endListIfNeeded() {
+        if lastBlockWasList {
+            markdown += "\n"
+            lastBlockWasList = false
+            lastListNumId = nil
         }
     }
 
@@ -384,14 +416,26 @@ private final class DocxDocumentParser: NSObject, XMLParserDelegate {
         if let style = paragraphStyle, headingStyles.contains(style) {
             let level = headingLevels[style] ?? 1
             let clean = text.replacingOccurrences(of: "**", with: "")
+            endListIfNeeded()
             markdown += String(repeating: "#", count: level) + " " + clean + "\n\n"
         } else if let numId = listNumId, numId != "0" {
             let level = listLevel ?? 0
             let indent = String(repeating: "  ", count: level)
             let format = numberingFormats[numId]?[level]?.format ?? "bullet"
             let marker = format == "bullet" ? "- " : "1. "
+            // A different list type at the top level starts a new list.
+            if lastBlockWasList, level == 0, let previous = lastListNumId, previous != numId,
+               (numberingFormats[previous]?[0]?.format == "bullet") != (format == "bullet") {
+                markdown += "\n"
+            }
             markdown += indent + marker + text + "\n"
+            lastBlockWasList = true
+            if level == 0 { lastListNumId = numId }
+        } else if let style = paragraphStyle, Self.quoteStyles.contains(style.lowercased()) {
+            endListIfNeeded()
+            markdown += "> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n"
         } else {
+            endListIfNeeded()
             markdown += text + "\n\n"
         }
     }
