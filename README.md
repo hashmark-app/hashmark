@@ -4,11 +4,9 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 
 [hashmarkmd.com](https://hashmarkmd.com)
 
-<!-- The App Store listing is not live yet. When it is, put its URL in href and uncomment:
-<a href="APP_STORE_URL">
+<a href="https://apps.apple.com/us/app/hashmark-markdown-editor/id6841666913">
   <img src="docs/images/app-store-badge.svg" alt="Download on the App Store" height="40">
 </a>
--->
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
