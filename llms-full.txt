@@ -13,7 +13,7 @@ project README (copied from https://github.com/hashmark-app/hashmark/blob/main/R
 
 Hashmark. Markdown, perfected for the Mac.
 Write, read and preview Markdown in a fast, native Mac app. Free, private and open source.
-App Store name: "Hashmark: Markdown Editor". Status: coming soon to the Mac App Store. Available now on GitHub.
+App Store name: "Hashmark: Markdown Editor". On the Mac App Store: https://apps.apple.com/us/app/hashmark-markdown-editor/id6841666913. Also available as a direct download and a Homebrew cask, with the source on GitHub.
 Free. No ads, no account, no tracking. Requires macOS 14 or later. Universal app.
 
 ### Why Hashmark: everything you want, nothing you don't
