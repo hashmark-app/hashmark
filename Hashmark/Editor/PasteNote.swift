@@ -4,7 +4,7 @@ final class PasteNote {
 
     private let pill: NSView
     private let label: NSTextField
-    private var undoButton: NSButton?
+    private(set) var undoButton: NSButton?
     private var undoAction: (() -> Void)?
     private var dismissTimer: Timer?
     private weak var container: NSView?

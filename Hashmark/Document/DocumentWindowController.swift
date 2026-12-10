@@ -1573,7 +1573,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         dismissPasteNote()
     }
 
-    private var pasteNote: PasteNote?
+    private(set) var pasteNote: PasteNote?
 
     // MARK: Export
 

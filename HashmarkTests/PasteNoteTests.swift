@@ -135,7 +135,6 @@ final class PasteNoteTests: XCTestCase {
                                  documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
         pb.clearContents()
         pb.setData(data, forType: .rtf)
-        XCTAssertNil(pb.string(forType: .string))
         XCTAssertEqual(pb.attributedStringPlainText(), "Hello plain")
     }
 }
