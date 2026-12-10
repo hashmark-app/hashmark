@@ -77,7 +77,7 @@ the files it's given. Release builds don't embed `Contents/Helpers/hashmark`
 **The direct download** carries the full command. It is the `Direct` configuration in
 `project.yml`: Release, plus the embedded tool and the app's listener for it
 (`HASHMARK_DIRECT`), signed with Developer ID and notarized by `scripts/release-direct.sh`, and
-installed from GitHub Releases or with `brew install --cask hashmark-app/tap/hashmark`.
+installed from GitHub Releases or with `brew install --cask shipyard-media/tap/hashmark`.
 
 | | App Store (`Release`) | Direct download (`Direct`) |
 | --- | --- | --- |

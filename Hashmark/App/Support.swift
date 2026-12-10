@@ -10,7 +10,7 @@ enum Support {
     /// Where feedback and problem reports go.
     static let email = "todd@shipyard.media"
     /// The project's home (private until launch, public afterwards).
-    static let repository = URL(string: "https://github.com/hashmark-app/hashmark")!
+    static let repository = URL(string: "https://github.com/shipyard-media/hashmark")!
 
     // MARK: Details included in reports
 

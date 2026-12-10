@@ -31,7 +31,7 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Files shows a rendered thumbnail of each note.
 - VoiceOver reads headings with their level, and math as words. Links open in your browser. Images from the web load only if you turn them on.
 
-**Command line** (the full tool comes with the direct download: `brew install --cask hashmark-app/tap/hashmark`, or `Hashmark.dmg` from [GitHub Releases](https://github.com/hashmark-app/hashmark/releases). The App Store app can't include it, since the sandbox rules it out; with that app, a small `hashmark` launcher that opens files is at [hashmarkmd.com/cli](https://hashmarkmd.com/cli). See [Getting the command](docs/cli-json.md#getting-the-command))
+**Command line** (the full tool comes with the direct download: `brew install --cask shipyard-media/tap/hashmark`, or `Hashmark.dmg` from [GitHub Releases](https://github.com/shipyard-media/hashmark/releases). The App Store app can't include it, since the sandbox rules it out; with that app, a small `hashmark` launcher that opens files is at [hashmarkmd.com/cli](https://hashmarkmd.com/cli). See [Getting the command](docs/cli-json.md#getting-the-command))
 - `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
 - `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Only the export tools write files: each writes to the path you give it and never replaces an existing file unless the call passes `overwrite: true`. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
 
@@ -101,11 +101,11 @@ No tracking, no account, no analytics. Hashmark makes no network request of its 
 The full `hashmark` tool comes with the direct download of Hashmark (Developer ID, notarized):
 
 ```sh
-brew install --cask hashmark-app/tap/hashmark
+brew install --cask shipyard-media/tap/hashmark
 ```
 
 Homebrew links the command for you. From `Hashmark.dmg` on
-[GitHub Releases](https://github.com/hashmark-app/hashmark/releases), drag Hashmark to
+[GitHub Releases](https://github.com/shipyard-media/hashmark/releases), drag Hashmark to
 Applications, then Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link
 to the tool inside the app; macOS asks for an administrator password), and Hashmark ▸ Uninstall
 Command Line Tool… removes it. The App Store app can't include the tool (see
