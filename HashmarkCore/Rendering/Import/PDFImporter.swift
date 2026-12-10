@@ -20,10 +20,10 @@ public enum PDFImporter {
         guard pageCount > 0 else { return .failure(.empty) }
 
         let effectivePages = min(pageCount, maxPages)
-        let bodySize = estimateBodyFontSize(pdf, samplePages: min(5, effectivePages))
-        let repeatedLines = findRepeatedLines(pdf, pageCount: effectivePages)
 
-        var pages: [String] = []
+        // Pass 1: each page's lines (with where they sit and their font), or its recognised text.
+        enum Page { case lines([PDFLine], height: CGFloat), raw(String) }
+        var content: [Page] = []
         var hadShortPage = false
 
         for i in 0..<effectivePages {
@@ -35,24 +35,42 @@ public enum PDFImporter {
 
             if pageText.trimmingCharacters(in: .whitespacesAndNewlines).count < minTextCharsForTextPage {
                 hadShortPage = true
-                var content = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
+                var text = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if mayContainImage(page) {
                     let result = autoreleasepool { OCRImporter.recognizePage(page, cancel: cancel) }
                     switch result {
-                    case .success(let text): content = text
+                    case .success(let recognised): text = recognised
                     case .failure(.empty): break
                     case .failure(let error): return .failure(error)
                     }
                 }
-                if !content.isEmpty { pages.append(content) }
+                if !text.isEmpty { content.append(.raw(text)) }
                 continue
             }
-
-            let processed = processPage(pageText, bodySize: bodySize, page: page, repeatedLines: repeatedLines)
-            if !processed.isEmpty { pages.append(processed) }
+            let height = page.bounds(for: .mediaBox).height
+            content.append(.lines(autoreleasepool { lines(of: page) }, height: height))
         }
 
-        let markdown = pages.joined(separator: "\n\n")
+        // Pass 2: what is body text, which sizes are headings, what repeats on every page.
+        let textPages: [[PDFLine]] = content.compactMap { if case .lines(let l, _) = $0 { return l } else { return nil } }
+        let height = content.lazy.compactMap { if case .lines(_, let h) = $0 { return h } else { return nil } }.first ?? 792
+        let body = PDFStructure.bodySize(of: textPages)
+        var context = PDFStructure.Context(
+            bodySize: body,
+            headingSizes: PDFStructure.headingSizes(of: textPages, bodySize: body),
+            pageHeight: height,
+            repeated: PDFStructure.repeatedLines(in: textPages, pageHeight: height))
+
+        var blocks: [PDFStructure.Block] = []
+        for page in content {
+            switch page {
+            case .raw(let text): blocks.append(.raw(text))
+            case .lines(let lines, let pageHeight):
+                context.pageHeight = pageHeight
+                PDFStructure.append(PDFStructure.blocks(for: lines, context: context), to: &blocks)
+            }
+        }
+        let markdown = PDFStructure.markdown(blocks)
             .replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -107,117 +125,45 @@ public enum PDFImporter {
         return !scanned || found
     }
 
-    private static func processPage(
-        _ text: String,
-        bodySize: CGFloat,
-        page: PDFPage,
-        repeatedLines: Set<String>
-    ) -> String {
-        var lines = text.components(separatedBy: .newlines)
-
-        lines = lines.filter { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { return true }
-            if repeatedLines.contains(normalizeForComparison(trimmed)) { return false }
-            if isPageNumber(trimmed) { return false }
-            return true
-        }
-
-        lines = joinHyphenatedLines(lines)
-
-        var result: [String] = []
-        var i = 0
-        while i < lines.count {
-            let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                result.append("")
-                i += 1
-                continue
-            }
-
-            if looksLikeListItem(trimmed) {
-                result.append(trimmed)
-                i += 1
-                continue
-            }
-
-            result.append(trimmed)
-            i += 1
-        }
-
-        return result.joined(separator: "\n")
-    }
-
-    private static func joinHyphenatedLines(_ lines: [String]) -> [String] {
-        var result: [String] = []
-        var i = 0
-        while i < lines.count {
-            var line = lines[i]
-            if line.hasSuffix("-"), i + 1 < lines.count {
-                let next = lines[i + 1].trimmingCharacters(in: .whitespaces)
-                if let first = next.first, first.isLowercase {
-                    line = String(line.dropLast()) + next
-                    i += 2
-                    result.append(line)
-                    continue
+    /// A page's lines in reading order, each with its position and the font most of it is set in.
+    /// A page PDFKit can't split into lines gives one line per newline of its text, spaced
+    /// apart so each stays its own paragraph.
+    private static func lines(of page: PDFPage) -> [PDFLine] {
+        let bounds = page.bounds(for: .mediaBox)
+        var result: [PDFLine] = []
+        if let selection = page.selection(for: bounds) {
+            for line in selection.selectionsByLine() {
+                guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+                let rect = line.bounds(for: page)
+                var sizes: [CGFloat: Int] = [:]
+                var bold = 0
+                var total = 0
+                if let attributed = line.attributedString {
+                    let string = attributed.string as NSString
+                    attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
+                        guard let font = value as? NSFont else { return }
+                        let letters = string.substring(with: range).filter { !$0.isWhitespace }.count
+                        guard letters > 0 else { return }
+                        sizes[(font.pointSize * 2).rounded() / 2, default: 0] += letters
+                        total += letters
+                        if isBold(font) { bold += letters }
+                    }
                 }
-            }
-            result.append(line)
-            i += 1
-        }
-        return result
-    }
-
-    private static func estimateBodyFontSize(_ pdf: PDFDocument, samplePages: Int) -> CGFloat {
-        var sizeCounts: [CGFloat: Int] = [:]
-        for i in 0..<samplePages {
-            guard let page = pdf.page(at: i) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            guard let sel = page.selection(for: bounds) else { continue }
-            guard let attrStr = sel.attributedString, attrStr.length > 0 else { continue }
-            attrStr.enumerateAttribute(.font, in: NSRange(location: 0, length: attrStr.length)) { value, range, _ in
-                if let font = value as? NSFont {
-                    sizeCounts[font.pointSize, default: 0] += range.length
-                }
+                let size = sizes.max { $0.value != $1.value ? $0.value < $1.value : $0.key < $1.key }?.key ?? max(rect.height * 0.8, 1)
+                result.append(PDFLine(text, x: rect.minX, maxX: rect.maxX, y: rect.minY, size: size,
+                                      bold: total > 0 && Double(bold) / Double(total) >= 0.9))
             }
         }
-        return sizeCounts.max { $0.value < $1.value }?.key ?? 12
-    }
-
-    private static func findRepeatedLines(_ pdf: PDFDocument, pageCount: Int) -> Set<String> {
-        guard pageCount >= 4 else { return [] }
-        var lineCounts: [String: Int] = [:]
-        let sampled = min(pageCount, 20)
-        for i in 0..<sampled {
-            guard let page = pdf.page(at: i) else { continue }
-            let text = page.string ?? ""
-            let lines = text.components(separatedBy: .newlines)
-            let candidates = Array(lines.prefix(3)) + Array(lines.suffix(3))
-            for line in candidates {
-                let norm = normalizeForComparison(line.trimmingCharacters(in: .whitespaces))
-                guard !norm.isEmpty, norm.count < 200 else { continue }
-                lineCounts[norm, default: 0] += 1
-            }
+        if !result.isEmpty { return result }
+        let size: CGFloat = 12
+        return (page.string ?? "").components(separatedBy: .newlines).enumerated().map { index, text in
+            PDFLine(text, x: 72, y: bounds.height - 72 - CGFloat(index) * size * 3, size: size)
         }
-        let threshold = sampled / 2
-        return Set(lineCounts.filter { $0.value >= threshold }.keys)
     }
 
-    private static func normalizeForComparison(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\d+", with: "#", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-    }
-
-    private static func isPageNumber(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if trimmed.range(of: #"^\d+$"#, options: .regularExpression) != nil { return true }
-        if trimmed.range(of: #"^Page\s+\d+"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
-        if trimmed.range(of: #"^-\s*\d+\s*-$"#, options: .regularExpression) != nil { return true }
-        return false
-    }
-
-    private static func looksLikeListItem(_ text: String) -> Bool {
-        text.range(of: #"^[•–\-]\s+"#, options: .regularExpression) != nil ||
-        text.range(of: #"^\d+[.)]\s+"#, options: .regularExpression) != nil
+    private static func isBold(_ font: NSFont) -> Bool {
+        if font.fontDescriptor.symbolicTraits.contains(.bold) { return true }
+        let name = font.fontName.lowercased()
+        return ["bold", "black", "heavy", "semibold", "demi"].contains { name.contains($0) }
     }
 }
