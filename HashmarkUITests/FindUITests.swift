@@ -12,6 +12,7 @@ final class FindUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        try UITestSigning.requireSameTeam()
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("hashmark-find-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }

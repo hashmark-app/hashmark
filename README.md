@@ -249,6 +249,8 @@ HASHMARK_SELFTEST=live-reload HASHMARK_SELFTEST_OUT=/tmp/hashmark-selftest \
   build/DerivedData/Build/Products/Debug/Hashmark.app/Contents/MacOS/Hashmark
 ```
 
+The UI tests need the app and the test runner signed by the same team. The app is sandboxed, and the sandbox lets it read a file the runner wrote to its own container only when both carry one Team ID, which ad-hoc signing does not. Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your team. Without it the UI tests skip with that instruction instead of failing to launch. The shipping sandbox is unchanged.
+
 Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` for xcodebuild) makes `WindowIntegrationTests` write window snapshots there.
 
 ## Icon

@@ -8,6 +8,7 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        try UITestSigning.requireSameTeam()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("mdr-a11y-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }

@@ -8,6 +8,7 @@ final class HashmarkUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        try UITestSigning.requireSameTeam()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mdr-ui-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("UITest.md")
