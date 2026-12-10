@@ -193,6 +193,101 @@ final class PDFStructureTests: XCTestCase {
         for text in ["Chapter 3", "3 apples", "Page three"] { XCTAssertFalse(PDFStructure.isPageNumber(text), text) }
     }
 
+    func testHeadersThatAlternateBetweenLeftAndRightPagesAreDropped() throws {
+        var pages: [[PDFLayoutItem]] = []
+        for n in 1...8 {
+            pages.append([
+                .at(n % 2 == 0 ? "Jane Author - example.com" : "The Big Book of Examples", y: 760),
+                .line("Body text for page \(n) that is unique to this page of the file."),
+            ])
+        }
+        let md = try markdown(pages)
+        XCTAssertFalse(md.contains("Jane Author"), md)
+        XCTAssertFalse(md.contains("Big Book"), md)
+        for n in 1...8 { XCTAssertTrue(md.contains("Body text for page \(n)"), md) }
+    }
+
+    // MARK: Bold lines
+
+    func testABoldQuestionIsAHeading() throws {
+        let md = try markdown([[
+            .line(p1), .line(p2), .gap,
+            .line("What is an MEL?", bold: true), .gap,
+            .line("MEL stands for minimum equipment list, and it is the equipment that is"),
+            .line("allowed to be broken and the aircraft can still fly."),
+        ]])
+        XCTAssertTrue(md.contains("## What is an MEL?"), md)
+    }
+
+    func testABoldLineInTheMiddleOfAParagraphIsNotAHeading() throws {
+        let md = try markdown([[
+            .line("The chart begins at 01Z every day and is updated every 3 hours,"),
+            .line("HOWEVER, it is only valid at the time the chart", bold: true),
+            .line("was issued and it says nothing about later changes."),
+        ]])
+        XCTAssertFalse(md.contains("#"), md)
+        XCTAssertTrue(md.contains("3 hours, HOWEVER, it is only valid at the time the chart was issued"), md)
+    }
+
+    func testABoldLineThatGoesOnInLowercaseIsNotAHeading() throws {
+        let md = try markdown([[
+            .line("- Most aircraft have a ditching checklist. If not it"), .gap,
+            .line("typically consists of open the doors and brace", bold: true), .gap,
+            .line(p1),
+        ]])
+        XCTAssertFalse(md.contains("#"), md)
+    }
+
+    // MARK: Tables of contents
+
+    func testDotLeadersAndTheirPageNumbersAreRemoved() {
+        XCTAssertEqual(PDFStructure.removingLeader("Chapter 2 Aeromedical Factors ......... 27"), "Chapter 2 Aeromedical Factors")
+        XCTAssertEqual(PDFStructure.removingLeader("Cross Country Flight .........Planning 120"), "Cross Country Flight Planning")
+        XCTAssertEqual(PDFStructure.removingLeader("............................"), "")
+        XCTAssertEqual(PDFStructure.removingLeader("An ordinary sentence. It ends here."), "An ordinary sentence. It ends here.")
+        XCTAssertEqual(PDFStructure.removingLeader("Version 1.2.3 of the app"), "Version 1.2.3 of the app")
+    }
+
+    func testTwoContentsEntriesAreNotMergedIntoOneHeading() throws {
+        let md = try markdown([[
+            .line("Acknowledgments 18", size: 24),
+            .line("About the Author and About This Book", size: 24), .gap,
+            .line(p1), .line(p2),
+        ]])
+        XCTAssertTrue(md.contains("# Acknowledgments 18\n\n# About the Author and About This Book"), md)
+    }
+
+    func testPiecesOfOneLineArePutBackTogether() {
+        // A section number in a hanging indent and its title, reported as two pieces.
+        let joined = PDFStructure.joiningPiecesOnOneLine([
+            PDFLine("2.1", x: 90, maxX: 104, y: 598, size: 10, bold: true),
+            PDFLine("Permitted Uses and Restrictions", x: 126, maxX: 370, y: 598, size: 10, bold: true),
+            PDFLine("Body text on the next line", x: 90, maxX: 500, y: 586, size: 10),
+        ])
+        XCTAssertEqual(joined.map(\.text), ["2.1 Permitted Uses and Restrictions", "Body text on the next line"])
+        XCTAssertTrue(joined[0].bold)
+    }
+
+    func testColumnsOfATableStayApart() {
+        let joined = PDFStructure.joiningPiecesOnOneLine([
+            PDFLine("Afghanistan", x: 72, maxX: 130, y: 500),
+            PDFLine("Estonia", x: 300, maxX: 340, y: 500),
+        ])
+        XCTAssertEqual(joined.count, 2)
+    }
+
+    func testASectionLabelIsRecognised() {
+        for label in ["2.", "2.1", "3.3.1", "(a)", "(iii)", "B."] { XCTAssertTrue(PDFStructure.isSectionLabel(label), label) }
+        for other in ["Section", "2024", "Hello."] { XCTAssertFalse(PDFStructure.isSectionLabel(other), other) }
+        XCTAssertTrue(PDFStructure.startsWithALabel("A. Documented APIs"))
+        XCTAssertFalse(PDFStructure.startsWithALabel("Apple Developer"))
+    }
+
+    func testLeadersAtTheStartOfAContentsEntryAreRemoved() {
+        XCTAssertEqual(PDFStructure.removingLeader(".....What documents are required aboard the aircraft. 23"), "What documents are required aboard the aircraft.")
+        XCTAssertEqual(PDFStructure.removingLeader("Total 23"), "Total 23")
+    }
+
     // MARK: Before and after on the sample report
 
     func testTheSampleReportKeepsItsStructure() throws {

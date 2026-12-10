@@ -75,19 +75,68 @@ enum PDFStructure {
 
     static func repeatedLines(in pages: [[PDFLine]], pageHeight: CGFloat) -> Set<String> {
         guard pages.count >= 3 else { return [] }
-        let step = max(1, pages.count / 20)
+        // Every page is looked at: books alternate the running header between left and right
+        // pages, and sampling every other page would only ever see one of the two.
         var counts: [String: Int] = [:]
-        var sampled = 0
-        for index in stride(from: 0, to: pages.count, by: step) {
-            sampled += 1
+        for page in pages {
             var seen: Set<String> = []
-            for line in pages[index] where inMargin(line, pageHeight: pageHeight) {
+            for line in page where inMargin(line, pageHeight: pageHeight) {
                 let key = normalize(line.text)
                 if !key.isEmpty, key.count < 200, seen.insert(key).inserted { counts[key, default: 0] += 1 }
             }
         }
-        let threshold = max(2, (sampled + 1) / 2)
+        // A third of the pages: enough for a header that alternates sides, too many for a
+        // chapter title that happens to sit high on its opening page.
+        let threshold = max(3, Int((Double(pages.count) / 3).rounded(.up)))
         return Set(counts.filter { $0.value >= threshold }.keys)
+    }
+
+    /// PDFKit reports some lines in pieces: a section number in a hanging indent and its title,
+    /// or a line broken at a font or spacing change. Pieces on one baseline are put back together
+    /// when the gap between them is small, or when the left piece is only a section label ("2.",
+    /// "2.1", "(a)", "B.") in the indent. Columns of a table are far apart and stay apart.
+    static func joiningPiecesOnOneLine(_ lines: [PDFLine]) -> [PDFLine] {
+        guard lines.count > 1 else { return lines }
+        // Group into baselines, keeping the order the pieces came in.
+        var groups: [[PDFLine]] = []
+        for line in lines {
+            if let index = groups.firstIndex(where: { abs($0[0].y - line.y) <= 2.5 }) {
+                groups[index].append(line)
+            } else {
+                groups.append([line])
+            }
+        }
+        var out: [PDFLine] = []
+        for group in groups {
+            var pieces = group.sorted { $0.x < $1.x }
+            var merged: [PDFLine] = [pieces.removeFirst()]
+            for piece in pieces {
+                var last = merged[merged.count - 1]
+                let gap = piece.x - last.maxX
+                let size = max(last.size, piece.size)
+                let label = isSectionLabel(last.text)
+                if gap >= -1, gap <= size * 1.2 || (label && gap <= size * 3.5) {
+                    last.text = last.text.trimmingCharacters(in: .whitespaces) + " " + piece.text.trimmingCharacters(in: .whitespaces)
+                    last.maxX = max(last.maxX, piece.maxX)
+                    // The style of the longer piece wins.
+                    if piece.text.count > last.text.count {
+                        last.bold = piece.bold
+                        last.size = piece.size
+                    }
+                    merged[merged.count - 1] = last
+                } else {
+                    merged.append(piece)
+                }
+            }
+            out.append(contentsOf: merged)
+        }
+        return out
+    }
+
+    /// "2.", "2.1", "3.3.1", "(a)", "(iii)", "B.": a label that sits in a hanging indent.
+    static func isSectionLabel(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        return t.range(of: #"^(\d{1,3}(\.\d{1,3})*\.|\d{1,3}(\.\d{1,3})+|\([a-z0-9]{1,4}\)|[A-Z]\.?)$"#, options: .regularExpression) != nil
     }
 
     // MARK: A page
@@ -99,12 +148,17 @@ enum PDFStructure {
     }
 
     static func blocks(for page: [PDFLine], context: Context) -> [Block] {
-        let lines = page.filter { line in
+        let lines = page.compactMap { line -> PDFLine? in
+            var line = line
+            line.text = removingLeader(line.text)
             let text = line.text.trimmingCharacters(in: .whitespaces)
-            if text.isEmpty { return false }
+            if text.isEmpty { return nil }
             if inMargin(line, pageHeight: context.pageHeight),
-               context.repeated.contains(normalize(text)) || isPageNumber(text) { return false }
-            return true
+               context.repeated.contains(normalize(text)) || isPageNumber(text) { return nil }
+            // A line that is only a number, set larger than the text or in bold: the page number at
+            // the right of, or under, a table-of-contents entry, which PDFKit reports on its own.
+            if isPageNumber(text), line.bold || isLarge(line.size, body: context.bodySize) { return nil }
+            return line
         }
         guard !lines.isEmpty else { return [] }
 
@@ -133,10 +187,18 @@ enum PDFStructure {
             var end = i
             while end + 1 < lines.count, lines[end + 1].bold, continuesBelow(end) { end += 1 }
             if end - i + 1 <= 2 {
-                for j in i...end {
+                // Only where a block starts. A bold line in the middle of a paragraph (a bold
+                // "HOWEVER, ..." that wraps) or one that goes on in lowercase is running text.
+                var previousIsHeading = false
+                if i > 0, case .heading = kinds[i - 1] { previousIsHeading = true }
+                let startsBlock = i == 0 || previousIsHeading || !continuesBelow(i - 1)
+                    || endsLikeASentence(lines[i - 1].text, allowColon: true)
+                let first = lines[i].text.trimmingCharacters(in: .whitespaces).first
+                let lowercaseStart = first?.isLowercase == true
+                for j in i...end where startsBlock && !lowercaseStart {
                     let line = lines[j]
                     if kinds[j] == .text, line.size >= body * 0.95, line.size < body * 1.15 || !isLarge(line.size, body: body),
-                       line.text.count <= maxBoldHeadingLength, canBeHeading(line.text), !endsLikeASentence(line.text, allowColon: false),
+                       line.text.count <= maxBoldHeadingLength, canBeHeading(line.text), isHeadingLikeEnding(line.text),
                        parseMarker(line.text) == nil {
                         kinds[j] = .heading(boldLevel)
                     }
@@ -183,7 +245,11 @@ enum PDFStructure {
             case .heading(let level):
                 flushParagraph(); item = nil
                 if let h = heading, h.level == level, gap > 0, gap <= line.size * 1.8,
-                   abs(h.lines[0].size - line.size) < 0.75, !endsLikeASentence(h.lines.last!.text, allowColon: false) {
+                   abs(h.lines[0].size - line.size) < 0.75, !endsLikeASentence(h.lines.last!.text, allowColon: false),
+                   // "Acknowledgments 18" / "About the Author": two entries of a table of contents.
+                   !endsWithANumber(h.lines.last!.text),
+                   // "A. Documented APIs" under "3.3.1 APIs, ...": the next heading of a legal text.
+                   !startsWithALabel(line.text) {
                     heading!.lines.append(line)
                 } else {
                     flushHeading()
@@ -274,6 +340,13 @@ enum PDFStructure {
         return letters >= 2
     }
 
+    /// A bold line may be a heading when it doesn't end like a statement. A question mark is
+    /// fine: questions are headings in books of questions and answers.
+    private static func isHeadingLikeEnding(_ text: String) -> Bool {
+        guard let last = text.trimmingCharacters(in: .whitespaces).last else { return false }
+        return !".!…\"”’)".contains(last)
+    }
+
     static func isLarge(_ size: CGFloat, body: CGFloat) -> Bool { size >= body * 1.15 && size - body >= 1.5 }
 
     private static func rounded(_ size: CGFloat) -> CGFloat { (size * 2).rounded() / 2 }
@@ -292,6 +365,40 @@ enum PDFStructure {
     private static func normalize(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
+    }
+
+    /// Dot leaders of a table of contents ("Chapter 1 ......... 21") and the page number after
+    /// them. A line that is only leaders goes away; a leader followed by a page number too.
+    static func removingLeader(_ text: String) -> String {
+        // Leader dots come in a row (".......") or spaced out (". . . ."), at the start of a
+        // contents entry as well as before its page number.
+        let leader = #"(?:\s*[.\u2024\u2025\u2026\u00B7_]){4,}"#
+        var t = text
+        var hadLeader = false
+        if t.range(of: #"^"# + leader, options: .regularExpression) != nil {
+            hadLeader = true
+            t = t.replacingOccurrences(of: #"^"# + leader + #"\s*"#, with: "", options: .regularExpression)
+        }
+        if t.range(of: leader, options: .regularExpression) != nil { hadLeader = true }
+        t = t.replacingOccurrences(of: leader + #"\s*\d{1,4}(?=\s|$)"#, with: " ", options: .regularExpression)
+        t = t.replacingOccurrences(of: leader, with: " ", options: .regularExpression)
+        // ".....What documents are required aboard the aircraft. 23": the leaders were at the
+        // start, the page number is a piece of its own at the right, put back on the line.
+        if hadLeader {
+            t = t.replacingOccurrences(of: #"\s+\d{1,4}\s*$"#, with: "", options: .regularExpression)
+        }
+        t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Starts with a section or list label: "A.", "(a)", "(iii)", "2.1".
+    static func startsWithALabel(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespaces)
+            .range(of: #"^([A-Z]\.\s|\([a-z0-9]{1,4}\)\s|\d+(\.\d+)+\.?\s)"#, options: .regularExpression) != nil
+    }
+
+    private static func endsWithANumber(_ text: String) -> Bool {
+        text.range(of: #"\s\d{1,4}\s*$"#, options: .regularExpression) != nil
     }
 
     static func isPageNumber(_ text: String) -> Bool {

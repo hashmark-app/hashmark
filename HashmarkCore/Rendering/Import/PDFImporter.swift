@@ -133,7 +133,12 @@ public enum PDFImporter {
         var result: [PDFLine] = []
         if let selection = page.selection(for: bounds) {
             for line in selection.selectionsByLine() {
-                guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+                // PDFKit puts a carriage return where a line's text jumps (a page number at the
+                // right edge of a contents entry, say); it is a space in running text.
+                guard let text = line.string?.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\r", with: " ")
+                    .replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\u{2028}", with: " ").replacingOccurrences(of: "\u{2029}", with: " ")
+                    .replacingOccurrences(of: "\u{FFFC}", with: "") // an inline image or a drawn rule
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
                 let rect = line.bounds(for: page)
                 var sizes: [CGFloat: Int] = [:]
                 var bold = 0
@@ -154,7 +159,7 @@ public enum PDFImporter {
                                       bold: total > 0 && Double(bold) / Double(total) >= 0.9))
             }
         }
-        if !result.isEmpty { return result }
+        if !result.isEmpty { return PDFStructure.joiningPiecesOnOneLine(result) }
         let size: CGFloat = 12
         return (page.string ?? "").components(separatedBy: .newlines).enumerated().map { index, text in
             PDFLine(text, x: 72, y: bounds.height - 72 - CGFloat(index) * size * 3, size: size)
