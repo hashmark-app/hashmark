@@ -12,16 +12,16 @@ Key facts, from the repository:
 ## Links
 
 - [Website](https://hashmarkmd.com/): the landing page
-- [GitHub repository](https://github.com/hashmark-app/hashmark): source code, issues and releases (MIT license)
-- [README](https://github.com/hashmark-app/hashmark/blob/main/README.md): full feature list, building and tests
-- [Benchmarks](https://github.com/hashmark-app/hashmark/blob/main/docs/benchmarks.md): open-time, parser and app-size measurements with method
-- [Security model](https://github.com/hashmark-app/hashmark#security-model-for-rendered-html): the independent layers that keep rendered Markdown from running scripts or reaching the network
-- [License](https://github.com/hashmark-app/hashmark/blob/main/LICENSE): MIT, copyright 2026 Todd Williams
+- [GitHub repository](https://github.com/shipyard-media/hashmark): source code, issues and releases (MIT license)
+- [README](https://github.com/shipyard-media/hashmark/blob/main/README.md): full feature list, building and tests
+- [Benchmarks](https://github.com/shipyard-media/hashmark/blob/main/docs/benchmarks.md): open-time, parser and app-size measurements with method
+- [Security model](https://github.com/shipyard-media/hashmark#security-model-for-rendered-html): the independent layers that keep rendered Markdown from running scripts or reaching the network
+- [License](https://github.com/shipyard-media/hashmark/blob/main/LICENSE): MIT, copyright 2026 Todd Williams
 - [Full text for language models](https://hashmarkmd.com/llms-full.txt): the page content plus key README sections
 
 ## Command line
 
-The full `hashmark` command ships with the Mac app (https://hashmarkmd.com/cli). Install both with Homebrew: `brew install --cask hashmark-app/tap/hashmark`. Or download the app and choose Hashmark ▸ Install Command Line Tool…, which links `/usr/local/bin/hashmark` to the tool inside the app. Then:
+The full `hashmark` command ships with the Mac app (https://hashmarkmd.com/cli). Install both with Homebrew: `brew install --cask shipyard-media/tap/hashmark`. Or download the app and choose Hashmark ▸ Install Command Line Tool…, which links `/usr/local/bin/hashmark` to the tool inside the app. Then:
 
 - `hashmark file.md`: open a file (or several) in Hashmark
 - `hashmark`: open Hashmark
@@ -29,4 +29,4 @@ The full `hashmark` command ships with the Mac app (https://hashmarkmd.com/cli).
 ## Support
 
 - Email: [todd@shipyard.media](mailto:todd@shipyard.media)
-- Bug reports: [GitHub issues](https://github.com/hashmark-app/hashmark/issues)
+- Bug reports: [GitHub issues](https://github.com/shipyard-media/hashmark/issues)

@@ -1,6 +1,6 @@
 # Hashmark website
 
-The landing page for [Hashmark](https://github.com/hashmark-app/hashmark), served by GitHub Pages.
+The landing page for [Hashmark](https://github.com/shipyard-media/hashmark), served by GitHub Pages.
 Hand-written HTML and CSS: no framework, no build step and no JavaScript.
 
 ## Files
@@ -25,7 +25,7 @@ Put these files at the root of the publishing source (for example a `docs/` fold
 root of a `gh-pages` branch), then choose that source under **Settings ▸ Pages**.
 
 All asset paths in `index.html` are relative, so the page works both as a project site
-(`https://hashmark-app.github.io/hashmark/`) and at the root of the custom domain,
+(`https://shipyard-media.github.io/hashmark/`) and at the root of the custom domain,
 `https://hashmarkmd.com/`.
 
 ## Absolute URLs
@@ -37,8 +37,9 @@ A few things have to be absolute. They point at `https://hashmarkmd.com/`:
 - `404.html`: the favicon and the "Go to the Hashmark home page" link (a 404 page can be served at any
   depth, so relative links would break)
 
-GitHub redirects the old project-site address (`https://hashmark-app.github.io/hashmark/`) to the
-custom domain.
+The project-site address (`https://shipyard-media.github.io/hashmark/`) redirects to the custom domain. The
+old `hashmark-app.github.io` address stopped working when the repository moved to the `shipyard-media`
+organization (GitHub does not redirect Pages addresses).
 
 ## Custom domain
 
@@ -50,9 +51,9 @@ DNS at Cloudflare (DNS only, not proxied):
 - Apex domain (`hashmarkmd.com`): `A` records to `185.199.108.153`, `185.199.109.153`,
   `185.199.110.153`, `185.199.111.153`, and `AAAA` records to `2606:50c0:8000::153`,
   `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
-- `www` subdomain: a `CNAME` record to `hashmark-app.github.io`.
+- `www` subdomain: a `CNAME` record to `shipyard-media.github.io`.
 
-Verify the domain for the `hashmark-app` organization (**Organization settings ▸ Pages**) to prevent
+Verify the domain for the `shipyard-media` organization (**Organization settings ▸ Pages**) to prevent
 takeovers. Once the certificate is issued, turn on **Enforce HTTPS**.
 
 ## When the app reaches the Mac App Store

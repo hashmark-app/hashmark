@@ -1,11 +1,11 @@
 # Hashmark: Markdown, perfected for the Mac
 
 Website: https://hashmarkmd.com/
-Source: https://github.com/hashmark-app/hashmark (MIT license)
+Source: https://github.com/shipyard-media/hashmark (MIT license)
 Support: todd@shipyard.media
 
 This file is a plain-text version of the Hashmark website, followed by key sections of the
-project README (copied from https://github.com/hashmark-app/hashmark/blob/main/README.md).
+project README (copied from https://github.com/shipyard-media/hashmark/blob/main/README.md).
 
 ---
 
@@ -52,7 +52,7 @@ A README from the internet can't run code, track you or phone home. Every docume
 
 ### Speed: fast, measurably
 
-Every release must pass Hashmark's own open-time scripts: a warm open under 200 ms and a cold launch under 500 ms. Latest results (medians of three runs of scripts/measure-large.sh, Release build, M2 Mac14,15, macOS 27.2.1, measured 2026-11-30; https://github.com/hashmark-app/hashmark/blob/main/docs/benchmarks.md):
+Every release must pass Hashmark's own open-time scripts: a warm open under 200 ms and a cold launch under 500 ms. Latest results (medians of three runs of scripts/measure-large.sh, Release build, M2 Mac14,15, macOS 27.2.1, measured 2026-11-30; https://github.com/shipyard-media/hashmark/blob/main/docs/benchmarks.md):
 
 - Window on screen: 140 ms (warm open, 10 KB document)
 - Rendered preview: 145 ms (warm open, 10 KB document)
@@ -65,7 +65,7 @@ Every release must pass Hashmark's own open-time scripts: a warm open under 200 
 
 Paste this into Terminal (details: https://hashmarkmd.com/cli):
 
-    brew install --cask hashmark-app/tap/hashmark
+    brew install --cask shipyard-media/tap/hashmark
 
 Then:
 
@@ -76,7 +76,7 @@ The full command, with conversion and its MCP server, installs with the Homebrew
 ### Open source
 
 Hashmark is MIT licensed and built in the open. Copyright 2026 Todd Williams.
-Questions or feedback: todd@shipyard.media. Issues: https://github.com/hashmark-app/hashmark/issues
+Questions or feedback: todd@shipyard.media. Issues: https://github.com/shipyard-media/hashmark/issues
 
 ---
 
