@@ -65,6 +65,13 @@ public enum HTMLToMarkdown {
 
         static let wrapperTags: Set<String> = ["b", "strong", "span", "font", "em", "i", "u"]
 
+        /// `<br>` becomes a two-space hard break. Two in a row mean a paragraph break, a break at
+        /// either end of a block means nothing, and the space after a break is layout.
+        static func tidyBreaks(_ text: String) -> String {
+            text.replacingOccurrences(of: #"(?: {2}\n ?){2,}"#, with: "\n\n", options: .regularExpression)
+                .replacingOccurrences(of: #"( {2}\n) +"#, with: "$1", options: .regularExpression)
+        }
+
         private func hasBlockChild(_ element: Element) -> Bool {
             element.children().array().contains { Self.blockTags.contains($0.tagNameNormal()) }
         }
@@ -75,7 +82,7 @@ public enum HTMLToMarkdown {
             var out = ""
             var inline = ""
             func flush() {
-                let text = inline.trimmingCharacters(in: .whitespaces)
+                let text = Self.tidyBreaks(inline).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty { out += text + "\n\n" }
                 inline = ""
             }
@@ -107,7 +114,8 @@ public enum HTMLToMarkdown {
             switch tag {
             case "h1", "h2", "h3", "h4", "h5", "h6":
                 let level = Int(String(tag.last!)) ?? 1
-                let text = inlineChildren(element, depth: depth).trimmingCharacters(in: .whitespaces)
+                let text = Self.tidyBreaks(inlineChildren(element, depth: depth)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "  \n", with: " ")
                 return text.isEmpty ? "" : String(repeating: "#", count: level) + " " + text + "\n\n"
             case "ul", "ol":
                 return list(element, ordered: tag == "ol", depth: depth, indent: "") + "\n"
@@ -193,7 +201,8 @@ public enum HTMLToMarkdown {
                         if !trimmed.isEmpty { trailing += "\n" + trimmed }
                     }
                 }
-                var line = firstLine.trimmingCharacters(in: .whitespaces)
+                var line = Self.tidyBreaks(firstLine).trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "\n", with: "\n" + continuation)
                 if let checkbox = try? item.select("> input[type=checkbox]").first() {
                     line = (checkbox.hasAttr("checked") ? "[x] " : "[ ] ") + line
                 }
@@ -250,7 +259,8 @@ public enum HTMLToMarkdown {
                 let text = collapse(wholeText(element))
                 let fence = text.contains("`") ? "``" : "`"
                 return fence + text + fence
-            case "br": return "\\\n"
+            // A hard break is two trailing spaces: a backslash would show as a stray `\` in the editor.
+            case "br": return "  \n"
             case "a":
                 let text = inlineChildren(element, depth: depth).trimmingCharacters(in: .whitespaces)
                 guard let href = safeURL((try? element.attr("href")) ?? ""), !href.hasPrefix("#") else { return text }

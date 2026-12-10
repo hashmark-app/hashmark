@@ -183,7 +183,12 @@ final class PasteScenarioTests: XCTestCase {
         let handled = c.textView.pasteSpecial(from: board(Self.slack))
         record("slack", c.textView.string + "\n(handled=\(handled))")
         // Slack's HTML has no block structure HTMLToMarkdown treats as rich except bold/italic/code.
-        if handled { XCTAssertTrue(c.textView.string.contains("**Release notes**"), c.textView.string) }
+        XCTAssertTrue(handled)
+        let text = c.textView.string
+        XCTAssertTrue(text.contains("**Release notes**"), text)
+        // Soft line breaks are two-space breaks, never a visible backslash.
+        XCTAssertFalse(text.contains("\\"), text)
+        XCTAssertTrue(text.contains("v1.2 is out  \n2."), text)
     }
 
     func testWordRTFConverts() throws {

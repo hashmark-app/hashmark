@@ -405,4 +405,29 @@ final class HTMLToMarkdownListTests: XCTestCase {
     func testBoldWithNormalWeightStyleIsNotBold() {
         XCTAssertEqual(HTMLToMarkdown.convert("<p>a <b style=\"font-weight:normal\">b</b></p>"), "a b")
     }
+
+    // MARK: - Line breaks
+
+    func testBreakIsTwoSpacesNeverABackslash() {
+        let md = convert("<p>first<br>second</p>")
+        XCTAssertEqual(md, "first  \nsecond")
+        XCTAssertFalse(md.contains("\\"))
+    }
+
+    func testBreakAtTheEdgesOfABlockIsDropped() {
+        XCTAssertEqual(convert("<p>text<br></p><p><br>more</p>"), "text\n\nmore")
+    }
+
+    func testTwoBreaksAreAParagraphBreak() {
+        XCTAssertEqual(convert("<p>one<br><br>two</p>"), "one\n\ntwo")
+        XCTAssertEqual(convert("<p>one<br> <br>two</p>"), "one\n\ntwo")
+    }
+
+    func testBreakInsideAListItemKeepsTheItemIndentation() {
+        XCTAssertEqual(convert("<ul><li>one<br>two</li><li>three</li></ul>"), "- one  \n  two\n- three")
+    }
+
+    func testBreakInAHeadingBecomesASpace() {
+        XCTAssertEqual(convert("<h2>Big<br>title</h2>"), "## Big title")
+    }
 }
