@@ -63,6 +63,12 @@ public enum HTMLToMarkdown {
         static let ignored: Set<String> = ["script", "style", "head", "title", "meta", "link", "noscript", "template",
                                            "iframe", "object", "embed", "svg", "math", "button", "input", "select", "textarea"]
 
+        static let wrapperTags: Set<String> = ["b", "strong", "span", "font", "em", "i", "u"]
+
+        private func hasBlockChild(_ element: Element) -> Bool {
+            element.children().array().contains { Self.blockTags.contains($0.tagNameNormal()) }
+        }
+
         /// Block-level markdown for an element's children.
         mutating func blocks(of element: Element, depth: Int) -> String {
             guard depth < HTMLToMarkdown.maxDepth else { return escape(collapse((try? element.text()) ?? "")) + "\n\n" }
@@ -84,6 +90,11 @@ public enum HTMLToMarkdown {
                 if Self.blockTags.contains(tag) {
                     flush()
                     out += block(child, tag: tag, depth: depth + 1)
+                } else if Self.wrapperTags.contains(tag), hasBlockChild(child) {
+                    // Google Docs wraps the whole selection in `<b style="font-weight:normal">`.
+                    // An inline wrapper around blocks is only a container: convert what is inside.
+                    flush()
+                    out += blocks(of: child, depth: depth + 1)
                 } else {
                     inline += self.inline(child, depth: depth + 1)
                 }
@@ -226,7 +237,13 @@ public enum HTMLToMarkdown {
                 return lead + marker + trimmed + marker + trail
             }
             switch tag {
-            case "strong", "b": return wrap("**")
+            case "strong", "b":
+                // `<b style="font-weight:normal">` is how Google Docs marks its container, not bold text.
+                let style = ((try? element.attr("style")) ?? "").lowercased().replacingOccurrences(of: " ", with: "")
+                if style.contains("font-weight:normal") || style.contains("font-weight:400") {
+                    return inlineChildren(element, depth: depth)
+                }
+                return wrap("**")
             case "em", "i", "cite": return wrap("_")
             case "del", "s", "strike": return wrap("~~")
             case "code", "kbd", "samp", "tt":

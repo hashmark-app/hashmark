@@ -394,4 +394,15 @@ final class HTMLToMarkdownListTests: XCTestCase {
         XCTAssertTrue(md.contains("---"), md)
         XCTAssertTrue(md.contains("- After"), md)
     }
+
+    func testGoogleDocsWrapperIsNotBold() {
+        let html = """
+        <meta charset='utf-8'><b style="font-weight:normal;" id="docs-internal-guid-1"><h1 dir="ltr"><span style="font-size:20pt;font-weight:400;">Plan</span></h1><p dir="ltr"><span style="font-weight:700;">Goal:</span><span> ship.</span></p><ul><li dir="ltr"><p dir="ltr" role="presentation"><span>One</span></p></li><li dir="ltr"><p dir="ltr" role="presentation"><span>Two</span></p></li></ul></b>
+        """
+        XCTAssertEqual(HTMLToMarkdown.convert(html), "# Plan\n\n**Goal:** ship.\n\n- One\n- Two")
+    }
+
+    func testBoldWithNormalWeightStyleIsNotBold() {
+        XCTAssertEqual(HTMLToMarkdown.convert("<p>a <b style=\"font-weight:normal\">b</b></p>"), "a b")
+    }
 }
