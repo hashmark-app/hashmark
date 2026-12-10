@@ -10,6 +10,13 @@ final class DocumentControllerImportTests: XCTestCase {
         XCTAssertEqual(ImportCoordinator.name(for: "....pdf"), L10n.text("Untitled") + ".md")
     }
 
+    /// The Pages message must not create a document: with no window to host the note it's an alert.
+    func testPagesNoticeWithoutAWindowIsAnAlertAndCreatesNoDocument() {
+        let before = NSDocumentController.shared.documents.count
+        guard case .alert = ImportCoordinator.pagesNoticeTarget(host: nil) else { return XCTFail("expected an alert") }
+        XCTAssertEqual(NSDocumentController.shared.documents.count, before)
+    }
+
     func testRouting() {
         func url(_ name: String) -> URL { URL(fileURLWithPath: "/fixtures").appendingPathComponent(name) }
         for name in ["a.pdf", "a.DOCX", "a.doc", "a.epub", "a.rtf", "a.rtfd", "a.htm", "a.webarchive"] {

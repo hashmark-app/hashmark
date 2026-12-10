@@ -92,12 +92,28 @@ enum ImportCoordinator {
         }
     }
 
+    /// Where the Pages message goes. It never creates a window: with no document window to
+    /// host the note, it is an alert, so opening a .pages file can't leave an empty tab behind.
+    enum PagesNoticeTarget {
+        case note(DocumentWindowController)
+        case alert
+    }
+
+    static func pagesNoticeTarget(host: DocumentWindowController?) -> PagesNoticeTarget {
+        host.map { .note($0) } ?? .alert
+    }
+
     static func showPagesNote(in controller: DocumentWindowController? = nil) {
         let current = controller ?? (NSDocumentController.shared.currentDocument as? MarkdownDocument)?.mainController
-        do {
-            let host = try current ?? (NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? MarkdownDocument)?.mainController
-            host?.showPasteNote(ImportFailure.pagesUnsupported.recoverySuggestion!, duration: 10)
-        } catch { NSApp.presentError(error) }
+        let message = ImportFailure.pagesUnsupported.recoverySuggestion!
+        switch pagesNoticeTarget(host: current) {
+        case .note(let host):
+            host.showPasteNote(message, duration: 10)
+        case .alert:
+            let alert = NSAlert()
+            alert.messageText = message // the default button is the system's localized OK
+            alert.runModal()
+        }
     }
 
     static func start(_ url: URL, display: Bool, completion: @escaping (MarkdownDocument?, Error?) -> Void) {
