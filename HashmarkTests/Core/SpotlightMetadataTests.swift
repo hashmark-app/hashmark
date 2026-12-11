@@ -339,4 +339,99 @@ final class SpotlightMetadataTests: XCTestCase {
         let meta = SpotlightMetadata(markdown: md, fileURL: URL(fileURLWithPath: "/tmp/deep.md"))
         XCTAssertEqual(meta.title, "Deep")
     }
+
+    // MARK: - importerAttributes
+
+    func testImporterAttributesMemoryNote() {
+        let url = URL(fileURLWithPath: "/tmp/memory/preferences.md")
+        let meta = SpotlightMetadata(markdown: memoryNote, fileURL: url)
+        let attrs = meta.importerAttributes
+
+        XCTAssertEqual(attrs[kMDItemTitle as String] as? String, "Prefers short plain answers")
+        XCTAssertEqual(attrs[kMDItemDisplayName as String] as? String, "Prefers short plain answers")
+        XCTAssertEqual(attrs[kMDItemKeywords as String] as? [String], ["style", "writing"])
+        XCTAssertEqual(attrs[kMDItemAuthors as String] as? [String], ["skipper"])
+        XCTAssertEqual(attrs[kMDItemDescription as String] as? String, "Keep answers short and plain.")
+        XCTAssertNotNil(attrs[kMDItemContentCreationDate as String] as? Date)
+        XCTAssertNotNil(attrs[kMDItemContentModificationDate as String] as? Date)
+        XCTAssertEqual(attrs[SpotlightMetadata.kindKeyName] as? String, "preference")
+        XCTAssertEqual(attrs[SpotlightMetadata.confidenceKeyName] as? String, "high")
+        XCTAssertEqual(attrs[SpotlightMetadata.sourceKeyName] as? String, "conv_01JF8Q")
+        XCTAssertEqual(attrs[SpotlightMetadata.schemaKeyName] as? NSNumber, NSNumber(value: 1))
+    }
+
+    func testImporterAttributesSkillNote() {
+        let url = URL(fileURLWithPath: "/tmp/skills/morning-brief/SKILL.md")
+        let meta = SpotlightMetadata(markdown: skillNote, fileURL: url)
+        let attrs = meta.importerAttributes
+
+        XCTAssertEqual(attrs[kMDItemTitle as String] as? String, "morning-brief")
+        XCTAssertEqual(attrs[kMDItemDescription as String] as? String, "Summarize the plan files that changed overnight.")
+        XCTAssertEqual(attrs[SpotlightMetadata.skillKeyName] as? String, "morning-brief")
+    }
+
+    func testImporterAttributesRoutineNote() {
+        let url = URL(fileURLWithPath: "/tmp/routines/inbox-triage.md")
+        let meta = SpotlightMetadata(markdown: routineNote, fileURL: url)
+        let attrs = meta.importerAttributes
+
+        XCTAssertEqual(attrs[kMDItemTitle as String] as? String, "inbox-triage")
+        XCTAssertEqual(attrs[kMDItemDescription as String] as? String, "Hourly pass over the inbox.")
+        XCTAssertEqual(attrs[SpotlightMetadata.enabledKeyName] as? NSNumber, NSNumber(value: false))
+    }
+
+    func testImporterAttributesPlainMarkdownWithNoFrontMatter() {
+        let url = URL(fileURLWithPath: "/tmp/notes/meeting.md")
+        let meta = SpotlightMetadata(markdown: plainMarkdown, fileURL: url)
+        let attrs = meta.importerAttributes
+
+        XCTAssertEqual(attrs[kMDItemTitle as String] as? String, "Meeting Notes")
+        XCTAssertEqual(attrs[kMDItemDisplayName as String] as? String, "Meeting Notes")
+        XCTAssertNil(attrs[kMDItemKeywords as String])
+        XCTAssertNil(attrs[kMDItemAuthors as String])
+        XCTAssertNil(attrs[kMDItemDescription as String])
+        XCTAssertNil(attrs[kMDItemContentCreationDate as String])
+        XCTAssertNil(attrs[kMDItemContentModificationDate as String])
+        XCTAssertTrue((attrs[kMDItemTextContent as String] as? String)?.contains("Meeting Notes") == true)
+        XCTAssertTrue((attrs[kMDItemTextContent as String] as? String)?.contains("Item one") == true)
+    }
+
+    func testImporterAttributesDateTypes() {
+        let url = URL(fileURLWithPath: "/tmp/memory/preferences.md")
+        let meta = SpotlightMetadata(markdown: memoryNote, fileURL: url)
+        let attrs = meta.importerAttributes
+        XCTAssertTrue(attrs[kMDItemContentCreationDate as String] is Date)
+        XCTAssertTrue(attrs[kMDItemContentModificationDate as String] is Date)
+    }
+
+    func testImporterAttributesArrayTypes() {
+        let url = URL(fileURLWithPath: "/tmp/memory/preferences.md")
+        let meta = SpotlightMetadata(markdown: memoryNote, fileURL: url)
+        let attrs = meta.importerAttributes
+        XCTAssertTrue(attrs[kMDItemKeywords as String] is [String])
+        XCTAssertTrue(attrs[kMDItemAuthors as String] is [String])
+    }
+
+    func testImporterAttributesAbsentKeysOmitted() {
+        let url = URL(fileURLWithPath: "/tmp/notes/meeting.md")
+        let meta = SpotlightMetadata(markdown: plainMarkdown, fileURL: url)
+        let attrs = meta.importerAttributes
+        XCTAssertNil(attrs[SpotlightMetadata.kindKeyName])
+        XCTAssertNil(attrs[SpotlightMetadata.skillKeyName])
+        XCTAssertNil(attrs[SpotlightMetadata.confidenceKeyName])
+        XCTAssertNil(attrs[SpotlightMetadata.sourceKeyName])
+        XCTAssertNil(attrs[SpotlightMetadata.lastSourceKeyName])
+        XCTAssertNil(attrs[SpotlightMetadata.schemaKeyName])
+        XCTAssertNil(attrs[SpotlightMetadata.enabledKeyName])
+    }
+
+    func testImporterAttributesKeyNamesMatchCSKeys() {
+        XCTAssertEqual(SpotlightMetadata.kindKeyName, SpotlightMetadata.kindKey.keyName)
+        XCTAssertEqual(SpotlightMetadata.schemaKeyName, SpotlightMetadata.schemaKey.keyName)
+        XCTAssertEqual(SpotlightMetadata.sourceKeyName, SpotlightMetadata.sourceKey.keyName)
+        XCTAssertEqual(SpotlightMetadata.lastSourceKeyName, SpotlightMetadata.lastSourceKey.keyName)
+        XCTAssertEqual(SpotlightMetadata.confidenceKeyName, SpotlightMetadata.confidenceKey.keyName)
+        XCTAssertEqual(SpotlightMetadata.skillKeyName, SpotlightMetadata.skillKey.keyName)
+        XCTAssertEqual(SpotlightMetadata.enabledKeyName, SpotlightMetadata.enabledKey.keyName)
+    }
 }

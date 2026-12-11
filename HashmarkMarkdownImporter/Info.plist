@@ -8,20 +8,28 @@
 	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Hashmark</string>
-	<key>CFBundlePackageType</key><string>XPC!</string>
+	<key>CFBundlePackageType</key><string>BNDL</string>
 	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
-	<key>CSExtensionLabel</key><string>HashmarkImporter</string>
-	<key>NSExtension</key>
+	<key>CFPlugInDynamicRegistration</key><string>NO</string>
+	<key>CFPlugInFactories</key>
 	<dict>
-		<key>NSExtensionPointIdentifier</key><string>com.apple.spotlight.import</string>
-		<key>NSExtensionPrincipalClass</key><string>$(PRODUCT_MODULE_NAME).ImportExtension</string>
-		<key>NSExtensionAttributes</key>
+		<key>70D870D3-2A45-47EA-9C0E-5E8DDF26D575</key>
+		<string>MetadataImporterPluginFactory</string>
+	</dict>
+	<key>CFPlugInTypes</key>
+	<dict>
+		<key>8B08C4BF-415B-11D8-B3F9-0003936726FC</key>
+		<array><string>70D870D3-2A45-47EA-9C0E-5E8DDF26D575</string></array>
+	</dict>
+	<key>CFBundleDocumentTypes</key>
+	<array>
 		<dict>
-			<key>CSSupportedContentTypes</key>
+			<key>CFBundleTypeRole</key><string>MDImporter</string>
+			<key>LSItemContentTypes</key>
 			<array><string>net.daringfireball.markdown</string></array>
 		</dict>
-	</dict>
+	</array>
 </dict>
 </plist>

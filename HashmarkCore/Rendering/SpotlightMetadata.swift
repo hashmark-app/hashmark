@@ -65,49 +65,88 @@ public struct SpotlightMetadata {
         }
     }
 
+    // MARK: - Custom attribute key names
+
+    public static let kindKeyName = "com_toddw_hashmark_kind"
+    public static let schemaKeyName = "com_toddw_hashmark_schema"
+    public static let sourceKeyName = "com_toddw_hashmark_source"
+    public static let lastSourceKeyName = "com_toddw_hashmark_last_source"
+    public static let confidenceKeyName = "com_toddw_hashmark_confidence"
+    public static let skillKeyName = "com_toddw_hashmark_skill"
+    public static let enabledKeyName = "com_toddw_hashmark_enabled"
+
     // MARK: - Custom attribute keys
 
     public static let kindKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_kind",
+        keyName: kindKeyName,
         searchable: true, searchableByDefault: true,
         unique: false, multiValued: false
     )!
 
     public static let schemaKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_schema",
+        keyName: schemaKeyName,
         searchable: false, searchableByDefault: false,
         unique: false, multiValued: false
     )!
 
     public static let sourceKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_source",
+        keyName: sourceKeyName,
         searchable: true, searchableByDefault: false,
         unique: false, multiValued: false
     )!
 
     public static let lastSourceKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_last_source",
+        keyName: lastSourceKeyName,
         searchable: true, searchableByDefault: false,
         unique: false, multiValued: false
     )!
 
     public static let confidenceKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_confidence",
+        keyName: confidenceKeyName,
         searchable: true, searchableByDefault: true,
         unique: false, multiValued: false
     )!
 
     public static let skillKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_skill",
+        keyName: skillKeyName,
         searchable: true, searchableByDefault: true,
         unique: false, multiValued: false
     )!
 
     public static let enabledKey = CSCustomAttributeKey(
-        keyName: "com_toddw_hashmark_enabled",
+        keyName: enabledKeyName,
         searchable: false, searchableByDefault: false,
         unique: false, multiValued: false
     )!
+
+    // MARK: - Importer attributes
+
+    public var importerAttributes: [String: Any] {
+        var dict: [String: Any] = [
+            kMDItemTitle as String: title,
+            kMDItemDisplayName as String: title,
+            kMDItemTextContent as String: textContent,
+        ]
+        if let keywords { dict[kMDItemKeywords as String] = keywords }
+        if let authorNames { dict[kMDItemAuthors as String] = authorNames }
+        if let contentDescription { dict[kMDItemDescription as String] = contentDescription }
+        if let contentCreationDate { dict[kMDItemContentCreationDate as String] = contentCreationDate }
+        if let contentModificationDate { dict[kMDItemContentModificationDate as String] = contentModificationDate }
+        if let kind { dict[Self.kindKeyName] = kind as NSString }
+        if let schema {
+            if let intValue = Int(schema) {
+                dict[Self.schemaKeyName] = NSNumber(value: intValue)
+            } else {
+                dict[Self.schemaKeyName] = schema as NSString
+            }
+        }
+        if let source { dict[Self.sourceKeyName] = source as NSString }
+        if let lastSource { dict[Self.lastSourceKeyName] = lastSource as NSString }
+        if let confidence { dict[Self.confidenceKeyName] = confidence as NSString }
+        if let skill { dict[Self.skillKeyName] = skill as NSString }
+        if let enabled { dict[Self.enabledKeyName] = NSNumber(value: enabled) }
+        return dict
+    }
 
     // MARK: - Apply
 

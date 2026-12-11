@@ -147,6 +147,28 @@ targets:
           - $(BUILT_PRODUCTS_DIR)/hashmark
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/hashmark
+      - name: Embed Spotlight importer
+        # Contents/Library/Spotlight/HashmarkMarkdown.mdimporter, only where
+        # HASHMARK_EMBED_SPOTLIGHT is YES (Debug and Direct). The App Store app leaves it out:
+        # on macOS 27 Spotlight doesn't apply a third-party importer to Markdown (see docs/spotlight.md),
+        # so it would add nothing there, and App Store validation of a legacy CFPlugIn can't be
+        # checked without uploading a build.
+        script: |
+          spotlight="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Library/Spotlight"
+          if [ "${HASHMARK_EMBED_SPOTLIGHT}" != "YES" ]; then
+            rm -rf "${spotlight}/HashmarkMarkdown.mdimporter"
+            rmdir "${spotlight}" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Library" 2>/dev/null || true
+            exit 0
+          fi
+          mkdir -p "${spotlight}"
+          ditto "${BUILT_PRODUCTS_DIR}/HashmarkMarkdown.mdimporter" "${spotlight}/HashmarkMarkdown.mdimporter"
+        # The executable, not the bundle: replacing a file inside a bundle doesn't change the
+        # bundle directory's modification time, so Xcode would skip the copy and ship a stale importer.
+        inputFiles:
+          - $(BUILT_PRODUCTS_DIR)/HashmarkMarkdown.mdimporter/Contents/MacOS/HashmarkMarkdown
+          - $(BUILT_PRODUCTS_DIR)/HashmarkMarkdown.mdimporter/Contents/Info.plist
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/Spotlight/HashmarkMarkdown.mdimporter
     dependencies:
       - target: HashmarkCore
         embed: true
@@ -154,8 +176,8 @@ targets:
         embed: true
       - target: HashmarkThumbnail
         embed: true
-      - target: HashmarkSpotlight
-        embed: true
+      - target: HashmarkMarkdownImporter
+        embed: false
       # The `hashmark` command: built with the app, embedded only where HASHMARK_EMBED_CLI is YES
       # (Debug and Direct; see "Embed hashmark" below). The App Store app (Release) is sandboxed,
       # and a sandboxed tool started from Terminal can't read the files it's given.
@@ -170,6 +192,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         HASHMARK_EMBED_CLI: "NO"
+        HASHMARK_EMBED_SPOTLIGHT: "NO"
         MARKETING_VERSION: "1.0.2"
         CURRENT_PROJECT_VERSION: "3"
         GENERATE_INFOPLIST_FILE: NO
@@ -177,12 +200,14 @@ targets:
         Debug:
           # Development builds and the CLI and MCP tests use the tool at Contents/Helpers/hashmark.
           HASHMARK_EMBED_CLI: "YES"
+          HASHMARK_EMBED_SPOTLIGHT: "YES"
           # The App Store keys plus the tests' local server and the UI-test runner's temp folder.
           CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark-Debug.entitlements
         Direct:
           # The direct download: the command and its MCP server, the app unsandboxed (so the
           # command can hand it any path), the hardened runtime from signing (release-direct.sh).
           HASHMARK_EMBED_CLI: "YES"
+          HASHMARK_EMBED_SPOTLIGHT: "YES"
           CODE_SIGN_ENTITLEMENTS: Hashmark/Resources/Hashmark-Direct.entitlements
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HASHMARK_DIRECT"
   HashmarkCLI:
@@ -259,23 +284,21 @@ targets:
         CURRENT_PROJECT_VERSION: "3"
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
-  HashmarkSpotlight:
-    type: app-extension
+  HashmarkMarkdownImporter:
+    type: bundle
     platform: macOS
     sources:
-      - path: HashmarkSpotlight
-      - path: HashmarkSpotlight/InfoPlist.xcstrings
-        buildPhase: resources
+      - path: HashmarkMarkdownImporter
     dependencies:
       - target: HashmarkCore
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark.Spotlight
-        PRODUCT_NAME: HashmarkSpotlight
-        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../../../Frameworks"
-        INFOPLIST_FILE: HashmarkSpotlight/Info.plist
-        CODE_SIGN_ENTITLEMENTS: HashmarkSpotlight/Spotlight.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark.MarkdownImporter
+        PRODUCT_NAME: HashmarkMarkdown
+        WRAPPER_EXTENSION: mdimporter
+        LD_RUNPATH_SEARCH_PATHS: "@loader_path/../../../../../Frameworks"
+        INFOPLIST_FILE: HashmarkMarkdownImporter/Info.plist
         MARKETING_VERSION: "1.0.2"
         CURRENT_PROJECT_VERSION: "3"
         GENERATE_INFOPLIST_FILE: NO

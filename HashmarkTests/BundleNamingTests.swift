@@ -13,7 +13,7 @@ final class BundleNamingTests: XCTestCase {
 
     func testEveryShippedBundleIsNamedHashmark() throws {
         let bundles = shippedBundles
-        XCTAssertEqual(bundles.count, 4, "app + Quick Look preview + thumbnail + Spotlight extensions: \(bundles.map(\.lastPathComponent))")
+        XCTAssertEqual(bundles.count, 3, "app + Quick Look preview + thumbnail extensions: \(bundles.map(\.lastPathComponent))")
         for url in bundles {
             let info = try XCTUnwrap(Bundle(url: url)?.infoDictionary, url.lastPathComponent)
             XCTAssertEqual(info["CFBundleName"] as? String, "Hashmark", "CFBundleName of \(url.lastPathComponent)")

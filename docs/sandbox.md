@@ -26,7 +26,7 @@ Not included, and why:
 - No `files.bookmarks.document-scope`. Images are stored beside the file, not inside a package, so the folder bookmark is the matching scope.
 - `com.apple.security.files.user-selected.executable` is absent (defaults off). Hashmark does not launch user-selected tools.
 
-Quick Look, the thumbnail extension and the Spotlight importer have their own sandbox entitlements (read-only file access). Quick Look also has the app group above, for Show Front Matter.
+Quick Look and the thumbnail extension have their own sandbox entitlements (read-only file access). Quick Look also has the app group above, for Show Front Matter. The Spotlight importer (`HashmarkMarkdown.mdimporter`) is an old-style `MDImporter` bundle, not an app extension; it has no entitlements file of its own. The system's `mdworker` process loads it and applies its own sandbox. It is embedded only in Debug and Direct builds (`HASHMARK_EMBED_SPOTLIGHT`), not in the App Store app; see docs/spotlight.md.
 
 ## Debug builds and tests
 
@@ -65,7 +65,7 @@ fresh grant) starts the bookmark for the file or any folder above it and reads a
 **Unchanged:** Save and Save As (NSDocument), live reload (the open file's grant covers
 in-place writes, atomic saves and delete + recreate), Export as PDF and HTML (save panels),
 Print, Services (pasteboard text), Spotlight indexing, Shortcuts (Shortcuts hands over a
-security-scoped URL), and the Quick Look, thumbnail and Spotlight extensions (sandboxed on their own).
+security-scoped URL), and the Quick Look and thumbnail extensions (sandboxed on their own).
 
 ## The `hashmark` command and `hashmark mcp`
 
@@ -84,7 +84,7 @@ installed from GitHub Releases or with `brew install --cask shipyard-media/tap/h
 | --- | --- | --- |
 | App entitlements | `Hashmark.entitlements` (the sandbox keys above) | `Hashmark-Direct.entitlements`: none, so no sandbox |
 | Hardened runtime | On | On, with no exceptions |
-| Quick Look, thumbnail and Spotlight extensions | Sandboxed | Sandboxed (the same entitlements) |
+| Quick Look and thumbnail extensions | Sandboxed | Sandboxed (the same entitlements) |
 | `Contents/Helpers/hashmark` | Not included | Included (hardened runtime, not sandboxed) |
 | Hashmark ▸ … Command Line Tool… | Get: opens hashmarkmd.com/cli | Install: links `/usr/local/bin/hashmark` to the embedded tool |
 
