@@ -120,6 +120,7 @@ final class ImporterTests: XCTestCase {
     }
 
     func testImageUsesOCR() throws {
+        try skipUnlessVisionCanRecognizeText()
         let bitmap = NSBitmapImageRep(cgImage: renderText("Hello World"))
         let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         let result = try Importer.importFile(at: fixture("png", data)).get()
