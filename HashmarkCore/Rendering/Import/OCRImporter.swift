@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import ImageIO
 import PDFKit
+import CoreML
 import Vision
 
 public enum OCRImporter {
@@ -104,7 +105,13 @@ public enum OCRImporter {
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
-        request.usesCPUOnly = cpuOnly
+        if cpuOnly, #available(macOS 15.0, *) {
+            // usesCPUOnly is deprecated and, on macOS 27, ignored; pin every compute stage to the CPU.
+            if let cpu = MLComputeDevice.allComputeDevices.first(where: { if case .cpu = $0 { return true } else { return false } }),
+               let stages = try? request.supportedComputeStageDevices {
+                for stage in stages.keys { request.setComputeDevice(cpu, for: stage) }
+            }
+        }
 
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         do {
