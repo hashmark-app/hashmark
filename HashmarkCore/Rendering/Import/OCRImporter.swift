@@ -17,20 +17,26 @@ public enum OCRImporter {
     private static func recognize(_ image: CGImage, cancel: (() -> Bool)?) -> Result<String, ImportFailure> {
         guard cancel?() != true else { return .failure(.cancelled) }
         guard let scaled = scaleIfNeeded(image) else { return .failure(.recognitionFailed) }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        request.automaticallyDetectsLanguage = true
-
-        let handler = VNImageRequestHandler(cgImage: scaled, options: [:])
-        do {
-            try handler.perform([request])
-        } catch {
-            return .failure(.recognitionFailed)
+        var outcome = performRecognition(scaled, cpuOnly: false)
+        // Virtual machines have no Neural Engine. There Vision can't compile its text
+        // recognition model for the accelerator and fails (or finds nothing), while the
+        // same request on the CPU works. Try the CPU once before giving up.
+        var foundText = false
+        if case .success(let lines) = outcome { foundText = !lines.isEmpty }
+        if !foundText {
+            if cancel?() == true { return .failure(.cancelled) }
+            let cpu = performRecognition(scaled, cpuOnly: true)
+            if case .success(let lines) = cpu, !lines.isEmpty { outcome = cpu }
+            else if case .failure = outcome { outcome = cpu }
+        }
+        let recognized: [String]
+        switch outcome {
+        case .success(let lines): recognized = lines
+        case .failure(let failure): return .failure(failure)
         }
 
         if cancel?() == true { return .failure(.cancelled) }
-        let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        let lines = recognized
         let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? .failure(.empty) : .success(text)
     }
@@ -91,6 +97,23 @@ public enum OCRImporter {
     // TODO: RecognizeDocumentsRequest for macOS 26+ — check at build time whether the SDK
     // includes this API. If available, add behind #available(macOS 26, *) for structured
     // recognition (paragraphs, lists, tables).
+
+    /// The recognized lines, or the failure Vision reported.
+    private static func performRecognition(_ image: CGImage, cpuOnly: Bool) -> Result<[String], ImportFailure> {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        request.automaticallyDetectsLanguage = true
+        request.usesCPUOnly = cpuOnly
+
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        do {
+            try handler.perform([request])
+        } catch {
+            return .failure(.recognitionFailed)
+        }
+        return .success((request.results ?? []).compactMap { $0.topCandidates(1).first?.string })
+    }
 
     private static func scaleIfNeeded(_ image: CGImage) -> CGImage? {
         let longSide = max(CGFloat(image.width), CGFloat(image.height))
