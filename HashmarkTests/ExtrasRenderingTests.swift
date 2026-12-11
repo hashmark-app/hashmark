@@ -158,14 +158,17 @@ final class ExtrasRenderingTests: XCTestCase {
 
     func testFrontMatterTable() {
         let rendered = MarkdownRenderer.render("---\ntitle: \"Hello\"\ntags: a, b\n---\n# Doc\n", options: RenderOptions(showFrontMatter: true))
-        XCTAssertTrue(rendered.html.hasPrefix(#"<table class="mdr-front-matter" data-line="1"><thead><tr><th>title</th><th>tags</th></tr></thead><tbody><tr><td>Hello</td><td>a, b</td></tr>"#), rendered.html)
+        XCTAssertTrue(rendered.html.hasPrefix(#"<table class="mdr-front-matter mdr-fm" data-line="1""#), rendered.html)
+        XCTAssertTrue(rendered.html.contains("<th scope=\"row\">title</th><td>Hello</td>"), rendered.html)
+        XCTAssertTrue(rendered.html.contains("<th scope=\"row\">tags</th><td>a, b</td>"), rendered.html)
         XCTAssertFalse(rendered.html.contains("<hr"), rendered.html)
         XCTAssertEqual(rendered.headings, [OutlineHeading(level: 1, title: "Doc", line: 5, anchor: "doc")])
     }
 
-    func testComplexFrontMatterBecomesCodeAndHTMLIsEscaped() {
+    func testComplexFrontMatterBecomesTableWithEscapedList() {
         let out = MarkdownRenderer.render("---\nlist:\n  - <script>x</script>\n---\nBody\n", options: RenderOptions(showFrontMatter: true)).html
-        XCTAssertTrue(out.hasPrefix(#"<pre class="mdr-front-matter""#), out)
+        XCTAssertTrue(out.contains("mdr-fm"), out)
+        XCTAssertTrue(out.contains("mdr-fm-chip"), "list items become chips: \(out)")
         XCTAssertFalse(out.contains("<script"), out)
     }
 
@@ -175,7 +178,7 @@ final class ExtrasRenderingTests: XCTestCase {
         XCTAssertFalse(rendered.html.contains("title"))
         XCTAssertEqual(rendered.taskLines, [6], "line numbers still match the source")
         let (quickLook, _) = QuickLookHTML.build(markdown: "---\ntitle: Hello\n---\n# Doc\n", title: "t", directory: nil)
-        XCTAssertFalse(quickLook.contains(#"<table class="mdr-front-matter""#))
+        XCTAssertFalse(quickLook.contains("mdr-fm"))
         XCTAssertFalse(quickLook.contains("Hello"))
     }
 
