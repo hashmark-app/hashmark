@@ -17,8 +17,10 @@ public enum QuickLookHTML {
 
     /// - Parameter inlineImages: embed local images as `data:` URLs (thumbnails) instead of `cid:` attachments.
     public static func build(markdown: String, title: String, directory: URL?,
+                      showFrontMatter: Bool = false, fileURL: URL? = nil,
                       inlineImages: Bool = false) -> (html: String, attachments: [String: Attachment]) {
-        var body = MarkdownRenderer.render(markdown).html
+        var body = MarkdownRenderer.render(markdown, options: RenderOptions(showFrontMatter: showFrontMatter),
+                                           fileURL: fileURL).html
         var attachments: [String: Attachment] = [:]
         if let directory {
             body = attachImages(in: body, directory: directory, attachments: &attachments, inline: inlineImages)

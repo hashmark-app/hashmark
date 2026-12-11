@@ -17,6 +17,7 @@ direct download (the Direct configuration) is the one copy of the app that isn't
 | `com.apple.security.print` | File ▸ Print. Without it the sandbox blocks the print system and the print panel never opens (`HashmarkUITests.testEditPreviewTaskToggleUndoSaveAndPrint`). |
 | `com.apple.security.network.client` | WebKit's content process checks this entitlement before it starts, the same reason the thumbnail extension has it. It is also what *View ▸ Load Remote Images & Video* uses. The preview CSP still blocks script, frames, and connections; remote images load only when that menu is on. |
 | `com.apple.security.network.server` | Incoming only. The preview security tests bind `RecordingHTTPServer` on 127.0.0.1; without this key its port stays 0 and those tests cannot run in the sandboxed host. The shipping app never calls `NWListener`. App Review may ask this to be Debug-only; it is on in both configurations because the entitlements file is one file. |
+| `com.apple.security.application-groups` | Shares the Show Front Matter preference with the Quick Look extension via `UserDefaults(suiteName:)`. The group identifier is `$(TeamIdentifierPrefix)com.toddw.Hashmark`; ad-hoc builds without a team prefix fall back to `UserDefaults.standard`. |
 
 Not included, and why:
 

@@ -20,7 +20,9 @@ final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let markdown = try TextDecoding.decode(data)
         let (html, attachments) = QuickLookHTML.build(markdown: markdown, title: url.lastPathComponent,
-                                                      directory: url.deletingLastPathComponent())
+                                                      directory: url.deletingLastPathComponent(),
+                                                      showFrontMatter: SharedSettings.shared.showFrontMatter,
+                                                      fileURL: url)
         let reply = QLPreviewReply(dataOfContentType: .html, contentSize: CGSize(width: 860, height: 1100)) { reply in
             reply.stringEncoding = .utf8
             reply.title = url.lastPathComponent
