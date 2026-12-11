@@ -1,8 +1,0 @@
-/* Display names for custom Spotlight attributes */
-"com_toddw_hashmark_kind" = "Kind";
-"com_toddw_hashmark_skill" = "Skill";
-"com_toddw_hashmark_confidence" = "Confidence";
-"com_toddw_hashmark_source" = "Source";
-"com_toddw_hashmark_last_source" = "Last Source";
-"com_toddw_hashmark_schema" = "Schema";
-"com_toddw_hashmark_enabled" = "Enabled";

@@ -26,7 +26,7 @@ Not included, and why:
 - No `files.bookmarks.document-scope`. Images are stored beside the file, not inside a package, so the folder bookmark is the matching scope.
 - `com.apple.security.files.user-selected.executable` is absent (defaults off). Hashmark does not launch user-selected tools.
 
-Quick Look and the thumbnail extension have their own sandbox entitlements (read-only file access). Quick Look also has the app group above, for Show Front Matter. The Spotlight importer (`HashmarkMarkdown.mdimporter`) is an old-style `MDImporter` bundle, not an app extension; it has no entitlements file of its own. The system's `mdworker` process loads it and applies its own sandbox. It is embedded only in Debug and Direct builds (`HASHMARK_EMBED_SPOTLIGHT`), not in the App Store app; see docs/spotlight.md.
+Quick Look and the thumbnail extension have their own sandbox entitlements (read-only file access). Quick Look also has the app group above, for Show Front Matter.
 
 ## Debug builds and tests
 
