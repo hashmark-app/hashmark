@@ -333,7 +333,7 @@ public enum FrontMatterOrdering {
 
 // MARK: - Date formatting
 
-enum FrontMatterDateFormatter {
+public enum FrontMatterDateFormatter {
     private static let iso8601Full: NSRegularExpression = {
         try! NSRegularExpression(pattern:
             #"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$"#)
@@ -343,26 +343,31 @@ enum FrontMatterDateFormatter {
         iso8601Full.firstMatch(in: value, range: NSRange(location: 0, length: (value as NSString).length)) != nil
     }
 
-    static func formatDate(_ value: String, locale: Locale = .current, timeZone: TimeZone = .current) -> (formatted: String, original: String)? {
+    /// The moment an ISO 8601 value names. A date with no time is that calendar day in
+    /// `timeZone` (midnight local), not midnight UTC, so it never lands on the day before.
+    public static func date(from value: String, timeZone: TimeZone = .current) -> Date? {
         guard isISO8601(value) else { return nil }
         let hasTime = value.contains("T")
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
-        // A date with no time is a calendar day, not midnight UTC: read and show it in the same
-        // zone so 2026-12-11 never displays as Dec 10 west of Greenwich.
-        if !hasTime { formatter.timeZone = timeZone }
         if hasTime {
             formatter.formatOptions.insert(.withFullTime)
             if value.contains(".") {
                 formatter.formatOptions.insert(.withFractionalSeconds)
             }
+        } else {
+            formatter.timeZone = timeZone
         }
-        guard let date = formatter.date(from: value) else { return nil }
+        return formatter.date(from: value)
+    }
+
+    static func formatDate(_ value: String, locale: Locale = .current, timeZone: TimeZone = .current) -> (formatted: String, original: String)? {
+        guard let date = date(from: value, timeZone: timeZone) else { return nil }
         let display = DateFormatter()
         display.locale = locale
         display.timeZone = timeZone
         display.dateStyle = .medium
-        display.timeStyle = hasTime ? .short : .none
+        display.timeStyle = value.contains("T") ? .short : .none
         return (display.string(from: date), value)
     }
 }
