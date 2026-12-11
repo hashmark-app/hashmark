@@ -154,6 +154,8 @@ targets:
         embed: true
       - target: HashmarkThumbnail
         embed: true
+      - target: HashmarkSpotlight
+        embed: true
       # The `hashmark` command: built with the app, embedded only where HASHMARK_EMBED_CLI is YES
       # (Debug and Direct; see "Embed hashmark" below). The App Store app (Release) is sandboxed,
       # and a sandboxed tool started from Terminal can't read the files it's given.
@@ -253,6 +255,27 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../../../Frameworks"
         INFOPLIST_FILE: HashmarkThumbnail/Info.plist
         CODE_SIGN_ENTITLEMENTS: HashmarkThumbnail/Thumbnail.entitlements
+        MARKETING_VERSION: "1.0.2"
+        CURRENT_PROJECT_VERSION: "3"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+  HashmarkSpotlight:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: HashmarkSpotlight
+      - path: HashmarkSpotlight/InfoPlist.xcstrings
+        buildPhase: resources
+    dependencies:
+      - target: HashmarkCore
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.toddw.Hashmark.Spotlight
+        PRODUCT_NAME: HashmarkSpotlight
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../../../Frameworks"
+        INFOPLIST_FILE: HashmarkSpotlight/Info.plist
+        CODE_SIGN_ENTITLEMENTS: HashmarkSpotlight/Spotlight.entitlements
         MARKETING_VERSION: "1.0.2"
         CURRENT_PROJECT_VERSION: "3"
         GENERATE_INFOPLIST_FILE: NO
