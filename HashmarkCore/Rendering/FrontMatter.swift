@@ -372,13 +372,97 @@ public enum FrontMatterDateFormatter {
     }
 }
 
+// MARK: - Layout
+
+/// What the front matter table shows: an optional document heading (the title), the rows that
+/// are always visible, and the rows kept behind a collapsed "More" disclosure.
+public struct FrontMatterLayout: Equatable {
+    /// The title (or name) promoted to the document's H1; its row is not in the table.
+    public var heading: String?
+    public var primary: [FrontMatterEntry]
+    public var more: [FrontMatterEntry]
+
+    /// Files that are not Almanac's (no `schema` key) show every row when there are this many or
+    /// fewer; with more, this many stay visible and the rest go under "More".
+    public static let compactRowLimit = 6
+
+    /// The rows an Almanac file shows without opening "More" (canonical order is kept).
+    public static func primaryKeys(for kind: AlmanacKind) -> [String]? {
+        switch kind {
+        case .memory:  return ["kind", "tags", "agent", "updated", "confidence"]
+        case .skill:   return ["description", "version", "tools"]
+        case .routine: return ["schedule", "enabled", "skill", "agent"]
+        case .plan:    return ["status", "owner", "updated"]
+        case .generic: return nil
+        }
+    }
+
+    /// - Parameters:
+    ///   - ordered: the entries in display order (`FrontMatterOrdering.ordered`).
+    ///   - bodyHasLeadingH1: the document body starts with an H1, so the title is not repeated.
+    public static func make(ordered: [FrontMatterEntry], kind: AlmanacKind,
+                            bodyHasLeadingH1: Bool) -> FrontMatterLayout {
+        var rows = ordered
+        var heading: String?
+        if !bodyHasLeadingH1 {
+            for key in ["title", "name"] {
+                if let index = rows.firstIndex(where: { $0.key == key }),
+                   case .scalar(let text) = rows[index].value,
+                   !text.trimmingCharacters(in: .whitespaces).isEmpty {
+                    heading = text
+                    rows.remove(at: index)
+                    break
+                }
+            }
+        }
+        let isAlmanac = ordered.contains { $0.key == "schema" }
+        if isAlmanac, let keys = primaryKeys(for: kind) {
+            let primary = rows.filter { keys.contains($0.key) }
+            if !primary.isEmpty {
+                return FrontMatterLayout(heading: heading, primary: primary,
+                                         more: rows.filter { !keys.contains($0.key) })
+            }
+        }
+        let limit = compactRowLimit
+        if rows.count <= limit { return FrontMatterLayout(heading: heading, primary: rows, more: []) }
+        return FrontMatterLayout(heading: heading, primary: Array(rows.prefix(limit)),
+                                 more: Array(rows.dropFirst(limit)))
+    }
+}
+
 // MARK: - HTML rendering
 
 public enum FrontMatterHTML {
 
+    /// Every row in one table (no heading, nothing collapsed).
     public static func render(entries: [FrontMatterEntry], kind: AlmanacKind,
                               locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        var html = "<table class=\"mdr-front-matter mdr-fm\" data-line=\"1\" data-kind=\"\(kind.rawValue)\"><tbody>"
+        table(entries, kind: kind, dataLine: true, locale: locale, timeZone: timeZone)
+    }
+
+    /// The title as an H1, the primary rows as a table, and the rest in a collapsed
+    /// `<details>` "More" with a second table that lines up with the first.
+    public static func render(layout: FrontMatterLayout, kind: AlmanacKind,
+                              locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        var html = ""
+        if let heading = layout.heading {
+            html += "<h1 class=\"mdr-fm-title\">" + HTMLSanitizer.escapeText(heading) + "</h1>"
+        }
+        if !layout.primary.isEmpty {
+            html += table(layout.primary, kind: kind, dataLine: true, locale: locale, timeZone: timeZone)
+        }
+        if !layout.more.isEmpty {
+            html += "<details class=\"mdr-fm-more\"><summary>More</summary>"
+            html += table(layout.more, kind: kind, dataLine: layout.primary.isEmpty, locale: locale, timeZone: timeZone)
+            html += "</details>"
+        }
+        return html
+    }
+
+    private static func table(_ entries: [FrontMatterEntry], kind: AlmanacKind, dataLine: Bool,
+                              locale: Locale, timeZone: TimeZone) -> String {
+        let line = dataLine ? " data-line=\"1\"" : ""
+        var html = "<table class=\"mdr-front-matter mdr-fm\"\(line) data-kind=\"\(kind.rawValue)\"><tbody>"
         for entry in entries {
             let rowClass = entry.isMuted ? " class=\"mdr-fm-muted\"" : ""
             html += "<tr\(rowClass)><th scope=\"row\">"

@@ -276,16 +276,24 @@ body.mdr-remote-off .mdr-video-local .mdr-video-caption { display: none; }
 .mdr-diagram-error > p { margin: 0 0 8px; color: #d1242f; font-size: 14px; }
 
 /* YAML front matter */
-table.mdr-fm { display: table; font-size: 13px; width: auto; max-width: 100%; table-layout: auto; border-collapse: collapse; margin: 0 0 16px; border: 1px solid var(--border-muted); }
-/* No zebra stripes or row rules from the document table style: every cell has all four borders. */
+/* The table follows the content column; the key column is a fixed width, so the main table and the
+   one under "More" line up. Every cell has all four borders (no one-sided accent, no radius on it). */
+table.mdr-fm { display: table; font-size: 13px; width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 16px; border: 1px solid var(--border-muted); }
+/* No zebra stripes or row rules from the document table style. */
 table.mdr-fm tr, table.mdr-fm tr:nth-child(2n) { background: transparent; border: 0; }
 table.mdr-fm th, table.mdr-fm td { padding: 3px 10px 3px 8px; border: 1px solid var(--border-muted); vertical-align: baseline; text-align: left; }
-table.mdr-fm th { font-weight: 500; color: var(--fg-muted); white-space: nowrap; font-size: 12px; }
+table.mdr-fm th { width: 9rem; font-weight: 500; color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
 table.mdr-fm td { overflow-wrap: anywhere; word-break: break-word; }
 table.mdr-fm tr.mdr-fm-muted th, table.mdr-fm tr.mdr-fm-muted td { color: var(--fg-muted); }
 .mdr-fm-chip { display: inline-block; background: var(--code-bg); padding: 1px 6px; border-radius: 10px; margin: 1px 3px 1px 0; font-size: 12px; line-height: 1.5; }
 .mdr-fm-block { margin: 0; padding: 4px 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--code-bg); border-radius: 4px; }
 table.mdr-fm time { white-space: nowrap; }
+h1.mdr-fm-title { overflow-wrap: anywhere; }
+/* "More": a native disclosure, collapsed, right under the main table. */
+details.mdr-fm-more { margin: 0 0 16px; font-size: 12px; color: var(--fg-muted); }
+table.mdr-fm + details.mdr-fm-more { margin-top: -10px; }
+details.mdr-fm-more > summary { cursor: pointer; padding: 2px 0; width: max-content; user-select: none; }
+details.mdr-fm-more > table.mdr-fm { margin: 6px 0 0; }
 pre.mdr-front-matter { font-size: 80%; }
 @media print { table.mdr-fm { font-size: 11px; page-break-inside: avoid; break-inside: avoid; } }
 

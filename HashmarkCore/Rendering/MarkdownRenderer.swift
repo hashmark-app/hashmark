@@ -63,19 +63,24 @@ public enum MarkdownRenderer {
         let (rawHTML, taskLines) = renderUnsanitized(preprocessed.source)
         let output = HTMLSanitizer.sanitizeDocument(rawHTML, taskLines: taskLines, preprocessed: preprocessed,
                                                     eagerMathLimit: options.eagerMathLimit)
-        let frontMatter = options.showFrontMatter ? (preprocessed.frontMatter.map { frontMatterHTML($0, fileURL: fileURL) } ?? "") : ""
+        // The title becomes the page's H1 only when the body doesn't open with one.
+        let bodyHasLeadingH1 = output.html.drop(while: \.isWhitespace).hasPrefix("<h1")
+        let frontMatter = options.showFrontMatter
+            ? (preprocessed.frontMatter.map { frontMatterHTML($0, fileURL: fileURL, bodyHasLeadingH1: bodyHasLeadingH1) } ?? "")
+            : ""
         return RenderedMarkdown(html: frontMatter + output.html, taskLines: taskLines,
                                 headings: output.headings, pendingDiagrams: output.pendingDiagrams)
     }
 
     /// Front matter as an Almanac-aware key/value table, or a highlighted YAML code block
     /// when the YAML cannot be parsed into top-level keys.
-    public static func frontMatterHTML(_ yaml: String, fileURL: URL? = nil,
+    public static func frontMatterHTML(_ yaml: String, fileURL: URL? = nil, bodyHasLeadingH1: Bool = false,
                                        locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         if let entries = FrontMatterParser.parse(yaml) {
             let kind = AlmanacKindDetector.detect(entries: entries, fileURL: fileURL)
             let ordered = FrontMatterOrdering.ordered(entries, kind: kind)
-            return FrontMatterHTML.render(entries: ordered, kind: kind, locale: locale, timeZone: timeZone)
+            let layout = FrontMatterLayout.make(ordered: ordered, kind: kind, bodyHasLeadingH1: bodyHasLeadingH1)
+            return FrontMatterHTML.render(layout: layout, kind: kind, locale: locale, timeZone: timeZone)
         }
         let code = ScriptEngine.shared.highlight(yaml, language: "yaml") ?? HTMLSanitizer.escapeText(yaml)
         return "<pre class=\"mdr-front-matter\" data-line=\"1\"><code class=\"language-yaml hljs\">" + code + "</code></pre>"
