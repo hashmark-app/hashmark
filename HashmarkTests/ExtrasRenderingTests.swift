@@ -178,7 +178,8 @@ final class ExtrasRenderingTests: XCTestCase {
         XCTAssertFalse(rendered.html.contains("title"))
         XCTAssertEqual(rendered.taskLines, [6], "line numbers still match the source")
         let (quickLook, _) = QuickLookHTML.build(markdown: "---\ntitle: Hello\n---\n# Doc\n", title: "t", directory: nil)
-        XCTAssertFalse(quickLook.contains("mdr-fm"))
+        // The page's stylesheet always names the table's classes, so look for the table itself.
+        XCTAssertFalse(quickLook.contains(#"<table class="mdr-front-matter"#))
         XCTAssertFalse(quickLook.contains("Hello"))
     }
 
