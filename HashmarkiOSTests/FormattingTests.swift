@@ -350,7 +350,7 @@ final class FormattingTests: XCTestCase {
                 }
                 return nil
             }
-            return reader.moreMenu.flatMap(find)?.state
+            return find(reader.moreMenu)?.state
         }
         let start = ReaderSettings.loadsRemoteImages
         reader.setLoadsRemoteImages(!start)

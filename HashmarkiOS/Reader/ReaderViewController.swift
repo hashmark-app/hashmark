@@ -155,7 +155,6 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         document.currentText = { editor.text }
         editor.isEditable = true
         isDocumentOpen = true
-        updateMoreMenu()
         render()
         if TestHooks.caretAtEnd {
             editor.selectedRange = NSRange(location: (editor.text ?? "").utf16.count, length: 0)
@@ -166,9 +165,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     // MARK: Bar items
 
-    // The More menu is built once and its actions are changed in place (updateMoreMenu): replacing
-    // the bar item or its menu while the bar is matching its glass to the button leaves that
-    // animation without a source.
+    // The More menu is built once, and builds its items each time it opens (moreMenuElements):
+    // the bar item and its menu are never replaced, and what's shown is always the current state.
     private lazy var findAction = UIAction(title: L10n.text("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
         self?.find(nil)
     }
@@ -187,15 +185,23 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     }()
 
     private lazy var moreItem: UIBarButtonItem = {
-        // Made when the bar is first laid out, before the document has opened: so it starts without
-        // Find and Replace, which is added once, when the document opens (updateMoreMenu).
-        var find: [UIMenuElement] = [findAction]
-        if isDocumentOpen { find.append(findAndReplaceAction) }
-        let menu = UIMenu(children: [UIMenu(options: .displayInline, children: find), remoteImagesAction])
+        // Built each time it opens, from the current state: Find and Replace once the document is
+        // open, and Load Remote Images' checkmark as it is now. The bar item's menu is never
+        // replaced (a menu copies its elements, so changing an action later doesn't reach it).
+        let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] provide in
+            provide(self?.moreMenuElements() ?? [])
+        }])
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
         more.accessibilityLabel = L10n.text("More")
         return more
     }()
+
+    private func moreMenuElements() -> [UIMenuElement] {
+        var find: [UIMenuElement] = [findAction]
+        if isDocumentOpen { find.append(findAndReplaceAction) }
+        remoteImagesAction.state = ReaderSettings.loadsRemoteImages ? .on : .off
+        return [UIMenu(options: .displayInline, children: find), remoteImagesAction]
+    }
 
     /// Edit, Split and Preview, where there's room for all three (iPad, a wide window).
     private lazy var modeControl: UISegmentedControl = {
@@ -247,35 +253,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         navigationItem.rightBarButtonItems = items
     }
 
-    private var moreMenuHasFindAndReplace = false
 
     /// The More menu shows Find and Replace once a document is open, and the remote-images state.
     /// Find and Replace is added once, when the document opens, before anyone can open the menu;
     /// after that the menu and its actions stay, and only Load Remote Images' state changes.
-    /// The More menu is replaced (a menu's elements are copied into it, so changing an action
-    /// afterwards doesn't reach it) when the document opens, adding Find and Replace, and when
-    /// Load Remote Images is turned on or off, for its checkmark. Not otherwise.
-    private func updateMoreMenu() {
-        var changed = false
-        if isDocumentOpen, !moreMenuHasFindAndReplace {
-            moreMenuHasFindAndReplace = true
-            BarLog.note("More menu: Find and Replace added")
-            changed = true
-        }
-        let state: UIMenuElement.State = ReaderSettings.loadsRemoteImages ? .on : .off
-        if remoteImagesAction.state != state {
-            BarLog.note("More menu: Load Remote Images \(state == .on ? "on" : "off")")
-            remoteImagesAction.state = state
-            changed = true
-        }
-        guard changed else { return }
-        var find: [UIMenuElement] = [findAction]
-        if moreMenuHasFindAndReplace { find.append(findAndReplaceAction) }
-        moreItem.menu = UIMenu(children: [UIMenu(options: .displayInline, children: find), remoteImagesAction])
-    }
-
-    /// The More menu as shown (for tests).
-    var moreMenu: UIMenu? { moreItem.menu }
+    /// The More menu as it would open now (for tests).
+    var moreMenu: UIMenu { UIMenu(children: moreMenuElements()) }
 
     // MARK: Modes
 
@@ -526,7 +509,6 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     /// Turns Load Remote Images on or off; the page reloads where it was.
     func setLoadsRemoteImages(_ on: Bool) {
         ReaderSettings.loadsRemoteImages = on
-        updateMoreMenu()
         loadPage()
     }
 

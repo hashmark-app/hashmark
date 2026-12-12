@@ -73,11 +73,16 @@ enum LastOpenDocument {
     /// onlyWhileOpen, nil too once the document was closed. With holdingAccess (a restore), the
     /// security-scoped access started to look at the file is kept for the document to take over.
     static func url(onlyWhileOpen: Bool = false, holdingAccess: Bool = false) -> URL? {
-        if onlyWhileOpen, !UserDefaults.standard.bool(forKey: openKey) {
+        // Both read under the lock they're written under, so they're never seen half written.
+        generationLock.lock()
+        let stillOpen = UserDefaults.standard.bool(forKey: openKey)
+        let data = UserDefaults.standard.data(forKey: key)
+        generationLock.unlock()
+        if onlyWhileOpen, !stillOpen {
             note("the remembered document was closed; showing the browser")
             return nil
         }
-        guard let data = UserDefaults.standard.data(forKey: key) else {
+        guard let data else {
             note("no remembered document")
             return nil
         }

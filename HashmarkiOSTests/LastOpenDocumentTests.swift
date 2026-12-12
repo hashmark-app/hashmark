@@ -103,8 +103,8 @@ final class LastOpenDocumentTests: XCTestCase {
         rememberAndWait()
         LastOpenDocument.forget()
         XCTAssertNil(LastOpenDocument.url(onlyWhileOpen: true), "closed: the browser")
-        // The bookmark stays for the UI-test hook, which reopens a document even after it was closed.
-        XCTAssertEqual(LastOpenDocument.url()?.standardizedFileURL.path, file.standardizedFileURL.path)
+        // Closing removes the bookmark (outside UI-test launches, where the reopen hook needs it).
+        XCTAssertNil(LastOpenDocument.url(), "closed: nothing remembered")
     }
 
     func testFileGoneShowsTheBrowser() throws {
