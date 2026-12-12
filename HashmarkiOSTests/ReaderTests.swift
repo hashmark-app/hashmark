@@ -6,6 +6,11 @@ import XCTest
 
 /// The iOS reader: the Mac app's rendering pipeline, in a page with no script and no network.
 final class ReaderTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        WebKitWarmUp.runOnce()
+    }
+
     private func spin(until condition: () -> Bool, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
