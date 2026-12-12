@@ -256,6 +256,7 @@ jobs:
           TEST_RUNNER_HASHMARK_SHOTS_DIR: ${{ github.workspace }}/build/ipad-editor-screenshots
         run: |
           set -o pipefail
+          mkdir -p build # tee opens its log before xcodebuild creates build/
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination "platform=iOS Simulator,id=$IPAD_UDID" -derivedDataPath build/DerivedData \
             -resultBundlePath build/ipad-ui.xcresult \
