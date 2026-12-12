@@ -60,16 +60,16 @@ final class FrontMatterOrderingTests: XCTestCase {
 
     func testMemoryOrdering() {
         let yaml = """
-        title: Hashmark shows front matter as a table
+        title: Project notes
         kind: project
-        tags: [hashmark, front-matter, design]
-        agent: claude-desktop
+        tags: [notes, front-matter, design]
+        agent: editor
         source: conv_01JF8Q
         last_source: run_8fa3
         created: 2026-12-09T14:02:00-08:00
         updated: 2026-12-11T12:05:00-08:00
         confidence: high
-        links: [projects/almanac.md, mem_01JF8Q2K, decisions/index-sqlite-split.md]
+        links: [projects/musterbook.md, mem_01JF8Q2K, decisions/index-sqlite-split.md]
         supersedes: mem_01JF8QOLD1
         id: mem_01JF8QFULL
         schema: 1
@@ -93,7 +93,7 @@ final class FrontMatterOrderingTests: XCTestCase {
         name: release-notes
         description: Draft release notes from merged pull requests.
         version: 1.2.0
-        tools: [almanac.memory.search, hashmark.outline, git.*]
+        tools: [musterbook.memory.search, hashmark.outline, git.*]
         approvals: [git.push=ask, mail.send=ask]
         policy: claude
         tags: [release, writing]
@@ -141,7 +141,7 @@ final class FrontMatterOrderingTests: XCTestCase {
         conv: conv_01JF8R
         owner: skipper
         run: run_8fa3
-        title: Tidy the Almanac fixtures
+        title: Tidy the note fixtures
         created: 2026-12-11T11:50:00-08:00
         updated: 2026-12-11T12:06:00-08:00
         reviewer: todd
