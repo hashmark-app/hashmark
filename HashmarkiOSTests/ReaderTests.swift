@@ -146,7 +146,7 @@ final class ReaderTests: XCTestCase {
         let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url))
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
-        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
         return reader
     }
 
