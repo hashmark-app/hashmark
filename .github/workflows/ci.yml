@@ -149,12 +149,13 @@ jobs:
             -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode \
             -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyModeWithThePlainFindBar
 
-      - name: Find highlights after a reload, 10 runs, no retries
+      - name: Mac tests that were flaky, 10 runs, no retries
         run: |
           xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-find-reload.xcresult -test-iterations 10 \
-            -only-testing:HashmarkTests/FindHighlightReloadTests
+            -only-testing:HashmarkTests/FindHighlightReloadTests \
+            -only-testing:HashmarkTests/FileEncodingTests/testUnencodableTextAsksBeforeConverting
 
       - name: Mac end-to-end tests (the built app, real windows)
         run: |
