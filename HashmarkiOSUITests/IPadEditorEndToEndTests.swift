@@ -389,22 +389,23 @@ final class IPadEditorScreenshotTests: XCTestCase {
         }
     }
 
-    /// The screen's capture in landscape comes out in the display's portrait pixels, with the
-    /// content turned a quarter turn (the status bar running down the right edge), and carries no
-    /// orientation. So in landscape the pixels are turned back a quarter turn, and the PNG is
-    /// saved upright, wider than tall.
+    /// The screen's capture in landscape is stored in the display's portrait pixels, with the
+    /// content turned a quarter turn, and an EXIF orientation (8) that says so. Viewers that ignore
+    /// the tag show it sideways. So in landscape the stored pixels are turned upright and saved
+    /// without the tag: wider than tall, the status bar at the top.
     private func save(name: String, landscape: Bool) throws {
         let screenshot = XCUIScreen.main.screenshot()
         var png = screenshot.pngRepresentation
-        if landscape, let image = UIImage(data: png), image.size.height > image.size.width {
-            let size = CGSize(width: image.size.height, height: image.size.width)
+        if landscape, let stored = UIImage(data: png)?.cgImage, stored.height > stored.width {
+            let pixels = CGSize(width: stored.width, height: stored.height)
+            let size = CGSize(width: stored.height, height: stored.width)
             let format = UIGraphicsImageRendererFormat()
-            format.scale = image.scale
+            format.scale = 1
             format.opaque = true
             let upright = UIGraphicsImageRenderer(size: size, format: format).image { context in
                 context.cgContext.translateBy(x: 0, y: size.height)
                 context.cgContext.rotate(by: -.pi / 2)
-                image.draw(in: CGRect(origin: .zero, size: image.size))
+                UIImage(cgImage: stored).draw(in: CGRect(origin: .zero, size: pixels))
             }
             png = upright.pngData() ?? png
         }
