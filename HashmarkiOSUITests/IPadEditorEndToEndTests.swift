@@ -36,6 +36,18 @@ final class IPadEditorEndToEndTests: XCTestCase {
 
     private func token() -> String { String(UUID().uuidString.prefix(8)) }
 
+    /// The buttons on screen, in the log: what a failing step looked for among.
+    private func logButtons(_ app: XCUIApplication, _ context: String) {
+        let buttons = app.buttons.allElementsBoundByIndex.prefix(80).map { "\($0.identifier)|\($0.label)" }
+        print("BUTTONS \(context): \(buttons.joined(separator: " ; "))")
+    }
+
+    /// The find bar's own Done (not the document's), or Escape.
+    private func dismissFindNavigator(_ app: XCUIApplication) {
+        let done = app.buttons.matching(NSPredicate(format: "(label == %@ OR identifier CONTAINS[c] %@) AND identifier != %@", "Done", "find.done", "document.done")).firstMatch
+        if done.exists { done.tap() } else { app.typeKey(.escape, modifierFlags: []) }
+    }
+
     private func text(of element: XCUIElement) -> String { (element.value as? String) ?? "" }
 
     @discardableResult
@@ -103,10 +115,12 @@ final class IPadEditorEndToEndTests: XCTestCase {
 
     /// Edited in Split, then the app goes to the background (it saves) and is killed: the edit is kept.
     func testEditsAreSavedWhenTheAppGoesToTheBackground() throws {
-        let app = launch(mode: "split")
+        let app = launch()
         XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        modes(app).buttons["Split"].tap()
         let line = "Kept through the background \(token())."
         append("\n\n\(line)\n", in: app)
+        XCTAssertTrue(wait(editor(app), toContain: line), "typed: \(text(of: editor(app)).suffix(120))")
         XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 10), "the preview follows")
         XCUIDevice.shared.press(.home)
         sleep(3) // the background save
@@ -155,10 +169,9 @@ final class IPadEditorEndToEndTests: XCTestCase {
         closeDocument(app)
         app.terminate()
 
-        let (reopened, saved) = reopenedText(mode: "preview")
+        let (_, saved) = reopenedText()
         XCTAssertTrue(saved.contains("**bold text**"), "bold saved: \(saved.suffix(160))")
         XCTAssertTrue(saved.contains("- [ ] " + task), "task saved: \(saved.suffix(160))")
-        _ = reopened
     }
 
     /// Find and Replace in the editor: Replace All changes every match, and the change is saved.
@@ -179,19 +192,19 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(replace.waitForExistence(timeout: 5), "the replace field")
         replace.tap()
         replace.typeText("Lowest astronomical tide")
-        // Replace All lives in the find bar's options menu (or as its own button, by width).
-        if !app.buttons["Replace All"].exists {
-            let options = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "Replace", "replace")).allElementsBoundByIndex
-                .first { $0.label != "Replace" }
-            options?.tap()
+        logButtons(app, "find and replace")
+        // Replace All where the bar shows it; otherwise Replace, once for each of the four matches.
+        let replaceAll = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR identifier CONTAINS[c] %@", "Replace All", "replaceAll")).firstMatch
+        if replaceAll.exists {
+            replaceAll.tap()
+        } else {
+            let replaceOne = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", "Replace", "find.replaceButton")).firstMatch
+            XCTAssertTrue(replaceOne.waitForExistence(timeout: 5), "Replace in the find bar")
+            for _ in 0..<4 { replaceOne.tap() }
         }
-        let replaceAll = app.buttons["Replace All"]
-        XCTAssertTrue(replaceAll.waitForExistence(timeout: 5), "Replace All")
-        replaceAll.tap()
         XCTAssertTrue(wait(editor(app), toContain: "Chart datum", not: true), "every match replaced: \(text(of: editor(app)).suffix(200))")
         XCTAssertTrue(text(of: editor(app)).contains("Lowest astronomical tide"))
-        let done = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Done", "document.done")).firstMatch
-        if done.exists { done.tap() }
+        dismissFindNavigator(app)
         closeDocument(app)
         app.terminate()
 
@@ -212,7 +225,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertLessThanOrEqual(editor(app).frame.maxX, page(app).frame.minX + 1, "editor left, preview right")
         XCTAssertTrue(page(app).staticTexts[first].waitForExistence(timeout: 10))
         let second = "Typed in Split \(token())."
-        append("\(second)\n", in: app)
+        append("\n\(second)\n", in: app)
         XCTAssertTrue(page(app).staticTexts[second].waitForExistence(timeout: 10), "the preview follows")
         modes(app).buttons["Preview"].tap()
         XCTAssertTrue(editor(app).waitForNonExistence(timeout: 5))
@@ -221,7 +234,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
         app.terminate()
 
         let (_, saved) = reopenedText()
-        XCTAssertTrue(saved.hasSuffix(first + "\n" + second + "\n"), "both, in order: \(saved.suffix(160))")
+        XCTAssertTrue(saved.hasSuffix(first + "\n\n" + second + "\n"), "both, in order: \(saved.suffix(160))")
     }
 
     // MARK: A new document
@@ -230,11 +243,13 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// the keyboard focus; what's typed is saved, and the file opens again from the browser.
     func testNewDocumentFromTheBrowserIsSavedAndReopens() throws {
         let app = launch(nil)
-        if app.buttons["Browse"].waitForExistence(timeout: 10) { app.buttons["Browse"].tap() }
+        let browse = app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch
+        if browse.waitForExistence(timeout: 10) { browse.tap() }
         let onDevice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "On My iPad")).firstMatch
         if onDevice.waitForExistence(timeout: 5) { onDevice.tap() }
-        let create = app.buttons["Create Document"]
-        XCTAssertTrue(create.waitForExistence(timeout: 15), "Create Document in the browser")
+        let create = app.buttons.matching(NSPredicate(format: "label == %@", "Create Document")).firstMatch
+        if !create.waitForExistence(timeout: 15) { logButtons(app, "document browser") }
+        XCTAssertTrue(create.exists, "Create Document in the browser")
         create.tap()
 
         let editor = editor(app)

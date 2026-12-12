@@ -174,7 +174,10 @@ final class EditorUITests: XCTestCase {
         func navigatorShown() -> Bool { app.searchFields.firstMatch.waitForExistence(timeout: 5) || app.textFields["Find"].waitForExistence(timeout: 1) }
         func dismissNavigator() {
             // The Find bar's Done (not the document's Done on iPhone).
-            let done = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Done", "document.done")).firstMatch
+            let done = app.buttons.matching(NSPredicate(format: "(label == %@ OR identifier CONTAINS[c] %@) AND identifier != %@", "Done", "find.done", "document.done")).firstMatch
+            if !done.exists {
+                print("BUTTONS find bar: \(app.buttons.allElementsBoundByIndex.prefix(80).map { "\($0.identifier)|\($0.label)" }.joined(separator: " ; "))")
+            }
             if done.exists { done.tap() } else { app.typeKey(.escape, modifierFlags: []) }
         }
 
