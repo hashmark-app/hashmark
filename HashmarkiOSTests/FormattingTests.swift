@@ -328,4 +328,39 @@ final class FormattingTests: XCTestCase {
         XCTAssertTrue(spin(until: { closed }, timeout: 10), "the document closed")
         RunLoop.main.run(until: Date().addingTimeInterval(0.5)) // the keyboard's dismissal finishes
     }
+
+    /// Load Remote Images, turned on and off again: the menu shown has the checkmark each time.
+    func testLoadRemoteImagesCheckmarkFollowsTwoToggles() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Remote-\(UUID().uuidString).md")
+        try Data("# Remote\n".utf8).write(to: url)
+        let original = ReaderSettings.loadsRemoteImages
+        addTeardownBlock { try? FileManager.default.removeItem(at: url); ReaderSettings.loadsRemoteImages = original }
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        let previousRoot = window.rootViewController
+        let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url), mode: .preview)
+        window.rootViewController = UINavigationController(rootViewController: reader)
+        addTeardownBlock { window.rootViewController = previousRoot }
+        XCTAssertTrue(spin(until: { reader.isDocumentOpen && reader.pagesLoaded > 0 }, timeout: 20))
+
+        func shownState() -> UIMenuElement.State? {
+            func find(_ menu: UIMenu) -> UIAction? {
+                for child in menu.children {
+                    if let action = child as? UIAction, action.title == L10n.text("Load Remote Images") { return action }
+                    if let sub = child as? UIMenu, let action = find(sub) { return action }
+                }
+                return nil
+            }
+            return reader.moreMenu.flatMap(find)?.state
+        }
+        let start = ReaderSettings.loadsRemoteImages
+        reader.setLoadsRemoteImages(!start)
+        XCTAssertEqual(shownState(), start ? .off : .on, "first toggle")
+        reader.setLoadsRemoteImages(start)
+        XCTAssertEqual(shownState(), start ? .on : .off, "second toggle")
+
+        var closed = false
+        reader.document.close { _ in closed = true }
+        XCTAssertTrue(spin(until: { closed }, timeout: 10), "the document closed")
+    }
+
 }

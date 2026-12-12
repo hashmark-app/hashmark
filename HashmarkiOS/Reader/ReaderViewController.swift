@@ -252,18 +252,30 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     /// The More menu shows Find and Replace once a document is open, and the remote-images state.
     /// Find and Replace is added once, when the document opens, before anyone can open the menu;
     /// after that the menu and its actions stay, and only Load Remote Images' state changes.
+    /// The More menu is replaced (a menu's elements are copied into it, so changing an action
+    /// afterwards doesn't reach it) when the document opens, adding Find and Replace, and when
+    /// Load Remote Images is turned on or off, for its checkmark. Not otherwise.
     private func updateMoreMenu() {
+        var changed = false
         if isDocumentOpen, !moreMenuHasFindAndReplace {
             moreMenuHasFindAndReplace = true
             BarLog.note("More menu: Find and Replace added")
-            moreItem.menu = UIMenu(children: [UIMenu(options: .displayInline, children: [findAction, findAndReplaceAction]), remoteImagesAction])
+            changed = true
         }
         let state: UIMenuElement.State = ReaderSettings.loadsRemoteImages ? .on : .off
         if remoteImagesAction.state != state {
             BarLog.note("More menu: Load Remote Images \(state == .on ? "on" : "off")")
             remoteImagesAction.state = state
+            changed = true
         }
+        guard changed else { return }
+        var find: [UIMenuElement] = [findAction]
+        if moreMenuHasFindAndReplace { find.append(findAndReplaceAction) }
+        moreItem.menu = UIMenu(children: [UIMenu(options: .displayInline, children: find), remoteImagesAction])
     }
+
+    /// The More menu as shown (for tests).
+    var moreMenu: UIMenu? { moreItem.menu }
 
     // MARK: Modes
 
