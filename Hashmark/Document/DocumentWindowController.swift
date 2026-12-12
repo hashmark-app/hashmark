@@ -396,6 +396,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func windowWillClose(_ notification: Notification) {
         importProgress?.cancel()
+        // The preview's finder doesn't retain its client, and AppKit's find indicator updates it
+        // on a delayed timer: detach the client before it goes, or that timer can message a
+        // freed object (a crash seen in CI: -[NSTextFinder client] from
+        // -[NSTextFinderIndicatorManager _delayedUpdate], after a window with a find closed).
+        previewFinder?.cancelFindIndicator()
+        previewFinder?.setValue(nil, forKey: "client")
         liveReload.stop()
         if let sidebarItem { AppSettings.showSidebar = !sidebarItem.isCollapsed }
     }
