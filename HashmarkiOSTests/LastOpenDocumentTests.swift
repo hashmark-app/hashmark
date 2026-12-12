@@ -10,7 +10,7 @@ final class LastOpenDocumentTests: XCTestCase {
     private func rememberAndWait() {
         LastOpenDocument.remember(file)
         let deadline = Date().addingTimeInterval(5)
-        while LastOpenDocument.url() == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        while LastOpenDocument.url()?.standardizedFileURL.path != file.standardizedFileURL.path && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     }
 
     override func setUpWithError() throws {

@@ -13,21 +13,24 @@ enum LastOpenDocument {
     private static let queue = DispatchQueue(label: "com.toddw.Hashmark.lastOpenDocument", qos: .utility)
     /// Counts remembers and forgets, so a bookmark that finishes late doesn't undo a newer one.
     private static var generation = 0
+    private static let generationLock = NSLock()
 
     /// The document is showing: remember it. The open flag is set at once; the bookmark is made on
     /// a utility queue and written when it's done.
     static func remember(_ url: URL) {
+        generationLock.lock()
         generation += 1
         let started = generation
+        generationLock.unlock()
         UserDefaults.standard.set(true, forKey: openKey)
         queue.async {
             do {
                 let data = try url.bookmarkData()
-                DispatchQueue.main.async {
-                    guard started == generation else { return }
-                    UserDefaults.standard.set(data, forKey: key)
-                    log.notice("remembered open document \(url.path, privacy: .public)")
-                }
+                generationLock.lock()
+                defer { generationLock.unlock() }
+                guard started == generation else { return }
+                UserDefaults.standard.set(data, forKey: key)
+                log.notice("remembered open document \(url.path, privacy: .public)")
             } catch {
                 log.notice("couldn't remember \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
@@ -37,7 +40,9 @@ enum LastOpenDocument {
     /// The document was closed: the next launch shows the browser. The bookmark itself stays, so
     /// the UI-test hook can reopen the document that was closed.
     static func forget() {
+        generationLock.lock()
         generation += 1
+        generationLock.unlock()
         UserDefaults.standard.set(false, forKey: openKey)
     }
 
