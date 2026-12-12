@@ -162,8 +162,15 @@ final class ReaderTests: XCTestCase {
         let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
         func scrollY() -> Double { page(reader, "return window.scrollY") as? Double ?? -1 }
 
-        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
-        XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 1 }, timeout: 5), "scrolled down: \(scrollY())")
+        // Scroll once the page is tall enough to reach 3000 (layout can lag didFinish on a cold
+        // simulator, and an early scrollTo stops short), and scroll again if a late layout reset it.
+        XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 },
+                           timeout: 15), "page tall enough to scroll")
+        XCTAssertTrue(spin(until: {
+            if abs(scrollY() - 3000) < 1 { return true }
+            _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+            return abs(scrollY() - 3000) < 1
+        }, timeout: 10), "scrolled down: \(scrollY())")
         for on in [true, false] {
             let loaded = reader.pagesLoaded
             reader.setLoadsRemoteImages(on)
@@ -223,7 +230,8 @@ final class ReaderTests: XCTestCase {
         let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: note))
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
-        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+        // A cold simulator can take most of 20 s to launch the WebContent process (18.7 s once on CI).
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
 
         XCTAssertTrue(reader.needsFolderAccess)
         let link = page(reader, "const a = document.querySelector('.mdr-folder-note a'); return a ? a.getAttribute('href') : null") as? String

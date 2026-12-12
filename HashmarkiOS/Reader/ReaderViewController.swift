@@ -125,7 +125,23 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// diagrams finished, WebKit's process restarted), the new page opens where the reader was.
     private func loadPage() {
         guard let rendered else { return }
-        if pagesLoaded > 0, pendingScrollY == nil { keepPosition() }
+        if waitingForPosition { return } // that answer loads the latest rendering
+        if pagesLoaded > 0, pendingScrollY == nil {
+            waitingForPosition = true
+            // Ask the page where it is, and load the next page only once it has answered: loading
+            // straight away could finish first, restore the scroll view's lagging offset (often 0)
+            // and drop the page's answer.
+            keepPosition { [weak self] in
+                self?.waitingForPosition = false
+                self?.startLoad()
+            }
+            return
+        }
+        startLoad()
+    }
+
+    private func startLoad() {
+        guard let rendered else { return }
         let folder = document.fileURL.deletingLastPathComponent()
         schemeHandler.setDocumentDirectory(folder)
         schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
@@ -140,17 +156,25 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// says (asked before the next load, so the old page answers): the scroll view can lag a
     /// scroll made in the page (an outline jump). The scroll view's own offset stands in until
     /// then, and when the page's process has gone.
-    private func keepPosition() {
+    private func keepPosition(then next: @escaping () -> Void) {
         pendingScrollY = pageScrollY
         positionRequest += 1
         let request = positionRequest
-        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
-            guard let self, request == self.positionRequest, self.pendingScrollY != nil,
-                  let y = try? result.get() as? Double else { return }
-            self.pendingScrollY = y
+        var answered = false
+        let finish: (Double?) -> Void = { [weak self] y in
+            guard let self, !answered, request == self.positionRequest else { return }
+            answered = true
+            if let y, self.pendingScrollY != nil { self.pendingScrollY = y }
+            next()
         }
+        webView.evaluateJavaScript("window.scrollY", in: nil, in: .defaultClient) { result in
+            finish((try? result.get()) as? Double)
+        }
+        // The page's process may be gone and never answer: go on with the scroll view's offset.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
     }
     private var positionRequest = 0
+    private var waitingForPosition = false
 
     /// How far the page is scrolled, in page points (its window.scrollY), from the scroll view.
     private var pageScrollY: Double {
@@ -238,13 +262,28 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let y = pendingScrollY {
             pendingScrollY = nil
-            webView.evaluateJavaScript("window.scrollTo(0, \(y))", in: nil, in: .defaultClient) { _ in }
+            restoreScroll(to: y, attempt: 0)
         }
         if let anchor = TestHooks.scrollAnchor, let heading = rendered?.headings.first(where: { $0.anchor == anchor }) {
             scroll(to: heading)
         }
         pagesLoaded += 1
         onPageLoaded?()
+    }
+
+    /// Scrolls the new page to where the reader was. Right after didFinish the page can still be
+    /// too short to scroll that far (layout pending), and scrollTo would stop at the top; try again
+    /// for up to about two seconds until the page reaches the position.
+    private func restoreScroll(to y: Double, attempt: Int) {
+        webView.evaluateJavaScript("window.scrollTo(0, \(y)); return window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
+            guard let self else { return }
+            let got = (try? result.get()) as? Double ?? 0
+            if abs(got - y) > 2, attempt < 20 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.restoreScroll(to: y, attempt: attempt + 1)
+                }
+            }
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
