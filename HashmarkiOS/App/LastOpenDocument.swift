@@ -65,7 +65,12 @@ enum LastOpenDocument {
         }
         let exists = FileManager.default.fileExists(atPath: url.path)
         log.notice("remembered document \(url.path, privacy: .public), exists: \(exists, privacy: .public), stale bookmark: \(stale, privacy: .public)")
-        if !exists { UserDefaults.standard.removeObject(forKey: key) }
+        if !exists {
+            // Only the bookmark that was just read: a newer one may have been written meanwhile.
+            generationLock.lock()
+            if UserDefaults.standard.data(forKey: key) == data { UserDefaults.standard.removeObject(forKey: key) }
+            generationLock.unlock()
+        }
         return exists ? url : nil
     }
 
