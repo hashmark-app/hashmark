@@ -225,7 +225,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         restoreAttempts[token] = 0
         let giveUp = DispatchWorkItem { [weak self] in
             guard let self, token == self.restoreToken else { return }
-            self.endRestore()
+            self.endRestore(reason: "giveUp")
         }
         restoreGiveUp = giveUp
         DispatchQueue.main.asyncAfter(deadline: .now() + restoreGiveUpAfter, execute: giveUp)
@@ -259,19 +259,19 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
                 // Every resource has loaded and the page is still too short: nothing more is coming
                 // that is known to make it taller, so show it where it is. The restore goes on (a late
                 // change in height still gets the reader's position).
-                self.revealPage()
+                self.revealPage("heightStopped")
             }
         }
     }
 
-    private func endRestore(revealing: Bool = true) {
+    private func endRestore(revealing: Bool = true, reason: String = "cancelled") {
         restoreGiveUp?.cancel()
         restoreGiveUp = nil
         restoreTarget = nil
         restoreStepInFlight = false
         restoreAnotherStep = false
         restoreFinishedLoading = false
-        if revealing { revealPage() }
+        if revealing { revealPage(reason) }
     }
 
     // MARK: Keeping the page out of sight until the position is restored
@@ -285,11 +285,18 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private var restoreFinishedLoading = false
 
     private func hidePageForRestore() {
+        Self.revealStats["hidden", default: 0] += 1
         isPageHiddenForRestore = true
         webView.alpha = 0
     }
 
-    private func revealPage() {
+    /// How pages hidden for a restore were shown again, since the process started (tests print it).
+    /// "position" is the wanted way; every other reason means the reader waited on a blank page
+    /// that was not, as far as the page's own signals went, ready: "backstop" is the 1 s guard.
+    nonisolated(unsafe) static var revealStats: [String: Int] = [:]
+
+    private func revealPage(_ reason: String) {
+        if isPageHiddenForRestore { Self.revealStats[reason, default: 0] += 1 }
         revealBackstop?.cancel()
         revealBackstop = nil
         revealTarget = nil
@@ -304,14 +311,14 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         guard isPageHiddenForRestore else { return }
         // The scroll view's offset follows the page's within a frame. This only guards against it
         // never doing so.
-        let backstop = DispatchWorkItem { [weak self] in self?.revealPage() }
+        let backstop = DispatchWorkItem { [weak self] in self?.revealPage("backstop") }
         revealBackstop = backstop
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: backstop)
     }
 
     private func checkReveal() {
         guard isPageHiddenForRestore, let target = revealTarget else { return }
-        if abs(pageScrollY - target) <= 2 { revealPage() }
+        if abs(pageScrollY - target) <= 2 { revealPage("position") }
     }
 
     private func cancelRestore() {

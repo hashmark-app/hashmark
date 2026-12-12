@@ -1,5 +1,6 @@
 import WebKit
 import XCTest
+@testable import HashmarkReader
 
 /// Warms WebKit's processes once, when the test bundle starts, before any test: the first-load
 /// tests then measure the app, not a cold WebContent launch on the runner (4 to 40 s).
@@ -14,6 +15,13 @@ final class BundleWarmUp: NSObject, XCTestObservation {
         // The reader's configuration (scripts off, a non-persistent store), and a default one.
         warm(nonPersistent: true)
         warm(nonPersistent: false)
+    }
+
+    /// How pages hidden for a restore were shown again (see ReaderViewController.revealStats).
+    /// Anything but "position" means a reader waited on a blank page; "backstop" is the 1 s guard.
+    func testBundleDidFinish(_ testBundle: Bundle) {
+        let stats = ReaderViewController.revealStats
+        print("REVEAL-STATS " + stats.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
     }
 
     private func warm(nonPersistent: Bool) {

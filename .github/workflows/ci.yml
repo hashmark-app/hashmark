@@ -239,6 +239,7 @@ jobs:
       # commit and finish times, from the load request, in a fresh process each time, with the
       # test bundle's own warm-up off. A measurement, not a check: the numbers go in the log.
       - name: First-load timing, app warm-up off and on (measurement)
+        if: ${{ !cancelled() }}
         run: |
           for round in 1 2 3; do
             for mode in off on; do

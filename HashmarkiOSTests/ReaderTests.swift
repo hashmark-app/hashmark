@@ -353,6 +353,24 @@ final class ReaderTests: XCTestCase {
         reader.scrollPanChanged(StubPan(.began))
     }
 
+    /// The page is where the restore put it. When it is not, the log shows what the page and the
+    /// scroll view say over the next second (RESTORE-DIAG), so a failure explains itself.
+    private func assertAtTheReadingPosition(_ reader: ReaderViewController, file: StaticString = #filePath, line: UInt = #line) {
+        let y = page(reader, "return window.scrollY") as? Double ?? -1
+        if abs(y - 3000) > 2 {
+            var samples: [String] = []
+            let started = ProcessInfo.processInfo.systemUptime
+            for _ in 0..<5 {
+                let js = page(reader, "return window.scrollY") as? Double ?? -1
+                let sv = reader.webView.scrollView
+                samples.append(String(format: "%.2fs js %.0f sv %.0f", ProcessInfo.processInfo.systemUptime - started, js, Double(sv.contentOffset.y + sv.adjustedContentInset.top)))
+                spin(for: 0.2)
+            }
+            print("RESTORE-DIAG first read \(y); commits \(reader.pagesCommitted), loads \(reader.pagesLoaded), alpha \(reader.webView.alpha), restoring \(reader.isRestoringScroll); " + samples.joined(separator: " | "))
+        }
+        XCTAssertEqual(y, 3000, accuracy: 2, "the page is where the reader was", file: file, line: line)
+    }
+
     private func shortReader() throws -> ReaderViewController {
         let reader = try showReader("# Short\n\nA short note.\n")
         XCTAssertLessThan(page(reader, "return document.documentElement.scrollHeight") as? Double ?? 99999, 1500)
@@ -369,7 +387,7 @@ final class ReaderTests: XCTestCase {
         XCTAssertTrue(reader.isRestoringScroll, "still waiting for the page to get tall enough after 3 s")
         growPage(reader, by: 4000)
         XCTAssertTrue(spin(until: { !reader.isRestoringScroll }, timeout: 5), "the restore ends once it reaches the position")
-        XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the page is where the reader was")
+        assertAtTheReadingPosition(reader)
         XCTAssertLessThanOrEqual(reader.restoreAttempts[token] ?? 0, 4, "it tried when the height changed, not on a timer")
     }
 
@@ -382,7 +400,7 @@ final class ReaderTests: XCTestCase {
         let svg = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2710%27%20height%3D%274000%27%2F%3E"
         _ = page(reader, "const i = document.createElement('img'); i.src = '\(svg)'; document.body.appendChild(i); return 1")
         XCTAssertTrue(spin(until: { !reader.isRestoringScroll }, timeout: 10), "the restore ends once the image has grown the page")
-        XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the page is where the reader was")
+        assertAtTheReadingPosition(reader)
     }
 
     /// A page that never gets tall enough ends the restore at the backstop, and the page stays where it is.
