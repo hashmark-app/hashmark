@@ -232,7 +232,25 @@ jobs:
             -only-testing:HashmarkiOSTests/ReaderTests/testARestoreGivesUpWhenThePageNeverGetsTallEnough \
             -only-testing:HashmarkiOSTests/ReaderTests/testANewerLoadSupersedesTheOlderRestore \
             -only-testing:HashmarkiOSTests/ReaderTests/testDraggingTheReaderCancelsTheRestore \
+            -only-testing:HashmarkiOSTests/ReaderTests/testTheReloadedPageNeverPaintsAtTheTopWhenThereIsASavedPosition \
             -only-testing:HashmarkiOSTests/ThumbnailMemoryTests/testSamplePageDrawsInkInBothAppearances
+
+      # What the app's WebContent warm-up (ReaderWebWarmUp) gives the reader's first page: its
+      # commit and finish times, from the load request, in a fresh process each time, with the
+      # test bundle's own warm-up off. A measurement, not a check: the numbers go in the log.
+      - name: First-load timing, app warm-up off and on (measurement)
+        run: |
+          for round in 1 2 3; do
+            for mode in off on; do
+              flag=""
+              if [ "$mode" = "off" ]; then flag="TEST_RUNNER_HASHMARK_NO_WEB_WARMUP=1"; fi
+              env TEST_RUNNER_HASHMARK_FIRST_LOAD_MEASURE=1 TEST_RUNNER_HASHMARK_NO_TEST_WARMUP=1 $flag \
+                xcodebuild test-without-building -project Hashmark.xcodeproj -scheme HashmarkiOS \
+                -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
+                -resultBundlePath "build/first-load-$mode-$round.xcresult" \
+                -only-testing:HashmarkiOSTests/FirstLoadMeasureTests/testFirstLoadTiming 2>&1 | grep -E "FIRST-LOAD-MEASURE|Executed|error:" || true
+            done
+          done
 
       - name: Keep the test results
         if: failure()

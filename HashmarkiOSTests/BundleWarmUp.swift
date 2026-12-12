@@ -9,6 +9,8 @@ final class BundleWarmUp: NSObject, XCTestObservation {
     private static var keptDelegates: [NSObject] = []
 
     func testBundleWillStart(_ testBundle: Bundle) {
+        // Off for the first-load comparison (HASHMARK_NO_TEST_WARMUP): the app's own warm-up is measured alone.
+        guard ProcessInfo.processInfo.environment["HASHMARK_NO_TEST_WARMUP"] == nil else { return }
         // The reader's configuration (scripts off, a non-persistent store), and a default one.
         warm(nonPersistent: true)
         warm(nonPersistent: false)

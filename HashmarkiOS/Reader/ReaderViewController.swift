@@ -22,6 +22,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private(set) var pagesLoaded = 0
     /// Tests: how many pages have committed (a new page is in place from here; it finishes loading later).
     private(set) var pagesCommitted = 0
+    /// Tests: called each time a page has committed (after the page is hidden, if it is to be).
+    var onPageCommitted: (() -> Void)?
+    /// Tests: how long this reader's first page took from load request to commit and to finish, in seconds.
+    private(set) var firstLoadTimings: (commit: TimeInterval, finish: TimeInterval)?
+    private var firstLoadStarted: TimeInterval?
+    private var firstLoadCommit: TimeInterval?
 
     init(document: MarkdownFileDocument) {
         self.document = document
@@ -58,6 +64,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
         webView.accessibilityIdentifier = "reader.page"
+        offsetObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.checkReveal() }
+        }
         view.addSubview(webView)
         webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPanChanged(_:)))
 
@@ -160,6 +169,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         needsFolderAccess = FolderAccess.referencesLocalFiles(document.text) && !FolderAccess.canRead(folder)
         schemeHandler.body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")
             + ReaderPage.body(of: rendered)
+        if pagesLoaded == 0, firstLoadStarted == nil { firstLoadStarted = ProcessInfo.processInfo.systemUptime }
         webView.load(URLRequest(url: schemeHandler.templateURL))
     }
 
@@ -239,19 +249,69 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
             self.restoreStepInFlight = false
             let got = (try? result.get()) as? Double ?? 0
             if abs(got - y) <= 2 {
-                self.endRestore() // reached: from here the page shows where the reader is
+                // Reached: from here the page shows where the reader is. A page hidden for the
+                // restore is shown once the scroll view has the position too (what is drawn).
+                self.endRestore(revealing: false)
+                self.revealWhenScrollViewReaches(y)
             } else if self.restoreAnotherStep {
                 self.restoreStep(token: token) // the height changed while this try was out
+            } else if self.restoreFinishedLoading {
+                // Every resource has loaded and the page is still too short: nothing more is coming
+                // that is known to make it taller, so show it where it is. The restore goes on (a late
+                // change in height still gets the reader's position).
+                self.revealPage()
             }
         }
     }
 
-    private func endRestore() {
+    private func endRestore(revealing: Bool = true) {
         restoreGiveUp?.cancel()
         restoreGiveUp = nil
         restoreTarget = nil
         restoreStepInFlight = false
         restoreAnotherStep = false
+        restoreFinishedLoading = false
+        if revealing { revealPage() }
+    }
+
+    // MARK: Keeping the page out of sight until the position is restored
+
+    /// A new page that opens at a saved position stays invisible (alpha only: no layout changes)
+    /// until the position is in place, so it never shows at the top first. Tests: hidden now.
+    private(set) var isPageHiddenForRestore = false
+    private var revealTarget: Double?
+    private var revealBackstop: DispatchWorkItem?
+    private var offsetObservation: NSKeyValueObservation?
+    private var restoreFinishedLoading = false
+
+    private func hidePageForRestore() {
+        isPageHiddenForRestore = true
+        webView.alpha = 0
+    }
+
+    private func revealPage() {
+        revealBackstop?.cancel()
+        revealBackstop = nil
+        revealTarget = nil
+        isPageHiddenForRestore = false
+        webView.alpha = 1
+    }
+
+    private func revealWhenScrollViewReaches(_ y: Double) {
+        guard isPageHiddenForRestore else { return }
+        revealTarget = y
+        checkReveal()
+        guard isPageHiddenForRestore else { return }
+        // The scroll view's offset follows the page's within a frame. This only guards against it
+        // never doing so.
+        let backstop = DispatchWorkItem { [weak self] in self?.revealPage() }
+        revealBackstop = backstop
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: backstop)
+    }
+
+    private func checkReveal() {
+        guard isPageHiddenForRestore, let target = revealTarget else { return }
+        if abs(pageScrollY - target) <= 2 { revealPage() }
     }
 
     private func cancelRestore() {
@@ -369,15 +429,29 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         pagesCommitted += 1
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // The restore starts with the page, not when its last image has loaded: it tries again as the
+        // page grows (PageHeightWatcher), so it lands as soon as the page is tall enough. Until then
+        // the page is kept out of sight if the position is not the top.
         if let y = pendingScrollY {
             pendingScrollY = nil
             beginRestore(to: y)
+            if y > 2 { hidePageForRestore() }
+        }
+        if firstLoadCommit == nil, let started = firstLoadStarted { firstLoadCommit = ProcessInfo.processInfo.systemUptime - started }
+        onPageCommitted?()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if restoreTarget != nil {
+            // The page has loaded everything: one more try, and if it is still short the page is shown as it is.
+            restoreFinishedLoading = true
+            restoreStep(token: restoreToken)
         }
         if let anchor = TestHooks.scrollAnchor, let heading = rendered?.headings.first(where: { $0.anchor == anchor }) {
             scroll(to: heading)
+        }
+        if firstLoadTimings == nil, let started = firstLoadStarted, let commit = firstLoadCommit {
+            firstLoadTimings = (commit, ProcessInfo.processInfo.systemUptime - started)
         }
         pagesLoaded += 1
         ReaderWebWarmUp.readerPageLoaded()

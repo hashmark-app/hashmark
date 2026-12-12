@@ -157,6 +157,9 @@ final class ReaderTests: XCTestCase {
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
         XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
+        if let t = reader.firstLoadTimings {
+            print(String(format: "READER-FIRST-LOAD commit %.2f s, finish %.2f s; ", t.commit, t.finish) + ReaderWebWarmUp.status)
+        }
         return reader
     }
 
@@ -217,6 +220,53 @@ final class ReaderTests: XCTestCase {
             }
             XCTAssertTrue(reached, "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY()); polls \(polls.joined(separator: " "))")
         }
+    }
+
+    /// A reload that opens where the reader was never shows the new page at the top: it is kept
+    /// out of sight (alpha only) from its commit until the scroll view has the position. Sampled at
+    /// every commit, every run-loop turn and the end: what is drawn is the page with alpha above 0.
+    func testTheReloadedPageNeverPaintsAtTheTopWhenThereIsASavedPosition() throws {
+        let previous = ReaderSettings.loadsRemoteImages
+        ReaderSettings.loadsRemoteImages = false
+        addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
+        let filler = (1...200).map { "Paragraph \($0) of filler text, long enough to wrap onto a second line on a phone." }
+        let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
+        XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 }, timeout: 15),
+                      "page tall enough to scroll")
+        XCTAssertTrue(spin(until: {
+            _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+            return abs((page(reader, "return window.scrollY") as? Double ?? 0) - 3000) < 1
+        }, timeout: 10), "scrolled down")
+        let scrollView = reader.webView.scrollView
+        var committedWhileHidden = 0
+        var painted: [String] = []
+        func sample(_ label: String, committedSince committed: Int) {
+            guard reader.pagesCommitted > committed else { return } // the old page is still the one showing
+            let y = Double(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+            if reader.webView.alpha > 0, y < 1 { painted.append("\(label): alpha \(reader.webView.alpha), offset \(y)") }
+        }
+        for on in [true, false] {
+            let loaded = reader.pagesLoaded, committed = reader.pagesCommitted
+            reader.onPageCommitted = {
+                if reader.webView.alpha == 0 { committedWhileHidden += 1 }
+                sample("at commit", committedSince: committed)
+            }
+            addTeardownBlock { reader.onPageCommitted = nil }
+            reader.setLoadsRemoteImages(on)
+            let started = ProcessInfo.processInfo.systemUptime
+            var done = false
+            while !done && ProcessInfo.processInfo.systemUptime - started < 20 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+                sample("run-loop turn", committedSince: committed)
+                done = reader.pagesLoaded > loaded && !reader.isRestoringScroll && !reader.isPageHiddenForRestore
+            }
+            sample("end", committedSince: committed)
+            XCTAssertTrue(done, "the new page loaded, the position was restored and the page is shown")
+            XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the position is back")
+            XCTAssertEqual(reader.webView.alpha, 1, "the page is shown")
+        }
+        XCTAssertEqual(painted, [], "the new page was drawn at the top")
+        XCTAssertEqual(committedWhileHidden, 2, "each new page was hidden from its commit")
     }
 
     // MARK: Keeping the position: cancellation and crashes
