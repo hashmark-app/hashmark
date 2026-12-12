@@ -12,6 +12,11 @@ final class ReaderTests: XCTestCase {
         return condition()
     }
 
+    private func spin(for seconds: TimeInterval) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    }
+
     // MARK: Rendering
 
     func testRendersWithTheSharedPipeline() {
@@ -141,7 +146,7 @@ final class ReaderTests: XCTestCase {
         let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url))
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
-        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
         return reader
     }
 
@@ -162,8 +167,15 @@ final class ReaderTests: XCTestCase {
         let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
         func scrollY() -> Double { page(reader, "return window.scrollY") as? Double ?? -1 }
 
-        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
-        XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 1 }, timeout: 5), "scrolled down: \(scrollY())")
+        // Scroll once the page is tall enough to reach 3000 (layout can lag didFinish on a cold
+        // simulator, and an early scrollTo stops short), and scroll again if a late layout reset it.
+        XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 },
+                           timeout: 15), "page tall enough to scroll")
+        XCTAssertTrue(spin(until: {
+            if abs(scrollY() - 3000) < 1 { return true }
+            _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+            return abs(scrollY() - 3000) < 1
+        }, timeout: 10), "scrolled down: \(scrollY())")
         for on in [true, false] {
             let loaded = reader.pagesLoaded
             reader.setLoadsRemoteImages(on)
@@ -173,6 +185,112 @@ final class ReaderTests: XCTestCase {
             XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 2 }, timeout: 5),
                           "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY())")
         }
+    }
+
+    // MARK: Keeping the position: cancellation and crashes
+
+    /// A reader on a long page (taller than 3200 points), settled.
+    private func tallReader() throws -> ReaderViewController {
+        let filler = (1...200).map { "Paragraph \($0) of filler text, long enough to wrap onto a second line on a phone." }
+        let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
+        XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 },
+                           timeout: 15), "page tall enough to scroll")
+        reader.restoreRetryInterval = 0.05
+        return reader
+    }
+
+    private final class StubPan: UIPanGestureRecognizer {
+        private let stubbed: UIGestureRecognizer.State
+        init(_ state: UIGestureRecognizer.State) { stubbed = state; super.init(target: nil, action: nil) }
+        override var state: UIGestureRecognizer.State { get { stubbed } set {} }
+    }
+
+    /// A restore that keeps trying (its position is past the end of the page) stops for good when
+    /// the reader starts dragging, and does not pull the page back afterwards.
+    func testDraggingTheReaderCancelsTheRestore() throws {
+        let reader = try tallReader()
+        reader.beginRestore(to: 1_000_000)
+        let token = reader.restoreToken
+        XCTAssertTrue(reader.isRestoringScroll)
+        XCTAssertTrue(spin(until: { (reader.restoreAttempts[token] ?? 0) >= 3 }, timeout: 10), "it keeps trying")
+
+        reader.scrollPanChanged(StubPan(.changed)) // not the start of a drag: nothing happens
+        XCTAssertTrue(reader.isRestoringScroll)
+        reader.scrollPanChanged(StubPan(.began))
+        XCTAssertFalse(reader.isRestoringScroll, "a drag ends the restore")
+        let tries = reader.restoreAttempts[token] ?? 0
+
+        _ = page(reader, "window.scrollTo(0, 120); return window.scrollY")
+        spin(for: 0.6)
+        XCTAssertEqual(reader.restoreAttempts[token], tries, "no more tries after the drag")
+        let y = page(reader, "return window.scrollY") as? Double ?? -1
+        XCTAssertEqual(y, 120, accuracy: 1, "the page stays where the reader put it")
+    }
+
+    /// An outline jump ends the restore as well.
+    func testAnOutlineJumpCancelsTheRestore() throws {
+        let reader = try tallReader()
+        reader.beginRestore(to: 1_000_000)
+        XCTAssertTrue(reader.isRestoringScroll)
+        reader.scroll(to: OutlineHeading(level: 1, title: "Long", line: 1, anchor: "long"))
+        XCTAssertFalse(reader.isRestoringScroll, "a jump ends the restore")
+    }
+
+    /// A newer load ends the older load's restore, and carries its position forward; the two do not
+    /// fight over the page.
+    func testANewerLoadSupersedesTheOlderRestore() throws {
+        let previous = ReaderSettings.loadsRemoteImages
+        addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
+        let reader = try tallReader()
+        reader.beginRestore(to: 1_000_000)
+        let older = reader.restoreToken
+        XCTAssertTrue(spin(until: { (reader.restoreAttempts[older] ?? 0) >= 2 }, timeout: 10), "the older restore is trying")
+
+        let loaded = reader.pagesLoaded
+        reader.setLoadsRemoteImages(!previous) // a newer load while the older restore still runs
+        let tries = reader.restoreAttempts[older] ?? 0
+        XCTAssertNotEqual(reader.restoreToken, older, "the older restore is over")
+        XCTAssertFalse(reader.isRestoringScroll)
+
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "the newer page loaded")
+        let newer = reader.restoreToken
+        XCTAssertNotEqual(newer, older)
+        XCTAssertTrue(reader.isRestoringScroll, "the newer load carries the position forward")
+        XCTAssertTrue(spin(until: { (reader.restoreAttempts[newer] ?? 0) >= 2 }, timeout: 10), "the newer restore is trying")
+        XCTAssertEqual(reader.restoreAttempts[older], tries, "the older restore made no more tries")
+        reader.scrollPanChanged(StubPan(.began))
+    }
+
+    /// The page's process dies while a reload waits for its scroll position: the wait ends with the
+    /// crash, the page reloads once, where the reader was, and the wait's 2 s timer does nothing.
+    func testACrashWhileWaitingForThePositionReloadsOnce() throws {
+        let previous = ReaderSettings.loadsRemoteImages
+        addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
+        let reader = try tallReader()
+        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+        XCTAssertTrue(spin(until: { abs((page(reader, "return window.scrollY") as? Double ?? 0) - 3000) < 1 }, timeout: 10))
+        let scrollView = reader.webView.scrollView
+        scrollView.setContentOffset(CGPoint(x: 0, y: 3000 - scrollView.adjustedContentInset.top), animated: false)
+        spin(for: 0.3)
+
+        let loaded = reader.pagesLoaded
+        reader.setLoadsRemoteImages(!previous)
+        XCTAssertTrue(reader.isWaitingForPosition, "the reload is waiting for the old page's position")
+        reader.webViewWebContentProcessDidTerminate(reader.webView) // the crash
+        XCTAssertFalse(reader.isWaitingForPosition, "the crash ends the wait")
+
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "the page reloaded after the crash")
+        // Ask once per look: a second ask after the loop could land mid-navigation and read nothing.
+        var seen: Double?
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            seen = page(reader, "return window.scrollY") as? Double
+            if let seen, abs(seen - 3000) < 2 { break }
+            spin(for: 0.05)
+        }
+        XCTAssertEqual(seen ?? -1, 3000, accuracy: 2, "the page opens where the reader was")
+        spin(for: 2.5) // past the cancelled timer
+        XCTAssertEqual(reader.pagesLoaded, loaded + 1, "one reload, not two")
     }
 
     // MARK: Files beside the note
@@ -223,7 +341,8 @@ final class ReaderTests: XCTestCase {
         let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: note))
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
-        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 20), "page loaded")
+        // A cold simulator can take most of 20 s to launch the WebContent process (18.7 s once on CI).
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
 
         XCTAssertTrue(reader.needsFolderAccess)
         let link = page(reader, "const a = document.querySelector('.mdr-folder-note a'); return a ? a.getAttribute('href') : null") as? String
