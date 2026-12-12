@@ -65,7 +65,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         webView.backgroundColor = .systemBackground
         webView.accessibilityIdentifier = "reader.page"
         offsetObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.checkReveal() }
+            MainActor.assumeIsolated { self?.scrollViewMoved() }
+        }
+        sizeObservation = webView.scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.scrollViewMoved() }
         }
         view.addSubview(webView)
         webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPanChanged(_:)))
@@ -248,8 +251,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
             guard let self, token == self.restoreToken else { return }
             self.restoreStepInFlight = false
             let got = (try? result.get()) as? Double ?? 0
-            if abs(got - y) <= 2 {
-                // Reached: from here the page shows where the reader is. A page hidden for the
+            if abs(got - y) <= 2, abs(self.pageScrollY - y) <= 2 {
+                // Reached, by the page's script and by the scroll view (the page can be taller in the
+                // script than in the scroll view for a moment, and the scroll view wins): from here the
+                // page shows where the reader is. A page hidden for the
                 // restore is shown once the scroll view has the position too (what is drawn).
                 self.endRestore(revealing: false)
                 self.revealWhenScrollViewReaches(y)
@@ -282,6 +287,15 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private var revealTarget: Double?
     private var revealBackstop: DispatchWorkItem?
     private var offsetObservation: NSKeyValueObservation?
+    private var sizeObservation: NSKeyValueObservation?
+
+    /// The scroll view's offset or size changed. A page waiting to be revealed may now be; a restore
+    /// that the page's script has reached but the scroll view has not (its content is not tall enough
+    /// yet, so UIKit holds the offset back and may send the clamped position to the page) looks again.
+    private func scrollViewMoved() {
+        checkReveal()
+        if restoreTarget != nil { restoreStep(token: restoreToken) }
+    }
     private var restoreFinishedLoading = false
 
     private func hidePageForRestore() {
