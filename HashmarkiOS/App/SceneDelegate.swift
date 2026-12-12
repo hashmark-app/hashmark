@@ -12,7 +12,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let style = TestHooks.interfaceStyle { scene.traitOverrides.userInterfaceStyle = style }
         window.makeKeyAndVisible()
         self.window = window
-        if let sample = TestHooks.sampleDocumentURL() {
+        if let newest = TestHooks.newestNewDocumentURL() {
+            browser?.presentDocument(at: newest)
+        } else if let sample = TestHooks.sampleDocumentURL() {
             browser?.presentDocument(at: sample, animated: false, mode: TestHooks.initialMode)
         } else if let context = connectionOptions.urlContexts.first {
             open(context)

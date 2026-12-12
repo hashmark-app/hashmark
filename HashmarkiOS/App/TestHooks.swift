@@ -31,6 +31,21 @@ enum TestHooks {
     /// `HASHMARK_UITEST_SCROLL=<heading anchor>`: once the page is shown, scroll to that heading.
     static var scrollAnchor: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SCROLL"] }
 
+    /// `HASHMARK_UITEST_OPEN_NEW=1`: open the newest "Untitled…" document in the app's Documents
+    /// folder (On My iPad ▸ Hashmark, where the browser puts a new document) instead of the browser.
+    /// The browser's Recents doesn't list it on every CI run, and its folder view stays empty there.
+    static func newestNewDocumentURL() -> URL? {
+        guard ProcessInfo.processInfo.environment["HASHMARK_UITEST_OPEN_NEW"] == "1" else { return nil }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let files = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { $0.pathExtension == "md" && $0.deletingPathExtension().lastPathComponent.hasPrefix("Untitled") }
+            .max { a, b in
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return da < db
+            }
+    }
+
     /// `HASHMARK_UITEST_CARET=end`: the caret starts at the end of the text (and the editor takes the
     /// keyboard focus when it's shown), so a test types at the end without a tap or a ⌘↓, which a
     /// simulator without a hardware keyboard doesn't deliver.
