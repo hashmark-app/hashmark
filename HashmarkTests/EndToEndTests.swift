@@ -21,6 +21,7 @@ final class EndToEndTests: XCTestCase {
     private var savedClipboard: [[NSPasteboard.PasteboardType: Data]] = []
     private var documentsBefore: Set<ObjectIdentifier> = []
     private var savedAppearance: NSAppearance?
+    private var savedViewMode: ViewMode = .split
 
     override func setUpWithError() throws {
         let board = NSPasteboard.general
@@ -31,11 +32,15 @@ final class EndToEndTests: XCTestCase {
         }
         documentsBefore = Set(NSDocumentController.shared.documents.map(ObjectIdentifier.init))
         savedAppearance = NSApp.appearance
+        // Split view, so the screenshots show the editor and the rendered preview side by side.
+        savedViewMode = ViewMode.stored
+        ViewMode.stored = .split
         XCTAssertNotNil(NSApp.mainMenu, "the app's main menu is installed")
     }
 
     override func tearDownWithError() throws {
         NSApp.appearance = savedAppearance
+        ViewMode.stored = savedViewMode
         for document in NSDocumentController.shared.documents where !documentsBefore.contains(ObjectIdentifier(document)) {
             document.updateChangeCount(.changeCleared)
             document.close()
@@ -78,7 +83,8 @@ final class EndToEndTests: XCTestCase {
         try snapshots(controller, "paste-converted-note")
 
         note.undoButton?.performClick(nil)
-        XCTAssertEqual(controller.textView.string, plain, "Undo pastes the plain text instead")
+        // (The line break after the pasted block is insertBlock's padding, which Undo keeps.)
+        XCTAssertEqual(controller.textView.string.trimmingCharacters(in: .newlines), plain, "Undo pastes the plain text instead")
         XCTAssertNil(controller.pasteNote)
     }
 
@@ -561,11 +567,24 @@ final class EndToEndTests: XCTestCase {
     /// The window's views, with the editor's text and the preview's web content drawn in (neither
     /// draws through cacheDisplay on its own when the window is layer-backed).
     private func snapshot(_ controller: DocumentWindowController) throws -> Data {
-        let content = try XCTUnwrap(controller.window?.contentView)
+        let window = try XCTUnwrap(controller.window)
+        let content = try XCTUnwrap(window.contentView)
         content.layoutSubtreeIfNeeded()
         content.displayIfNeeded()
         let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
-        content.cacheDisplay(in: content.bounds, to: rep)
+        // The window's own background (drawn by its frame view, not the content view), so the
+        // status bar and the gaps aren't transparent.
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+            window.backgroundColor.setFill()
+            NSRect(origin: .zero, size: rep.size).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        let views = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: views)
+        let viewsImage = NSImage(size: content.bounds.size)
+        viewsImage.addRepresentation(views)
         func draw(_ image: NSImage?, at frame: NSRect) {
             guard let image else { return }
             NSGraphicsContext.saveGraphicsState()
@@ -573,6 +592,7 @@ final class EndToEndTests: XCTestCase {
             image.draw(in: content.isFlipped ? NSRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height) : frame)
             NSGraphicsContext.restoreGraphicsState()
         }
+        draw(viewsImage, at: content.bounds)
         let editor = controller.textView
         if let scroll = editor.enclosingScrollView, !scroll.isHiddenOrHasHiddenAncestor, scroll.frame.width > 10,
            let editorRep = editor.bitmapImageRepForCachingDisplay(in: editor.visibleRect) {
@@ -589,6 +609,12 @@ final class EndToEndTests: XCTestCase {
             XCTAssertTrue(spin(until: { done }))
             draw(image, at: web.convert(web.bounds, to: content))
         }
-        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        // Below the title bar and toolbar only (the frame view draws those, so they'd be blank).
+        let full = try XCTUnwrap(rep.cgImage)
+        let scale = CGFloat(full.height) / content.bounds.height
+        let visible = window.contentLayoutRect.height * scale
+        let cropped = try XCTUnwrap(full.cropping(to: CGRect(x: 0, y: CGFloat(full.height) - visible,
+                                                             width: CGFloat(full.width), height: visible)))
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
     }
 }

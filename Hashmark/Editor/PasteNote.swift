@@ -19,12 +19,7 @@ final class PasteNote {
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        pill = NSView()
-        pill.wantsLayer = true
-        pill.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-        pill.layer?.borderColor = NSColor.separatorColor.cgColor
-        pill.layer?.borderWidth = 0.5
-        pill.layer?.cornerRadius = 6
+        pill = PillView()
         pill.translatesAutoresizingMaskIntoConstraints = false
         pill.alphaValue = 0
 
@@ -115,5 +110,25 @@ final class PasteNote {
                 self?.pill.removeFromSuperview()
             })
         }
+    }
+}
+
+/// The note's rounded background. Its layer colors are set in `updateLayer`, so they follow the
+/// appearance when it changes while the note shows (a CGColor doesn't change with it).
+private final class PillView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.borderWidth = 0.5
+        layer?.cornerRadius = 6
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        layer?.borderColor = NSColor.separatorColor.cgColor
     }
 }
