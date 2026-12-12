@@ -383,15 +383,32 @@ final class IPadEditorScreenshotTests: XCTestCase {
                     XCTAssertGreaterThan(window.frame.width, window.frame.height, "landscape")
                 }
                 sleep(2) // the preview's fonts and highlighting settle
-                try save(name: "ipad-editor-\(label)-\(appearance)")
+                try save(name: "ipad-editor-\(label)-\(appearance)", landscape: orientation != .portrait)
                 app.terminate()
             }
         }
     }
 
-    private func save(name: String) throws {
-        let screenshot = XCUIScreen.main.screenshot() // the app's own comes out unrotated in landscape
-        let attachment = XCTAttachment(screenshot: screenshot)
+    /// The screen's capture in landscape comes out in the display's portrait pixels, with the
+    /// content turned a quarter turn (the status bar running down the right edge), and carries no
+    /// orientation. So in landscape the pixels are turned back a quarter turn, and the PNG is
+    /// saved upright, wider than tall.
+    private func save(name: String, landscape: Bool) throws {
+        let screenshot = XCUIScreen.main.screenshot()
+        var png = screenshot.pngRepresentation
+        if landscape, let image = UIImage(data: png), image.size.height > image.size.width {
+            let size = CGSize(width: image.size.height, height: image.size.width)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = image.scale
+            format.opaque = true
+            let upright = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                context.cgContext.translateBy(x: 0, y: size.height)
+                context.cgContext.rotate(by: -.pi / 2)
+                image.draw(in: CGRect(origin: .zero, size: image.size))
+            }
+            png = upright.pngData() ?? png
+        }
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -399,7 +416,7 @@ final class IPadEditorScreenshotTests: XCTestCase {
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name + ".png")
-        try screenshot.pngRepresentation.write(to: url)
+        try png.write(to: url)
         print("IPAD_EDITOR_SHOT \(url.path)")
     }
 }
