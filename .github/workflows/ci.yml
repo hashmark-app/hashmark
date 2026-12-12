@@ -212,6 +212,13 @@ jobs:
 
       - name: iOS unit tests
         run: |
+          # The thumbnail extension's own timeline (THUMB-TIMING: process age, deadline, main queue
+          # reached, snapshot done, answer), streamed from the simulator once it has booted.
+          mkdir -p build
+          ( until xcrun simctl list devices booted | grep -q Booted; do sleep 1; done
+            xcrun simctl spawn booted log stream --level info --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"' > build/thumbnail-extension.log 2>&1 ) &
+          streamer=$!
+          set +e
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
             -resultBundlePath build/ios-unit.xcresult \
@@ -219,14 +226,10 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailExtensionDrawsAPage \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailIsRenderedNotPlainText
-
-      # What the thumbnail extension logged during the tests above (its own timeline per request:
-      # process age, deadline, main queue reached, snapshot done, answer). A diagnostic.
-      - name: Thumbnail extension timeline (diagnostic)
-        if: ${{ !cancelled() }}
-        run: |
-          xcrun simctl spawn booted log show --style compact --info --last 2h \
-            --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"' 2>&1 | grep -E "THUMB-TIMING|provider started" | tail -60 || true
+          code=$?
+          sleep 2; pkill -P $streamer 2>/dev/null; kill $streamer 2>/dev/null
+          echo "--- thumbnail extension timeline"; grep -E "THUMB-TIMING|provider started" build/thumbnail-extension.log | tail -60
+          exit $code
 
       - name: iOS reader and thumbnail tests that were flaky, 10 runs, no retries
         if: ${{ !cancelled() }}
