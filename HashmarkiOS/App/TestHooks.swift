@@ -31,6 +31,11 @@ enum TestHooks {
     /// `HASHMARK_UITEST_SCROLL=<heading anchor>`: once the page is shown, scroll to that heading.
     static var scrollAnchor: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SCROLL"] }
 
+    /// `HASHMARK_UITEST_CARET=end`: the caret starts at the end of the text (and the editor takes the
+    /// keyboard focus when it's shown), so a test types at the end without a tap or a ⌘↓, which a
+    /// simulator without a hardware keyboard doesn't deliver.
+    static var caretAtEnd: Bool { ProcessInfo.processInfo.environment["HASHMARK_UITEST_CARET"] == "end" }
+
     /// `HASHMARK_UITEST_APPEARANCE=dark|light`.
     static var interfaceStyle: UIUserInterfaceStyle? {
         switch ProcessInfo.processInfo.environment["HASHMARK_UITEST_APPEARANCE"] {

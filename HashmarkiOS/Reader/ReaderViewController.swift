@@ -149,6 +149,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         editor.isEditable = true
         isDocumentOpen = true
         render()
+        if TestHooks.caretAtEnd {
+            editor.selectedRange = NSRange(location: (editor.text ?? "").utf16.count, length: 0)
+            if mode.showsEditor { editor.becomeFirstResponder() }
+        }
         if focusEditorOnOpen, mode.showsEditor { editor.becomeFirstResponder() }
     }
 

@@ -25,6 +25,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
         if let sample { app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = sample }
         app.launchEnvironment["HASHMARK_UITEST_MODE"] = mode
         app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = "light"
+        app.launchEnvironment["HASHMARK_UITEST_CARET"] = "end" // see TestHooks
         if formattingBar { app.launchEnvironment["HASHMARK_UITEST_FORMATTING_BAR"] = "1" }
         app.launch()
         return app
@@ -42,6 +43,12 @@ final class IPadEditorEndToEndTests: XCTestCase {
         print("BUTTONS \(context): \(buttons.joined(separator: " ; "))")
     }
 
+    private func browserSummary(_ app: XCUIApplication) -> String {
+        let texts = app.staticTexts.allElementsBoundByIndex.prefix(30).map { $0.label }.joined(separator: " ; ")
+        let cells = app.cells.allElementsBoundByIndex.prefix(30).map { $0.label }.joined(separator: " ; ")
+        return "texts[\(texts)] cells[\(cells)]"
+    }
+
     /// The find bar's own Done (not the document's), or Escape.
     private func dismissFindNavigator(_ app: XCUIApplication) {
         let done = app.buttons.matching(NSPredicate(format: "(label == %@ OR identifier CONTAINS[c] %@) AND identifier != %@", "Done", "find.done", "document.done")).firstMatch
@@ -56,23 +63,25 @@ final class IPadEditorEndToEndTests: XCTestCase {
         return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
     }
 
-    /// Types at the end of the editor's text. ⌘↓ goes to the end only once the editor has the
-    /// keyboard focus: sent while the keyboard is still coming up (straight after the tap), it's
-    /// dropped, and the text lands where the tap put the caret. A tap when the editor has the
-    /// focus already would move the caret, so it's tapped only when it hasn't.
+    /// Types at the end of the editor's text. The launch hook (HASHMARK_UITEST_CARET=end) puts the
+    /// caret there, and the editor takes the focus when it's shown (Edit, Split). A tap or ⌘↓ would
+    /// be unreliable: the simulator on the runner has no hardware keyboard, and ⌘-keys don't reach
+    /// the app. A tap is only the fallback for a focus that hasn't come, and the typed text is
+    /// checked to be at the very end.
     private func append(_ text: String, in app: XCUIApplication) {
         let editor = editor(app)
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the editor")
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        if !focused.evaluate(with: editor) { editor.tap() }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor)], timeout: 10), .completed,
-                       "the editor has the keyboard focus")
-        Thread.sleep(forTimeInterval: 1) // the keyboard settles
-        app.typeKey(.downArrow, modifierFlags: .command) // the end of the text
+        func isFocused() -> Bool { XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor)], timeout: 10) == .completed }
+        if !isFocused() { editor.tap() }
+        XCTAssertTrue(isFocused(), "the editor has the keyboard focus")
         let before = self.text(of: editor)
         editor.typeText(text)
+        let grown = NSPredicate { _, _ in (editor.value as? String ?? "").count == before.count + text.count }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: grown, object: nil)], timeout: 10), .completed,
+                       "the typed text is in the editor: \(self.text(of: editor).suffix(120))")
         let after = self.text(of: editor)
-        XCTAssertTrue(after.hasSuffix(text) && after.hasPrefix(before), "typed at the end of the text: \(after.suffix(160))")
+        XCTAssertTrue(after.hasPrefix(before) && after.hasSuffix(text), "typed at the end of the text: \(after.suffix(160))")
     }
 
     /// Opens the sample again from disk (a fresh process) in the editor and returns its text.
@@ -253,7 +262,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// The document browser's Create Document makes "Untitled.md", which opens in the editor with
     /// the keyboard focus; what's typed is saved, and the file opens again from the browser.
     func testNewDocumentFromTheBrowserIsSavedAndReopens() throws {
-        let app = launch(nil)
+        var app = launch(nil)
         let browse = app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch
         if browse.waitForExistence(timeout: 10) { browse.tap() }
         let onDevice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "On My iPad")).firstMatch
@@ -272,26 +281,26 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(wait(editor, toContain: "Written on iPad."))
         closeDocument(app)
 
-        // Back in the browser: the new file is there, and opens with what was typed. (On the
-        // hosted runner the Files listing can be slow to show a new file: Recents and back to
-        // Browse lists the folder again.)
-        let file = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch
-        if !file.waitForExistence(timeout: 20) {
-            let recents = app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
-            if recents.exists { recents.tap() }
-            if !file.waitForExistence(timeout: 20) {
-                app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch.tap()
+        // Back in the browser: the new file is there, and opens with what was typed.
+        let isListed = { app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch }
+        if !isListed().waitForExistence(timeout: 20) {
+            print("BROWSER after close: \(browserSummary(app))")
+            // A fresh launch lists the folder from disk.
+            app.terminate()
+            app = launch(nil)
+            let browse = app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch
+            if browse.waitForExistence(timeout: 10) { browse.tap() }
+            if !app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch.waitForExistence(timeout: 30) {
+                print("BROWSER after relaunch: \(browserSummary(app))")
             }
         }
-        if !file.waitForExistence(timeout: 20) {
-            print("CELLS: \(app.cells.allElementsBoundByIndex.prefix(30).map { $0.label }.joined(separator: " ; "))")
-        }
+        let file = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch
         XCTAssertTrue(file.exists, "Untitled in the browser")
         file.tap()
         XCTAssertTrue(page(app).staticTexts[heading].waitForExistence(timeout: 20), "reopened with the heading")
         modes(app).buttons["Edit"].tap()
-        XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        XCTAssertEqual(text(of: editor), "# \(heading)\n\nWritten on iPad.\n")
+        XCTAssertTrue(self.editor(app).waitForExistence(timeout: 5))
+        XCTAssertEqual(text(of: self.editor(app)), "# \(heading)\n\nWritten on iPad.\n")
     }
 }
 

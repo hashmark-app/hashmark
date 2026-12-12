@@ -138,12 +138,21 @@ jobs:
         run: |
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination "platform=iOS Simulator,id=$IPAD_UDID" -derivedDataPath build/DerivedData \
-            -resultBundlePath build/ipad-ui.xcresult -retry-tests-on-failure -test-iterations 3 \
+            -resultBundlePath build/ipad-ui.xcresult \
             -only-testing:HashmarkiOSUITests/IPadEditorEndToEndTests \
             -only-testing:HashmarkiOSUITests/IPadEditorScreenshotTests \
             -only-testing:HashmarkiOSUITests/EditorUITests \
             -only-testing:HashmarkiOSUITests/LandscapeUITests \
             -skip-testing:HashmarkiOSUITests/EditorUITests/testEditorAccessibilityAudit
+
+      - name: Check the four screenshots
+        if: always()
+        run: |
+          for shot in portrait-light portrait-dark landscape-light landscape-dark; do
+            f="build/ipad-editor-screenshots/ipad-editor-$shot.png"
+            test -s "$f" || { echo "missing or empty: $f"; exit 1; }
+          done
+          ls -l build/ipad-editor-screenshots/ipad-editor-*.png
 
       - name: Screenshots
         if: always()
@@ -151,7 +160,7 @@ jobs:
         with:
           name: ipad-editor-screenshots
           path: build/ipad-editor-screenshots/ipad-editor-*.png
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
 
       - name: Keep the test results
