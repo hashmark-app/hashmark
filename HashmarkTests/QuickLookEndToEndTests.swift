@@ -4,7 +4,7 @@ import XCTest
 @testable import HashmarkCore
 @testable import Hashmark
 
-/// Quick Look end to end, headless: the HTML the Finder extension returns for an Almanac file is
+/// Quick Look end to end, headless: the HTML the Finder extension returns for a Musterbook memory file is
 /// loaded into a real WKWebView and checked and photographed there. Nothing opens a window on
 /// screen (the web views live in off-screen windows) and nothing touches the real app group: the
 /// Show Front Matter setting lives in a throwaway suite handed to the same call
@@ -24,16 +24,16 @@ final class QuickLookEndToEndTests: XCTestCase {
     static let shotsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("hashmark-pr3-shots", isDirectory: true)
 
     private static let memoryFrontMatter = """
-    title: Hashmark shows front matter as a table
+    title: Project notes
     kind: project
-    tags: [hashmark, design]
-    agent: claude-desktop
+    tags: [notes, design]
+    agent: editor
     source: conv_01JF8Q
     last_source: run_8fa3
     created: 2026-12-09T14:02:00-08:00
     updated: 2026-12-11T12:05:00-08:00
     confidence: high
-    links: [projects/almanac.md]
+    links: [projects/musterbook.md]
     supersedes: mem_01JF8QOLD1
     custom_key: kept
     id: mem_01JF8QFULL
@@ -42,14 +42,14 @@ final class QuickLookEndToEndTests: XCTestCase {
 
     private static let memoryBody = """
 
-    Almanac keeps what an agent learned as plain Markdown, one file per memory.
+    Musterbook keeps what an agent learned as plain Markdown, one file per memory.
 
-    ## Why it matters
+    ## In the preview
 
-    - Quick Look shows the file the way Hashmark does.
-    - The table is compact: five primary rows, the rest behind **More**.
+    - The note reads as the page. YAML front matter stays hidden until you ask for it.
+    - With front matter on, five primary rows stay in view, and the rest sits behind **More**.
 
-    > Space bar in Finder, and the note is readable at a glance.
+    > Press Space in Finder, and the note is readable at a glance.
     """
 
     override func setUpWithError() throws {
@@ -187,7 +187,7 @@ final class QuickLookEndToEndTests: XCTestCase {
             let web = try loadQuickLook(memoryFile, showFrontMatter: true, dark: dark)
             let s = try state(web)
             XCTAssertEqual(s["dark"] as? Bool, dark, "the page follows the system appearance")
-            XCTAssertEqual(strings(s["h1"]), ["Hashmark shows front matter as a table"], "the title becomes the H1")
+            XCTAssertEqual(strings(s["h1"]), ["Project notes"], "the title becomes the H1")
             XCTAssertEqual(strings(s["primaryKeys"]), ["kind", "tags", "agent", "updated", "confidence"])
             XCTAssertEqual(s["hasMore"] as? Bool, true)
             XCTAssertEqual(s["summaryText"] as? String, "More")
@@ -254,7 +254,7 @@ final class QuickLookEndToEndTests: XCTestCase {
                 XCTAssertEqual(s["dark"] as? Bool, dark, "\(theme) \(dark)")
                 XCTAssertEqual(strings(s["primaryKeys"]), ["kind", "tags", "agent", "updated", "confidence"], theme)
                 XCTAssertEqual(s["moreOpen"] as? Bool, false, theme)
-                XCTAssertEqual(strings(s["h1"]).first, "Hashmark shows front matter as a table", theme)
+                XCTAssertEqual(strings(s["h1"]).first, "Project notes", theme)
                 backgrounds[theme + (dark ? "-dark" : "-light")] = s["background"] as? String
                 try png(web, named: "app-front-matter-\(theme)-" + (dark ? "dark" : "light"))
                 harness.window.orderOut(nil)

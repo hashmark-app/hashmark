@@ -16,16 +16,16 @@ final class FrontMatterLayoutTests: XCTestCase {
     private func keys(_ rows: [FrontMatterEntry]) -> [String] { rows.map(\.key) }
 
     private let memory = """
-    title: Hashmark shows front matter as a table
+    title: Project notes
     kind: project
-    tags: [hashmark, design]
-    agent: claude-desktop
+    tags: [notes, design]
+    agent: editor
     source: conv_01JF8Q
     last_source: run_8fa3
     created: 2026-12-09T14:02:00-08:00
     updated: 2026-12-11T12:05:00-08:00
     confidence: high
-    links: [projects/almanac.md]
+    links: [projects/musterbook.md]
     supersedes: mem_01JF8QOLD1
     custom_key: kept
     id: mem_01JF8QFULL
@@ -35,7 +35,7 @@ final class FrontMatterLayoutTests: XCTestCase {
     func testMemoryPrimaryRowsAndMoreInCanonicalOrder() {
         let (l, kind) = layout(memory)
         XCTAssertEqual(kind, .memory)
-        XCTAssertEqual(l.heading, "Hashmark shows front matter as a table")
+        XCTAssertEqual(l.heading, "Project notes")
         XCTAssertEqual(keys(l.primary), ["kind", "tags", "agent", "updated", "confidence"])
         XCTAssertEqual(keys(l.more), ["source", "last_source", "created", "links", "supersedes", "custom_key", "id", "schema"])
     }
@@ -122,7 +122,7 @@ final class FrontMatterLayoutTests: XCTestCase {
     func testHTMLHasHeadingTableAndCollapsedDetails() {
         let (l, kind) = layout(memory)
         let html = FrontMatterHTML.render(layout: l, kind: kind, locale: locale, timeZone: zone)
-        XCTAssertTrue(html.hasPrefix("<h1 class=\"mdr-fm-title\">Hashmark shows front matter as a table</h1><table class=\"mdr-front-matter mdr-fm\" data-line=\"1\" data-kind=\"memory\">"), html)
+        XCTAssertTrue(html.hasPrefix("<h1 class=\"mdr-fm-title\">Project notes</h1><table class=\"mdr-front-matter mdr-fm\" data-line=\"1\" data-kind=\"memory\">"), html)
         XCTAssertTrue(html.contains("<details class=\"mdr-fm-more\"><summary>More</summary><table"), html)
         XCTAssertFalse(html.contains("<details class=\"mdr-fm-more\" open"), "collapsed by default")
         let details = html.range(of: "<details")!.lowerBound
