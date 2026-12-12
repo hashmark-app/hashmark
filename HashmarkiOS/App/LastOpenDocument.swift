@@ -60,18 +60,21 @@ enum LastOpenDocument {
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale) else {
             log.notice("the remembered document's bookmark didn't resolve")
-            forget()
+            discardBookmark(data)
             return nil
         }
         let exists = FileManager.default.fileExists(atPath: url.path)
         log.notice("remembered document \(url.path, privacy: .public), exists: \(exists, privacy: .public), stale bookmark: \(stale, privacy: .public)")
-        if !exists {
-            // Only the bookmark that was just read: a newer one may have been written meanwhile.
-            generationLock.lock()
-            if UserDefaults.standard.data(forKey: key) == data { UserDefaults.standard.removeObject(forKey: key) }
-            generationLock.unlock()
-        }
+        if !exists { discardBookmark(data) }
         return exists ? url : nil
+    }
+
+    /// Drops a bookmark that doesn't lead to a document any more. Only the one that was read: a
+    /// newer bookmark (and the open flag that goes with it) may have been written meanwhile.
+    private static func discardBookmark(_ data: Data) {
+        generationLock.lock()
+        defer { generationLock.unlock() }
+        if UserDefaults.standard.data(forKey: key) == data { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     static func note(_ message: String) {
