@@ -22,7 +22,7 @@ final class FrontMatterOrderingTests: XCTestCase {
 
     func testSkillDetectedByHint() {
         let entries = FrontMatterParser.parse("name: test\ndescription: A test\nschema: 1")!
-        let url = URL(fileURLWithPath: "/Shipyard/skills/test/SKILL.md")
+        let url = URL(fileURLWithPath: "/Users/test/skills/test/SKILL.md")
         XCTAssertEqual(AlmanacKindDetector.detect(entries: entries, fileURL: url), .skill)
     }
 
