@@ -227,6 +227,11 @@ jobs:
             -resultBundlePath build/ios-repeat.xcresult -test-iterations 10 \
             -only-testing:HashmarkiOSTests/ReaderTests/testLoadRemoteImagesKeepsTheReadingPosition \
             -only-testing:HashmarkiOSTests/ReaderTests/testVideoBesideTheNoteNeedsItsFolderThenPlays \
+            -only-testing:HashmarkiOSTests/ReaderTests/testARestoreLandsWhenThePageGrowsLate \
+            -only-testing:HashmarkiOSTests/ReaderTests/testARestoreLandsWhenAnImageGrowsThePageLate \
+            -only-testing:HashmarkiOSTests/ReaderTests/testARestoreGivesUpWhenThePageNeverGetsTallEnough \
+            -only-testing:HashmarkiOSTests/ReaderTests/testANewerLoadSupersedesTheOlderRestore \
+            -only-testing:HashmarkiOSTests/ReaderTests/testDraggingTheReaderCancelsTheRestore \
             -only-testing:HashmarkiOSTests/ThumbnailMemoryTests/testSamplePageDrawsInkInBothAppearances
 
       - name: Keep the test results
