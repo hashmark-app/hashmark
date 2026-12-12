@@ -199,6 +199,36 @@ final class FindHighlightReloadTests: XCTestCase {
         assertHighlightsCoverMatches(settledSnapshot(controller, matches: 4), matches: 4)
     }
 
+    /// The page marks every match even when WebKit's report is short of them: only the current
+    /// match came (it can arrive before the full list, or the full list never does), or the list
+    /// lacks rectangles. It once left one highlight for four matches, for good.
+    func testPreviewHighlightsEveryMatchWhenWebKitReportsOnlyTheCurrentOne() throws {
+        let (_, controller, _) = try open(Self.doc, mode: .preview)
+        let matches = snapshot(controller).matches
+        XCTAssertEqual(matches.count, 4)
+        let first = try XCTUnwrap(matches.first)
+        let current = [first.minX, first.minY, first.width, first.height]
+        _ = bridge(controller, """
+            window.__mdr.setCurrentFindMatch(\(current), "needle", true, 0);
+            return 1;
+            """)
+        let afterCurrent = snapshot(controller)
+        assertHighlightsCoverMatches(afterCurrent, matches: 4)
+        XCTAssertNotNil(currentBox(afterCurrent), "the current match is marked")
+    }
+
+    func testPreviewHighlightsEveryMatchWhenWebKitReportsFewerRectangles() throws {
+        let (_, controller, _) = try open(Self.doc, mode: .preview)
+        let matches = snapshot(controller).matches
+        XCTAssertEqual(matches.count, 4)
+        let some = matches.prefix(2).map { [$0.minX, $0.minY, $0.width, $0.height] }
+        _ = bridge(controller, """
+            window.__mdr.setFindHighlights(\(some), null, "needle", true, 0);
+            return 1;
+            """)
+        assertHighlightsCoverMatches(snapshot(controller), matches: 4)
+    }
+
     func testPreviewHighlightsFollowABackgroundReloadThatRemovesLinesAbove() throws {
         let (_, controller, url) = try open(Self.longDoc, mode: .preview)
         try searchInPreview("needle", controller)
