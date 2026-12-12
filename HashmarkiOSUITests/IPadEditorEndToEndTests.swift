@@ -173,7 +173,9 @@ final class IPadEditorEndToEndTests: XCTestCase {
 
     /// The formatting bar's Bold, Heading and Task write Markdown, which is saved and reopens.
     func testFormattingBarEditsAreSaved() throws {
-        let app = launch(mode: "edit", formattingBar: true)
+        let app = launch(formattingBar: true)
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 60))
+        modes(app).buttons["Edit"].tap()
         let editor = editor(app)
         append("\n\n", in: app)
         XCTAssertTrue(app.buttons["format.bold"].waitForExistence(timeout: 5), "the formatting bar")
@@ -237,7 +239,9 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Edit, Split and Preview: switching modes keeps unsaved typing, Split shows both side by side,
     /// and the text typed across modes is saved.
     func testSwitchingModesKeepsTheText() throws {
-        let app = launch(mode: "edit")
+        let app = launch()
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 60))
+        modes(app).buttons["Edit"].tap()
         let first = "Typed in Edit \(token())."
         append("\n\n\(first)\n", in: app)
         modes(app).buttons["Split"].tap()
@@ -264,7 +268,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// The document browser's Create Document makes "Untitled.md", which opens in the editor with
     /// the keyboard focus; what's typed is saved, and the file opens again from the browser.
     func testNewDocumentFromTheBrowserIsSavedAndReopens() throws {
-        var app = launch(nil)
+        let app = launch(nil)
         let browse = app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch
         if browse.waitForExistence(timeout: 10) { browse.tap() }
         let onDevice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "On My iPad")).firstMatch
@@ -283,25 +287,15 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(wait(editor, toContain: "Written on iPad."))
         closeDocument(app)
 
-        // Back in the browser: the new file is there, and opens with what was typed.
-        let isListed = { app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch }
-        if !isListed().waitForExistence(timeout: 60) {
-            print("BROWSER after close: \(browserSummary(app))")
-            // A fresh launch lists the folder from disk.
-            app.terminate()
-            app = launch(nil)
-            let browse = app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch
-            if browse.waitForExistence(timeout: 10) { browse.tap() }
-            if !app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch.waitForExistence(timeout: 30) {
-                print("BROWSER after relaunch: \(browserSummary(app))")
-                let recents = app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
-                if recents.exists { recents.tap(); sleep(3); print("BROWSER recents: \(browserSummary(app))") }
-                let sidebar = app.buttons.matching(NSPredicate(format: "identifier == %@", "ToggleSideBar")).firstMatch
-                if sidebar.exists { sidebar.tap(); sleep(3); print("BROWSER sidebar: \(browserSummary(app)) buttons[\(app.buttons.allElementsBoundByIndex.prefix(60).map { $0.label }.joined(separator: " ; "))]") }
-            }
-        }
+        // Back in the browser. The file is listed in Recents (the Files app's list of what was
+        // opened and saved; CI showed it there, with its 41 bytes, while the folder the browser
+        // was showing stayed empty): open it from there.
+        let recents = app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
+        XCTAssertTrue(recents.waitForExistence(timeout: 30), "the browser's Recents")
+        recents.tap()
         let file = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch
-        XCTAssertTrue(file.exists, "Untitled in the browser")
+        if !file.waitForExistence(timeout: 60) { print("BROWSER recents: \(browserSummary(app))") }
+        XCTAssertTrue(file.exists, "Untitled in Recents")
         file.tap()
         XCTAssertTrue(page(app).staticTexts[heading].waitForExistence(timeout: 60), "reopened with the heading")
         modes(app).buttons["Edit"].tap()
