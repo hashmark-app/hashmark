@@ -39,6 +39,19 @@ enum ScrollTracer {
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => { note("fonts"); rec("fonts"); });
   document.addEventListener("DOMContentLoaded", () => {
     new ResizeObserver(() => { note("resize-observer"); rec("height"); }).observe(document.documentElement);
+    // The body's padding at the page's first layout, and when env(safe-area-inset-top) reaches the page.
+    const bodyStyle = getComputedStyle(document.body);
+    window.mdrFirstPadding = [parseFloat(bodyStyle.paddingTop), parseFloat(bodyStyle.paddingBottom)];
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top)";
+    document.body.appendChild(probe);
+    window.mdrEnvFirst = parseFloat(getComputedStyle(probe).paddingTop);
+    let frames = 0;
+    const watchEnv = () => {
+      if (parseFloat(getComputedStyle(probe).paddingTop) > 0) { window.mdrEnvArrived = Math.round(performance.now() - t0); return; }
+      if (++frames < 900) requestAnimationFrame(watchEnv);
+    };
+    watchEnv();
   });
 })();
 """#

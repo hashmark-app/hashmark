@@ -38,6 +38,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// The page's scripts and message handlers. The scripts are installed again before each load (installPageScripts).
+    private let userContent = WKUserContentController()
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
@@ -51,30 +54,19 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         configuration.websiteDataStore = .nonPersistent()
         configuration.dataDetectorTypes = []
         configuration.preferences.isTextInteractionEnabled = true
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: MathSpeech.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        configuration.userContentController = userContent
         // The page says when its height changes (layout, an image or a font arriving), so a restore
         // of the reading position can try again at that moment. This runs in the app's own content
         // world: the page itself has no JavaScript.
-        for script in TestHooks.pageScripts {
-            configuration.userContentController.addUserScript(WKUserScript(
-                source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
-        }
-        // Each document names itself, so an answer can be traced to the page that gave it (tests).
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: "window.mdrDocumentId = Math.random().toString(36).slice(2) + Date.now().toString(36);",
-            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         // The page also says where it is scrolled, in its own units (CSS px). That is the position
         // that is saved across a reload or a crash: the scroll view's offset divided by its zoom scale
         // is only right while the scale has settled at 1.
-        let scrollReporter = ScrollReporter { [weak self] y in self?.lastReportedScrollY = y }
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: ScrollReporter.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
-        configuration.userContentController.add(scrollReporter, contentWorld: .defaultClient, name: ScrollReporter.name)
+        let scrollReporter = ScrollReporter { [weak self] y, settled in
+            if settled { self?.lastReportedScrollY = y; self?.scrollInFlightY = nil } else { self?.scrollInFlightY = y }
+        }
+        userContent.add(scrollReporter, contentWorld: .defaultClient, name: ScrollReporter.name)
         let heightWatcher = PageHeightWatcher { [weak self] in self?.pageHeightChanged() }
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: PageHeightWatcher.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        configuration.userContentController.add(heightWatcher, contentWorld: .defaultClient, name: PageHeightWatcher.name)
+        userContent.add(heightWatcher, contentWorld: .defaultClient, name: PageHeightWatcher.name)
         webView = WKWebView(frame: view.bounds, configuration: configuration)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
@@ -120,6 +112,67 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
                 self.failedToOpen()
             }
         }
+    }
+
+    // MARK: The safe areas
+    //
+    // The scroll view does not adjust for them (contentInsetAdjustmentBehavior .never: its own
+    // adjustment resized the viewport the moment the page became scrollable). The page pads itself.
+    // env(safe-area-inset-*) reaches the page only after its first layout, so the page also gets the
+    // insets from here, as --hm-safe-* custom properties set at document start, before anything is
+    // laid out: the first screen does not move when env() arrives. They are set again when the
+    // insets change (rotation).
+
+    /// Whether the view has been laid out in a window: its insets are known from then on.
+    private var hasLaidOutInWindow = false
+    private var loadWaitingForLayout = false
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard view.window != nil else { return }
+        hasLaidOutInWindow = true
+        if loadWaitingForLayout { loadWaitingForLayout = false; startLoad() }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        let insets = view.safeAreaInsets
+        webView?.scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0)
+        webView?.evaluateJavaScript("(function () { const root = document.documentElement; if (!root) return false; "
+                                    + Self.safeAreaAssignments(insets) + " return true; })()",
+                                    in: nil, in: .defaultClient, completionHandler: nil)
+    }
+
+    /// The statements that set the page's --hm-safe-* properties on its root element.
+    static func safeAreaAssignments(_ insets: UIEdgeInsets) -> String {
+        func set(_ name: String, _ value: CGFloat) -> String {
+            "root.style.setProperty('--hm-safe-\(name)', '\(Int(value.rounded()))px');"
+        }
+        return [set("top", insets.top), set("bottom", insets.bottom), set("left", insets.left), set("right", insets.right)].joined(separator: " ")
+    }
+
+    /// At document start the root element may not exist yet: the properties are set as soon as it does.
+    static func safeAreaScript(_ insets: UIEdgeInsets) -> String {
+        """
+        (function () {
+          const applyNow = function () { const root = document.documentElement; if (!root) return false; \(safeAreaAssignments(insets)) return true; };
+          if (!applyNow()) { new MutationObserver(function (_, observer) { if (applyNow()) observer.disconnect(); }).observe(document, { childList: true }); }
+        })();
+        """
+    }
+
+    private func installPageScripts() {
+        userContent.removeAllUserScripts()
+        func add(_ source: String, _ time: WKUserScriptInjectionTime) {
+            userContent.addUserScript(WKUserScript(source: source, injectionTime: time, forMainFrameOnly: true, in: .defaultClient))
+        }
+        add(Self.safeAreaScript(view.safeAreaInsets), .atDocumentStart)
+        add(MathSpeech.script, .atDocumentEnd)
+        for script in TestHooks.pageScripts { add(script, .atDocumentStart) } // tests' own scripts
+        // Each document names itself, so an answer can be traced to the page that gave it (tests).
+        add("window.mdrDocumentId = Math.random().toString(36).slice(2) + Date.now().toString(36);", .atDocumentStart)
+        add(ScrollReporter.script, .atDocumentStart)
+        add(PageHeightWatcher.script, .atDocumentEnd)
     }
 
     private func menuItems() -> [UIMenuElement] {
@@ -188,7 +241,11 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
 
     private func startLoad() {
         guard let rendered else { return }
+        // The page loads once the view has its safe-area insets (laid out in a window): they go in
+        // with the page, before its first layout.
+        guard view.window != nil, hasLaidOutInWindow else { loadWaitingForLayout = true; return }
         cancelRestore() // a newer load ends any earlier restore
+        installPageScripts()
         let folder = document.fileURL.deletingLastPathComponent()
         schemeHandler.setDocumentDirectory(folder)
         schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
@@ -212,6 +269,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private func askForPositionThenLoad() {
         isWaitingForPosition = true
         pendingScrollY = knownScrollY
+        onNavigationEvent?(knownScrollYDescription)
         positionRequest += 1
         let request = positionRequest
         let finish: (Double?) -> Void = { [weak self] y in
@@ -252,6 +310,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         restoreTarget = y
         let token = restoreToken
         restoreAttempts[token] = 0
+        restoreLooks[token] = 0
         let giveUp = DispatchWorkItem { [weak self] in
             guard let self, token == self.restoreToken else { return }
             self.endRestore(reason: "giveUp")
@@ -272,13 +331,19 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         if restoreStepInFlight { restoreAnotherStep = true; return } // the answer will look again
         restoreStepInFlight = true
         restoreAnotherStep = false
-        restoreAttempts[token, default: 0] += 1
-        webView.evaluateJavaScript("window.scrollTo(0, \(y)); [window.scrollY, window.mdrDocumentId || '']", in: nil, in: .defaultClient) { [weak self] result in
+        restoreLooks[token, default: 0] += 1
+        // A position the page cannot reach yet is never asked for: the page is looked at (its height
+        // against the viewport), and the scroll is issued only once the position fits. Until then the
+        // restore waits for the next height change.
+        let script = "(function () { const reachable = document.documentElement.scrollHeight - window.innerHeight + 1 >= \(y); "
+            + "if (reachable) { window.scrollTo(0, \(y)); } return [window.scrollY, window.mdrDocumentId || '', reachable]; })()"
+        webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { [weak self] result in
             guard let self, token == self.restoreToken else { return }
             self.restoreStepInFlight = false
             let answer = (try? result.get()) as? [Any]
             let got = answer?.first as? Double ?? 0
-            self.lastRestoreAnswer = (got, answer?.last as? String ?? "")
+            if (answer?.last as? NSNumber)?.boolValue == true { self.restoreAttempts[token, default: 0] += 1 }
+            self.lastRestoreAnswer = (got, answer?.dropFirst().first as? String ?? "")
             if abs(got - y) <= 2, abs(self.pageScrollY - y) <= 2 {
                 // Reached, by the page's script and by the scroll view (the page can be taller in the
                 // script than in the scroll view for a moment, and the scroll view wins). The page can
@@ -395,8 +460,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private var restoreTarget: Double?
     /// How long a restore waits for the page to grow tall enough before it gives up (tests shorten it).
     var restoreGiveUpAfter: TimeInterval = 10
-    /// Tests: how many tries each restore (by token) has made.
+    /// Tests: how many times each restore (by token) scrolled the page: only when the position fits in the page.
     private(set) var restoreAttempts: [Int: Int] = [:]
+    /// Tests: how many times each restore looked at the page (a scroll or not).
+    private(set) var restoreLooks: [Int: Int] = [:]
     /// Tests: what the last restore step's page said (its scroll position and which document it was).
     private(set) var lastRestoreAnswer: (y: Double, document: String)?
     /// Tests: a restore is still trying to reach its position.
@@ -415,19 +482,30 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// How far the page is scrolled, in page points (its window.scrollY), from the scroll view.
     /// Tests: the last position the page itself reported (CSS px), nil until the document says.
     private(set) var lastReportedScrollY: Double?
+    /// Tests: the page's latest scroll position, said at a scroll event and not yet settled (the
+    /// settled report comes two frames after the last event, later on a busy device). Newer than
+    /// lastReportedScrollY while it is set.
+    private(set) var scrollInFlightY: Double?
 
     /// Where the reader is, for saving across a reload or a crash: what the page last reported; until it
     /// has, the scroll view's offset, only while the zoom scale is 1 (while it is changing the offset
     /// divided by it is not a position in the page), and the top otherwise.
+    private var knownScrollYDescription: String {
+        let scrollView = webView.scrollView
+        return "saved position \(knownScrollY) (in flight \(scrollInFlightY.map { "\($0)" } ?? "none"), reported \(lastReportedScrollY.map { "\($0)" } ?? "none"), "
+            + "scroll view \(scrollView.contentOffset.y + scrollView.adjustedContentInset.top), zoom \(scrollView.zoomScale))"
+    }
+
     private var knownScrollY: Double {
         let scrollView = webView.scrollView
-        return Self.savedPosition(reported: lastReportedScrollY, offset: Double(scrollView.contentOffset.y + scrollView.adjustedContentInset.top),
+        return Self.savedPosition(inFlight: scrollInFlightY, reported: lastReportedScrollY, offset: Double(scrollView.contentOffset.y + scrollView.adjustedContentInset.top),
                                   zoomScale: Double(scrollView.zoomScale))
     }
 
     /// The position to keep: what the page reported; without that, the scroll view's offset when the
     /// scale is 1, and the top while it is not.
-    static func savedPosition(reported: Double?, offset: Double, zoomScale: Double) -> Double {
+    static func savedPosition(inFlight: Double? = nil, reported: Double?, offset: Double, zoomScale: Double) -> Double {
+        if let inFlight { return inFlight } // newer than the settled report, which can be late
         if let reported { return reported }
         return abs(zoomScale - 1) < 0.01 ? max(0, offset) : 0
     }
@@ -532,6 +610,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         onNavigationEvent?("commit")
         lastReportedScrollY = nil // the new document has not said where it is
+        scrollInFlightY = nil
         pagesCommitted += 1
         // The restore starts with the page, not when its last image has loaded: it tries again as the
         // page grows (PageHeightWatcher), so it lands as soon as the page is tall enough. Until then
@@ -569,6 +648,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         // restore's target, else what the wait stood in with, else the scroll view's offset) and
         // reload now.
         let target = restoreTarget
+        onNavigationEvent?("crash: restore target \(target.map { "\($0)" } ?? "none"), pending \(pendingScrollY.map { "\($0)" } ?? "none"), " + knownScrollYDescription)
         endPositionWait()
         cancelRestore()
         if let target { pendingScrollY = target }
@@ -608,19 +688,24 @@ private final class ScrollReporter: NSObject, WKScriptMessageHandler {
     static let script = """
     (function () {
       let quiet = 0;
+      const say = function (settled) {
+        try { window.webkit.messageHandlers.mdrScroll.postMessage([window.scrollY, settled]); } catch (e) {}
+      };
       const settle = function () {
         if (--quiet > 0) { requestAnimationFrame(settle); return; }
-        try { window.webkit.messageHandlers.mdrScroll.postMessage(window.scrollY); } catch (e) {}
+        say(1);
       };
       window.addEventListener("scroll", function () {
+        say(0);
         if (quiet <= 0) { quiet = 2; requestAnimationFrame(settle); } else { quiet = 2; }
       }, { passive: true });
     })();
     """
-    private let moved: (Double) -> Void
-    init(_ moved: @escaping (Double) -> Void) { self.moved = moved }
+    /// The position, and whether it has settled (no scroll event for two frames) or is the latest event's.
+    private let moved: (Double, Bool) -> Void
+    init(_ moved: @escaping (Double, Bool) -> Void) { self.moved = moved }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let y = message.body as? Double { moved(y) }
-        else if let n = message.body as? NSNumber { moved(n.doubleValue) }
+        guard let say = message.body as? [NSNumber], say.count == 2 else { return }
+        moved(say[0].doubleValue, say[1].boolValue)
     }
 }

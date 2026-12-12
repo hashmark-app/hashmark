@@ -263,9 +263,10 @@ jobs:
             xcodebuild test-without-building -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
             -resultBundlePath build/reader-shots.xcresult \
-            -only-testing:HashmarkiOSTests/ReaderTests/testReaderScreenshotsInLightAndDark
+            -only-testing:HashmarkiOSTests/ReaderTests/testReaderScreenshotsInLightAndDark \
+            -only-testing:HashmarkiOSTests/ReaderTests/testReaderScreenshotInLandscape
           ls -l build/reader-shots
-          test "$(find build/reader-shots -name '*.png' -size +1k | wc -l | tr -d ' ')" = 4
+          test "$(find build/reader-shots -name '*.png' -size +1k | wc -l | tr -d ' ')" = 5
 
       - name: Keep the reader screenshots
         if: ${{ !cancelled() }}

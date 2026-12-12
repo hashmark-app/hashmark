@@ -241,7 +241,7 @@ final class ReaderTests: XCTestCase {
             }, timeout: 5)
             print("RESTORE-FROM-COMMIT remote images \(on ? "on" : "off"): \(sinceCommit.joined(separator: " "))")
             if !reached {
-                print("RESTORE-POLL-LOG remote images \(on ? "on" : "off"): \(polls.joined(separator: " ")); restoring \(reader.isRestoringScroll), tries \(reader.restoreAttempts[reader.restoreToken] ?? 0)")
+                print("RESTORE-POLL-LOG remote images \(on ? "on" : "off"): \(polls.joined(separator: " ")); restoring \(reader.isRestoringScroll), tries \(reader.restoreAttempts[reader.restoreToken] ?? 0), looks \(reader.restoreLooks[reader.restoreToken] ?? 0)")
             }
             XCTAssertTrue(reached, "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY()); polls \(polls.joined(separator: " "))")
         }
@@ -307,7 +307,6 @@ final class ReaderTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         _ = page(reader, "window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY")
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        _ = page(reader, "window.scrollTo(0, 0); return window.scrollY")
         let heights = viewportHeights(reader)
         print("VIEWPORT-HEIGHTS \(heights) web view \(reader.webView.bounds.height) safe area \(reader.webView.safeAreaInsets)")
         XCTAssertEqual(heights.count, 1, "the viewport's height changed: \(heights)")
@@ -323,6 +322,10 @@ final class ReaderTests: XCTestCase {
         let insets = reader.webView.safeAreaInsets
         XCTAssertGreaterThan(insets.top, 0, "the test window has a top safe area")
         XCTAssertGreaterThan(insets.bottom, 0, "the test window has a bottom safe area")
+        // At the page's first layout (DOMContentLoaded), not after the insets had time to arrive.
+        let first = page(reader, "return window.mdrFirstPadding") as? [Double]
+        XCTAssertEqual(first?.first ?? -1, Double(insets.top), accuracy: 1, "the top padding was right at the first layout")
+        XCTAssertEqual(first?.last ?? -1, Double(insets.bottom), accuracy: 1, "the bottom padding was right at the first layout")
         let padding = page(reader, "const s = getComputedStyle(document.body); return [parseFloat(s.paddingTop), parseFloat(s.paddingBottom)]") as? [Double]
         XCTAssertEqual(padding?.first ?? -1, Double(insets.top), accuracy: 1, "top padding is the top inset")
         XCTAssertEqual(padding?.last ?? -1, Double(insets.bottom), accuracy: 1, "bottom padding is the bottom inset")
@@ -332,18 +335,26 @@ final class ReaderTests: XCTestCase {
         let end = page(reader, "const r = document.querySelector('#mdr-content').getBoundingClientRect(); return [r.top + window.scrollY, document.documentElement.scrollHeight - (r.bottom + window.scrollY)]") as? [Double]
         XCTAssertEqual(end?.first ?? -1, Double(insets.top), accuracy: 1, "content starts below the top inset")
         XCTAssertEqual(end?.last ?? -1, Double(insets.bottom), accuracy: 1, "content ends above the bottom inset")
+        // For the log only: when WebKit's own env() reaches the page (0 at the first check means it was late).
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, !(page(reader, "return window.mdrEnvArrived ?? null") is Double) { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        print("ENV-ARRIVAL env(safe-area-inset-top) was \(page(reader, "return window.mdrEnvFirst") ?? "?") at the first layout and reached the page \(page(reader, "return window.mdrEnvArrived ?? null") ?? "never (5 s)") ms after document start")
     }
+
+    private static let shotsMarkdown: String = {
+        let tick = "\u{60}"
+        let fence = tick + tick + tick
+        let filler = (1...40).map { "Paragraph \($0) of text, long enough to wrap onto a second line on a phone, with **bold**, *italic* and \(tick)code\(tick)." }
+        return "# Safe areas\n\nThe first line of the note.\n\n- one\n- two\n\n> A quotation.\n\n\(fence)swift\nlet a = 1\n\(fence)\n\n"
+            + filler.joined(separator: "\n\n") + "\n\nThe last line of the note.\n"
+    }()
 
     /// Light and dark screenshots of the reader's top and its end, to see that nothing sits under the
     /// notch, the navigation bar or the home indicator. Only when HASHMARK_READER_SHOTS names a folder.
     func testReaderScreenshotsInLightAndDark() throws {
         guard let folder = ProcessInfo.processInfo.environment["HASHMARK_READER_SHOTS"] else { throw XCTSkip("no screenshot folder") }
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let tick = "\u{60}"
-        let fence = tick + tick + tick
-        let filler = (1...40).map { "Paragraph \($0) of text, long enough to wrap onto a second line on a phone, with **bold**, *italic* and \(tick)code\(tick)." }
-        let reader = try showReader("# Safe areas\n\nThe first line of the note.\n\n- one\n- two\n\n> A quotation.\n\n\(fence)swift\nlet a = 1\n\(fence)\n\n"
-                                    + filler.joined(separator: "\n\n") + "\n\nThe last line of the note.\n")
+        let reader = try showReader(Self.shotsMarkdown)
         let window = try XCTUnwrap(reader.view.window)
         addTeardownBlock { window.overrideUserInterfaceStyle = .unspecified }
         func shoot(_ name: String) throws {
@@ -360,6 +371,35 @@ final class ReaderTests: XCTestCase {
             _ = page(reader, "window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY")
             try shoot("\(name)-end")
         }
+    }
+
+    /// The notch is at the side in landscape: one light screenshot, and the page's side padding is
+    /// at least the side insets (set from here when the device turns, whatever env() does).
+    func testReaderScreenshotInLandscape() throws {
+        guard let folder = ProcessInfo.processInfo.environment["HASHMARK_READER_SHOTS"] else { throw XCTSkip("no screenshot folder") }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let reader = try showReader(Self.shotsMarkdown)
+        let window = try XCTUnwrap(reader.view.window)
+        let scene = try XCTUnwrap(window.windowScene)
+        window.overrideUserInterfaceStyle = .light
+        addTeardownBlock {
+            window.overrideUserInterfaceStyle = .unspecified
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+        }
+        var refused: Error?
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { refused = $0 }
+        XCTAssertTrue(spin(until: { window.bounds.width > window.bounds.height }, timeout: 10), "the window turned to landscape: \(String(describing: refused))")
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let insets = reader.view.safeAreaInsets
+        let padding = page(reader, "const c = getComputedStyle(document.querySelector('#mdr-content')); return [parseFloat(c.paddingLeft), parseFloat(c.paddingRight), window.innerWidth]") as? [Double]
+        print("LANDSCAPE window \(window.bounds.size) insets \(insets) side padding \(String(describing: padding))")
+        XCTAssertGreaterThan(insets.left + insets.right, 0, "the notch side has an inset")
+        XCTAssertGreaterThanOrEqual((padding?.first ?? -1) + 1, Double(insets.left), "text clears the left inset")
+        XCTAssertGreaterThanOrEqual((padding?.dropFirst().first ?? -1) + 1, Double(insets.right), "text clears the right inset")
+        _ = page(reader, "window.scrollTo(0, 0); return window.scrollY")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: folder).appendingPathComponent("reader-light-landscape.png"))
     }
 
     // MARK: Keeping the position: cancellation and crashes
@@ -397,17 +437,18 @@ final class ReaderTests: XCTestCase {
         reader.beginRestore(to: 1_000_000)
         let token = reader.restoreToken
         XCTAssertTrue(reader.isRestoringScroll)
-        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreAttempts[token] ?? 0) >= 3 }, "it tries again as the page grows")
+        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreLooks[token] ?? 0) >= 3 }, "it tries again as the page grows")
 
         reader.scrollPanChanged(StubPan(.changed)) // not the start of a drag: nothing happens
         XCTAssertTrue(reader.isRestoringScroll)
         reader.scrollPanChanged(StubPan(.began))
         XCTAssertFalse(reader.isRestoringScroll, "a drag ends the restore")
-        let tries = reader.restoreAttempts[token] ?? 0
+        XCTAssertEqual(reader.restoreAttempts[token] ?? 0, 0, "it never scrolled: the position is past the end of the page")
+        let tries = reader.restoreLooks[token] ?? 0
 
         _ = page(reader, "window.scrollTo(0, 120); return window.scrollY")
         spin(for: 0.6)
-        XCTAssertEqual(reader.restoreAttempts[token], tries, "no more tries after the drag")
+        XCTAssertEqual(reader.restoreLooks[token], tries, "no more tries after the drag")
         let y = page(reader, "return window.scrollY") as? Double ?? -1
         XCTAssertEqual(y, 120, accuracy: 1, "the page stays where the reader put it")
     }
@@ -429,11 +470,11 @@ final class ReaderTests: XCTestCase {
         let reader = try tallReader()
         reader.beginRestore(to: 1_000_000)
         let older = reader.restoreToken
-        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreAttempts[older] ?? 0) >= 2 }, "the older restore is trying")
+        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreLooks[older] ?? 0) >= 2 }, "the older restore is trying")
 
         let loaded = reader.pagesLoaded
         reader.setLoadsRemoteImages(!previous) // a newer load while the older restore still runs
-        let tries = reader.restoreAttempts[older] ?? 0
+        let tries = reader.restoreLooks[older] ?? 0
         XCTAssertNotEqual(reader.restoreToken, older, "the older restore is over")
         XCTAssertFalse(reader.isRestoringScroll)
 
@@ -441,8 +482,8 @@ final class ReaderTests: XCTestCase {
         let newer = reader.restoreToken
         XCTAssertNotEqual(newer, older)
         XCTAssertTrue(reader.isRestoringScroll, "the newer load carries the position forward")
-        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreAttempts[newer] ?? 0) >= 2 }, "the newer restore is trying")
-        XCTAssertEqual(reader.restoreAttempts[older], tries, "the older restore made no more tries")
+        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreLooks[newer] ?? 0) >= 2 }, "the newer restore is trying")
+        XCTAssertEqual(reader.restoreLooks[older], tries, "the older restore made no more tries")
         reader.scrollPanChanged(StubPan(.began))
     }
 
@@ -487,6 +528,7 @@ final class ReaderTests: XCTestCase {
         growPage(reader, by: 4000)
         XCTAssertTrue(spin(until: { !reader.isRestoringScroll }, timeout: 5), "the restore ends once it reaches the position")
         assertAtTheReadingPosition(reader)
+        print("RESTORE-DIAG grows-late: scrolls issued \(reader.restoreAttempts[token] ?? 0), looks \(reader.restoreLooks[token] ?? 0)")
         XCTAssertLessThanOrEqual(reader.restoreAttempts[token] ?? 0, 4, "it tried when the height changed, not on a timer")
     }
 
@@ -554,6 +596,7 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(ReaderViewController.savedPosition(reported: nil, offset: 3000, zoomScale: 1), 3000)
         XCTAssertEqual(ReaderViewController.savedPosition(reported: nil, offset: 3000, zoomScale: 0.41), 0, "not 7313")
         XCTAssertEqual(ReaderViewController.savedPosition(reported: nil, offset: -90, zoomScale: 1), 0)
+        XCTAssertEqual(ReaderViewController.savedPosition(inFlight: 3000, reported: 0, offset: 3000, zoomScale: 1), 3000, "a late settled report does not win over the page's latest")
     }
 
     // MARK: Files beside the note
