@@ -11,10 +11,10 @@
 #     testFilesThumbnailIsRenderedNotPlainText): on the hosted VM WebKit's snapshot comes back
 #     empty (the extension then draws its plain-text fallback, as designed). They pass on the
 #     iOS 17.4 simulator on a Mac.
-# A failed test is retried up to twice (-retry-tests-on-failure): WebKit on these GPU-less VMs
-# now and then doesn't load a page in time (the iOS reader's page load missed once). A real
-# regression fails all three tries; a retried pass shows in the log.
-# Except the preview-only Find tests: never retried, and run 10 times in a step of their own.
+# Nothing is retried: a failure is a failure. The tests that used to need a retry on these
+# GPU-less VMs wait for the condition they check (a page laid out, highlights drawn, WebKit's
+# processes up), not for a fixed time, and run 10 times in steps of their own (the preview-only
+# Find tests, FindHighlightReloadTests, and the iOS reader and thumbnail tests that were flaky).
 # (Their first Find Next used to leave the match off screen now and then on this runner: the
 # page was laid out below the find bar only after WebKit had revealed the match. Fixed in
 # PreviewFindHost; these runs keep it fixed.)
@@ -72,7 +72,7 @@ jobs:
           xcodebuild test -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-unit.xcresult \
-            -only-testing:HashmarkTests -retry-tests-on-failure -test-iterations 3 \
+            -only-testing:HashmarkTests \
             -skip-testing:HashmarkTests/OpenPerformanceTests \
             -skip-testing:HashmarkTests/EndToEndTests \
             -skip-testing:HashmarkTests/QuickLookEndToEndTests \
@@ -147,6 +147,13 @@ jobs:
             -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode \
             -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyModeWithThePlainFindBar
 
+      - name: Find highlights after a reload, 10 runs, no retries
+        run: |
+          xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
+            -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+            -resultBundlePath build/mac-find-reload.xcresult -test-iterations 10 \
+            -only-testing:HashmarkTests/FindHighlightReloadTests
+
       - name: Mac end-to-end tests (the built app, real windows)
         run: |
           xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
@@ -205,9 +212,18 @@ jobs:
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
             -resultBundlePath build/ios-unit.xcresult \
-            -only-testing:HashmarkiOSTests -retry-tests-on-failure -test-iterations 3 \
+            -only-testing:HashmarkiOSTests \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailExtensionDrawsAPage \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailIsRenderedNotPlainText
+
+      - name: iOS reader and thumbnail tests that were flaky, 10 runs, no retries
+        run: |
+          xcodebuild test-without-building -project Hashmark.xcodeproj -scheme HashmarkiOS \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
+            -resultBundlePath build/ios-repeat.xcresult -test-iterations 10 \
+            -only-testing:HashmarkiOSTests/ReaderTests/testLoadRemoteImagesKeepsTheReadingPosition \
+            -only-testing:HashmarkiOSTests/ReaderTests/testVideoBesideTheNoteNeedsItsFolderThenPlays \
+            -only-testing:HashmarkiOSTests/ThumbnailMemoryTests/testSamplePageDrawsInkInBothAppearances
 
       - name: Keep the test results
         if: failure()

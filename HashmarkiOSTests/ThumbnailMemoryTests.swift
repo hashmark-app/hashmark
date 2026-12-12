@@ -1,6 +1,7 @@
 import HashmarkCore
 import QuickLookThumbnailing
 import UIKit
+import WebKit
 import XCTest
 
 /// The thumbnail page for a 1 MB file. The extension draws a short prefix and no equations.
@@ -100,7 +101,34 @@ final class ThumbnailMemoryTests: XCTestCase {
         XCTAssertFalse(traits.looksLikePlainTextGlyph, "plain-text glyph, not a rendered page: \(traits)")
     }
 
+    /// Draws one page and takes one snapshot, waiting as long as WebKit needs to start its web
+    /// content, GPU and networking processes. The snapshot helper gives up four seconds after it
+    /// starts loading, and the first page of a test process (or the first after another test tore
+    /// its web process down) can take longer than that to launch on a hosted runner. With the
+    /// processes up, the timed snapshots below measure drawing, not a cold start.
+    private func warmUpWebKit() {
+        final class Finish: NSObject, WKNavigationDelegate {
+            var onFinish: (() -> Void)?
+            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onFinish?() }
+            func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onFinish?() }
+            func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFinish?() }
+        }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 520))
+        let delegate = Finish()
+        webView.navigationDelegate = delegate
+        var finished = false
+        delegate.onFinish = { finished = true }
+        webView.loadHTMLString("<p>warm-up</p>", baseURL: nil)
+        let deadline = Date().addingTimeInterval(90)
+        while !finished && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        var shotTaken = false
+        webView.takeSnapshot(with: WKSnapshotConfiguration()) { _, _ in shotTaken = true }
+        while !shotTaken && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        XCTAssertTrue(finished && shotTaken, "WebKit started")
+    }
+
     func testSamplePageDrawsInkInBothAppearances() throws {
+        warmUpWebKit()
         let sample = "# Tidepool\n\n## Station notes\n\nA **high tide** at Kelp Point."
         let html = IOSQuickLookPage.html(markdown: sample, title: "Tidepool", eagerMathLimit: 0)
         for style in [UIUserInterfaceStyle.light, .dark] {
