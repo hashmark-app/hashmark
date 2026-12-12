@@ -31,8 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // (docs/cli-json.md).
         CLIServer.shared.start()
         #endif
-        // Services ▸ New Markdown Note from Selection calls `newMarkdownNoteFromSelection` here
-        // (Info.plist `NSServices`). Set before launch finishes: a service can launch the app.
+        // A Services request can launch the app, so install its provider before launch finishes.
         NSApp.servicesProvider = self
         LegacyMigration.run()
         OpenTrace.mark("migration")
@@ -121,8 +120,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func reportProblem(_ sender: Any?) { Support.reportProblem() }
     @objc func openGitHub(_ sender: Any?) { Support.openRepository() }
 
+    @objc func importDocuments(_ sender: Any?) { ImportCoordinator.chooseFiles() }
+
     @objc func openFolder(_ sender: Any?) {
         FolderOpener.chooseAndOpen()
+    }
+
+    @objc func newFromClipboard(_ sender: Any?) {
+        let pb = NSPasteboard.general
+        // Same rules as paste (steps 5-8). Nil means the plain text already wins.
+        let text = MarkdownTextView.markdownFromRichPasteboard(pb, snifferEnabled: MarkdownTextView.markdownSnifferEnabled)
+            ?? pb.string(forType: .string)
+        guard let text, !text.isEmpty else { NSSound.beep(); return }
+        SelectionService.openNote(with: text)
     }
 
     @objc func installCommandLineTool(_ sender: Any?) { CLIInstaller.install() }
@@ -150,6 +160,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         if menuItem.action == #selector(installCommandLineTool(_:)) { return CLIInstaller.validateInstall(menuItem) }
         if menuItem.action == #selector(uninstallCommandLineTool(_:)) { return CLIInstaller.validateUninstall(menuItem) }
+        if menuItem.action == #selector(newFromClipboard(_:)) {
+            // `types` only. Reading string/data here raises the pasteboard privacy alert.
+            return NSPasteboard.general.availableType(from: [.string, .html, .rtf]) != nil
+        }
         return true
     }
 
@@ -329,12 +343,16 @@ final class DocumentController: NSDocumentController {
     /// A folder opens its README (or first Markdown file) with the Files sidebar.
     override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
                                completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void) {
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue,
-           url.pathExtension.isEmpty || url.pathExtension.lowercased() != "textbundle" {
+        switch ImportRoute.open(url) {
+        case .convert:
+            ImportCoordinator.start(url, display: displayDocument) { completionHandler($0, false, $1) }
+        case .pages:
+            ImportCoordinator.showPagesNote()
+            completionHandler(nil, false, CocoaError(.userCancelled))
+        case .folder:
             FolderOpener.open(url) { completionHandler($0, false, nil) }
-            return
+        case .existing:
+            super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
         }
-        super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
     }
 }

@@ -19,10 +19,13 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Write in Editor, Split, Preview, or Live. Live hides Markdown syntax except on the line you are editing.
 - GitHub Flavored Markdown: tables, task lists, footnotes, alerts, and emoji. Syntax-highlighted code, LaTeX math, and Mermaid diagrams.
 - Paste a screenshot and it is saved next to the document. Paste from a web page, Notes, Pages, or a spreadsheet and get clean Markdown.
+- Paste an AI answer with ⌘V, or start a note with **File ▸ New from Clipboard**. **Edit ▸ Copy As** copies rich text or HTML. **Copy for AI** copies the Markdown source and shows its estimated token count.
+- **File ▸ Import…** turns PDFs, Word (.docx) files, unprotected EPUBs, rich text, saved web pages, and images into new, unsaved Markdown tabs.
 - Edit tables in the preview. Focus mode, typewriter scrolling, word count, reading time, and word goals.
 - Vim key bindings and a command palette (⇧⌘P). Outline sidebar, folder browser, and search across files.
 - Quick Look and Finder thumbnails for `.md` files. Print, share, or export to PDF or HTML.
-- Services ▸ New Markdown Note from Selection, Spotlight search of the files you open, and Shortcuts actions (render HTML, outline, word count, open a file).
+- In apps that support macOS Services, select text and choose **Copy as Rich Text**, **Convert to Markdown**, or **New Markdown Note from Selection**. A browser selection can become a note with headings and links.
+- Spotlight search of the files you open, and Shortcuts actions (render HTML, outline, word count, open a file).
 - Opens untrusted files safely. A document cannot run code, and it loads nothing from the web unless you turn on remote images.
 
 **iPhone and iPad**
@@ -243,6 +246,8 @@ scripts/measure-lazy.sh <prose.md> <code.md>
 HASHMARK_SELFTEST=live-reload HASHMARK_SELFTEST_OUT=/tmp/hashmark-selftest \
   build/DerivedData/Build/Products/Debug/Hashmark.app/Contents/MacOS/Hashmark
 ```
+
+The UI tests need the app and the test runner signed by the same team. The app is sandboxed, and the sandbox lets it read a file the runner wrote to its own container only when both carry one Team ID, which ad-hoc signing does not. Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your team. Without it the UI tests skip with that instruction instead of failing to launch. The shipping sandbox is unchanged.
 
 Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` for xcodebuild) makes `WindowIntegrationTests` write window snapshots there.
 

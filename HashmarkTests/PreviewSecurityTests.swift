@@ -18,6 +18,20 @@ final class PreviewSecurityTests: XCTestCase {
         server = nil
     }
 
+    func testImportDoesNotFetchRemoteImagesOrScripts() throws {
+        let html = """
+        <p>Offline article</p><img src="\(server.base)/photo"><script src="\(server.base)/script"></script>
+        """
+        for (ext, data) in [("html", Data(html.utf8)), ("webarchive", makeWebArchive(html: html, url: server.base))] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
+            try data.write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+            XCTAssertTrue(try Importer.importFile(at: url).get().markdown.contains("Offline article"))
+        }
+        spin(for: 0.5)
+        XCTAssertTrue(server.requests.isEmpty)
+    }
+
     private func payloadMarkdown(_ b: String) -> String {
         """
         # Hostile document

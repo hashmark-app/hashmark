@@ -22,3 +22,24 @@ enum TerminalTip {
         !hasFile && isEmpty && !installed && !isDismissed(in: defaults)
     }
 }
+
+/// Claim once when a genuinely empty document window first appears. Prewarmed windows don't count.
+enum ImportTip {
+    static let retired = Notification.Name("HashmarkImportTipRetired")
+    static func isRetired(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: "ImportTipRetired")
+    }
+
+    static func claim(_ defaults: UserDefaults = .standard) -> Bool {
+        let count = defaults.integer(forKey: "ImportTipWindows")
+        guard count < 3, !isRetired(defaults) else { return false }
+        defaults.set(count + 1, forKey: "ImportTipWindows")
+        return true
+    }
+
+    static func retire(_ defaults: UserDefaults = .standard) {
+        guard !isRetired(defaults) else { return }
+        defaults.set(true, forKey: "ImportTipRetired")
+        NotificationCenter.default.post(name: retired, object: nil)
+    }
+}
