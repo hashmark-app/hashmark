@@ -45,11 +45,11 @@ final class ThumbnailProvider: QLThumbnailProvider {
         )
         let size = request.maximumSize
         let scale = request.scale
-        let answer = ThumbnailDeadline(deadline: 10) { image in handler(image, nil) }
-        // Whatever the snapshot is doing (WebKit still launching, a page that never commits),
-        // Files gets an answer by the deadline, counted from the request: the plain-text fallback.
-        DispatchQueue.main.asyncAfter(deadline: .now() + answer.deadline) {
-            answer.finish(Self.reply(image: nil, markdown: markdown, size: size))
+        // Whatever the snapshot is doing (WebKit still launching, a page that never commits), Files gets
+        // an answer by the deadline, counted from the request: the plain-text fallback. The deadline's own
+        // answer is "no image", which is turned into that fallback here (it used to be sent as no reply at all).
+        let answer = ThumbnailDeadline<QLThumbnailReply>(deadline: 10) { reply in
+            handler(reply ?? Self.reply(image: nil, markdown: markdown, size: size), nil)
         }
         DispatchQueue.main.async {
             IOSQuickLookPage.snapshot(html: html, size: size, scale: scale, appearance: .light) { image in
