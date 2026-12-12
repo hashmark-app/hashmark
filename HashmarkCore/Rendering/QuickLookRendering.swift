@@ -29,6 +29,18 @@ public enum QuickLookHTML {
         return (html, attachments)
     }
 
+    /// What the Finder extension returns for a file. `PreviewProvider.providePreview` makes exactly this
+    /// call, so tests drive the same path: read the file, decode it, render with Show Front Matter.
+    public static func preview(forFileAt url: URL, settings: SharedSettings = .shared) throws
+        -> (title: String, html: String, attachments: [String: Attachment]) {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let markdown = try TextDecoding.decode(data)
+        let (html, attachments) = build(markdown: markdown, title: url.lastPathComponent,
+                                        directory: url.deletingLastPathComponent(),
+                                        showFrontMatter: settings.showFrontMatter, fileURL: url)
+        return (url.lastPathComponent, html, attachments)
+    }
+
     private static let imageSource = try! NSRegularExpression(pattern: #"(<img\b[^>]*?\ssrc=")([^"]*)(")"#)
 
     /// Relative images next to the document become attachments referenced as `cid:`.
