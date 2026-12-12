@@ -61,6 +61,26 @@ final class ThumbnailMemoryTests: XCTestCase {
         XCTAssertEqual(try IOSQuickLookPage.markdownStart(of: short, characters: 2_000), "# Short café")
     }
 
+    /// A long file's start that is cut short ends on a line, and a code fence open at the cut is closed.
+    func testALongFilesStartEndsOnALineAndClosesACodeFence() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let fence = String(repeating: "\u{60}", count: 3)
+        let code = (1...400).map { "let value\($0) = \($0) // a line of code" }
+        let url = dir.appendingPathComponent("fenced.md")
+        try Data(("# Code\n\n" + fence + "swift\n" + code.joined(separator: "\n") + "\n" + fence + "\n").utf8).write(to: url)
+        let start = try IOSQuickLookPage.markdownStart(of: url, characters: 2_000)
+        XCTAssertLessThanOrEqual(start.count, 2_000 + 4)
+        XCTAssertTrue(start.hasSuffix("\n" + fence), "the open fence is closed")
+        let inside = start.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(3).dropLast()
+        XCTAssertFalse(inside.isEmpty)
+        for (index, line) in inside.enumerated() {
+            XCTAssertEqual(String(line), code[index], "every line of code is whole")
+        }
+        XCTAssertTrue(IOSQuickLookPage.html(markdown: start, title: "fenced", eagerMathLimit: 0).contains("<pre"), "it renders as a code block")
+    }
+
     /// The image Files would show: the thumbnail extension's snapshot of the rendered page.
     func testFilesThumbnailIsRenderedNotPlainText() throws {
         let markdown = """

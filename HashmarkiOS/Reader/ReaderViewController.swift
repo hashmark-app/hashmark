@@ -272,11 +272,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
             self.lastRestoreAnswer = (got, answer?.last as? String ?? "")
             if abs(got - y) <= 2, abs(self.pageScrollY - y) <= 2 {
                 // Reached, by the page's script and by the scroll view (the page can be taller in the
-                // script than in the scroll view for a moment, and the scroll view wins): from here the
-                // page shows where the reader is. A page hidden for the
-                // restore is shown once the scroll view has the position too (what is drawn).
-                self.endRestore(revealing: false)
-                self.revealWhenScrollViewReaches(y)
+                // script than in the scroll view for a moment, and the scroll view wins). The page can
+                // still bounce back for a frame while it lays out what made it tall enough, so the
+                // restore is done only when the position holds after two frames of the page.
+                self.confirmRestore(token: token, at: y)
             } else if self.restoreAnotherStep {
                 self.restoreStep(token: token) // the height changed while this try was out
             } else if self.restoreFinishedLoading, abs(got - y) > 2 {
@@ -284,6 +283,23 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
                 // that is known to make it taller, so show it where it is. The restore goes on (a late
                 // change in height still gets the reader's position).
                 self.revealPage("heightStopped")
+            }
+        }
+    }
+
+    /// The position was reached: it must hold after the page has drawn twice (a layout pass that
+    /// follows the growth can put the page back for a frame). If it does not, the restore goes on.
+    /// The 150 ms timer only guards a page that never draws (hidden), so it cannot hold the restore up.
+    private func confirmRestore(token: Int, at y: Double) {
+        let script = "await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); setTimeout(r, 150); }); return window.scrollY;"
+        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, token == self.restoreToken, self.restoreTarget != nil else { return }
+            let got = (try? result.get()) as? Double ?? -1
+            if abs(got - y) <= 2, abs(self.pageScrollY - y) <= 2 {
+                self.endRestore(revealing: false)
+                self.revealWhenScrollViewReaches(y)
+            } else {
+                self.restoreStep(token: token) // it bounced: put it back and look again
             }
         }
     }
@@ -395,8 +411,16 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// has, the scroll view's offset, only while the zoom scale is 1 (while it is changing the offset
     /// divided by it is not a position in the page), and the top otherwise.
     private var knownScrollY: Double {
-        if let y = lastReportedScrollY { return y }
-        return abs(webView.scrollView.zoomScale - 1) < 0.01 ? pageScrollY : 0
+        let scrollView = webView.scrollView
+        return Self.savedPosition(reported: lastReportedScrollY, offset: Double(scrollView.contentOffset.y + scrollView.adjustedContentInset.top),
+                                  zoomScale: Double(scrollView.zoomScale))
+    }
+
+    /// The position to keep: what the page reported; without that, the scroll view's offset when the
+    /// scale is 1, and the top while it is not.
+    static func savedPosition(reported: Double?, offset: Double, zoomScale: Double) -> Double {
+        if let reported { return reported }
+        return abs(zoomScale - 1) < 0.01 ? max(0, offset) : 0
     }
 
     private var pageScrollY: Double {

@@ -22,7 +22,29 @@ public enum IOSQuickLookPage {
         defer { try? handle.close() }
         let data = try handle.read(upToCount: limit) ?? Data()
         let isWhole = try data.count < limit || (handle.read(upToCount: 1) ?? Data()).isEmpty
-        return String(decodeStart(data, isWhole: isWhole).prefix(characters))
+        let text = decodeStart(data, isWhole: isWhole)
+        let start = String(text.prefix(characters))
+        return start.count < text.count || !isWhole ? tidyCut(start, limit: characters) : start
+    }
+
+    /// A start that was cut short ends on a line (when a line break comes in its second half: a
+    /// huge single line is left as cut), and a code fence that was open at the cut is closed, so
+    /// the icon shows a code block and not the rest of the page swallowed by an unclosed fence.
+    static func tidyCut(_ start: String, limit: Int) -> String {
+        var slice = start
+        if let newline = slice.lastIndex(of: "\n"), slice.distance(from: slice.startIndex, to: newline) > limit / 2 {
+            slice = String(slice[..<newline])
+        }
+        var open: String?
+        for line in slice.split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.drop(while: { $0 == " " })
+            for marker in ["\u{60}\u{60}\u{60}", "~~~"] where trimmed.hasPrefix(marker) {
+                if let current = open { if current == marker { open = nil } } else { open = marker }
+                break
+            }
+        }
+        if let open { slice += "\n" + open }
+        return slice
     }
 
     /// `data` decoded like the reader decodes a file. A cut-off start is first trimmed to a
