@@ -136,7 +136,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         // The keyboard shortcuts (⌘S, ⌘1–3) reach the document even before anything is tapped.
-        if !editor.isFirstResponder { becomeFirstResponder() }
+        if TestHooks.caretAtEnd, isDocumentOpen, mode.showsEditor { editor.becomeFirstResponder() } // see TestHooks
+        else if !editor.isFirstResponder { becomeFirstResponder() }
     }
 
     override var canBecomeFirstResponder: Bool { true }

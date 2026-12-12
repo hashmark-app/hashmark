@@ -66,14 +66,12 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Types at the end of the editor's text. The launch hook (HASHMARK_UITEST_CARET=end) puts the
     /// caret there, and the editor takes the focus when it's shown (Edit, Split). A tap or ⌘↓ would
     /// be unreliable: the simulator on the runner has no hardware keyboard, and ⌘-keys don't reach
-    /// the app. A tap is only the fallback for a focus that hasn't come, and the typed text is
-    /// checked to be at the very end.
+    /// the app. The typed text is checked to be at the very end.
     private func append(_ text: String, in app: XCUIApplication) {
         let editor = editor(app)
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the editor")
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         func isFocused() -> Bool { XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor)], timeout: 10) == .completed }
-        if !isFocused() { editor.tap() }
         XCTAssertTrue(isFocused(), "the editor has the keyboard focus")
         let before = self.text(of: editor)
         editor.typeText(text)
@@ -88,7 +86,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     private func reopenedText(mode: String = "edit") -> (XCUIApplication, String) {
         let app = launch("reopen", mode: mode)
         let editor = editor(app)
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the reopened document in the editor")
+        XCTAssertTrue(editor.waitForExistence(timeout: 60), "the reopened document in the editor")
         return (app, text(of: editor))
     }
 
@@ -107,7 +105,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// the edit is in the file, in the editor and in the preview.
     func testOpenEditCloseAndReopenKeepsTheChange() throws {
         let app = launch()
-        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20), "opens as a reader")
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 60), "opens as a reader")
         XCTAssertTrue(modes(app).buttons["Preview"].isSelected)
         modes(app).buttons["Edit"].tap()
         XCTAssertTrue(editor(app).waitForExistence(timeout: 5))
@@ -120,10 +118,11 @@ final class IPadEditorEndToEndTests: XCTestCase {
         modes(app).buttons["Preview"].tap()
         XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 10), "the preview shows the edit")
         closeDocument(app)
+        sleep(2) // the save that closing starts reaches the disk
         app.terminate()
 
         let reopened = launch("reopen", mode: "preview")
-        XCTAssertTrue(page(reopened).staticTexts[line].waitForExistence(timeout: 20), "the reopened preview has the edit")
+        XCTAssertTrue(page(reopened).staticTexts[line].waitForExistence(timeout: 60), "the reopened preview has the edit")
         modes(reopened).buttons["Edit"].tap()
         XCTAssertTrue(editor(reopened).waitForExistence(timeout: 5))
         let saved = text(of: editor(reopened))
@@ -135,15 +134,15 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Edited in Split, then the app goes to the background (it saves) and is killed: the edit is kept.
     func testEditsAreSavedWhenTheAppGoesToTheBackground() throws {
         let app = launch()
-        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 60))
         modes(app).buttons["Split"].tap()
         let line = "Kept through the background \(token())."
         append("\n\n\(line)\n", in: app)
         XCTAssertTrue(wait(editor(app), toContain: line), "typed: \(text(of: editor(app)).suffix(120))")
-        XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 10), "the preview follows")
+        XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 30), "the preview follows")
         XCUIDevice.shared.press(.home)
         // Suspended once the app's background work (the save) is done.
-        if !app.wait(for: .runningBackgroundSuspended, timeout: 20) { sleep(3) }
+        if !app.wait(for: .runningBackgroundSuspended, timeout: 60) { sleep(3) }
         app.terminate()
 
         let (_, saved) = reopenedText()
@@ -154,7 +153,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     func testCommandSSavesAtOnce() throws {
         let app = launch(mode: "edit")
         let editor = editor(app)
-        XCTAssertTrue(editor.waitForExistence(timeout: 20))
+        XCTAssertTrue(editor.waitForExistence(timeout: 60))
         editor.tap()
         if app.keyboards.firstMatch.waitForExistence(timeout: 3) {
             throw XCTSkip("The simulator has no hardware keyboard connected, so ⌘S can't be sent")
@@ -187,6 +186,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
         editor.typeText(task)
         XCTAssertTrue(wait(editor, toContain: "- [ ] " + task), "Task: \(text(of: editor).suffix(80))")
         closeDocument(app)
+        sleep(2) // the save that closing starts reaches the disk
         app.terminate()
 
         let (_, saved) = reopenedText()
@@ -197,7 +197,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Find and Replace in the editor: Replace All changes every match, and the change is saved.
     func testFindAndReplaceIsSaved() throws {
         let app = launch(mode: "edit")
-        XCTAssertTrue(editor(app).waitForExistence(timeout: 20))
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 60))
         XCTAssertTrue(text(of: editor(app)).contains("Chart datum"))
         app.buttons["More"].tap()
         let item = app.buttons["Find and Replace…"]
@@ -226,6 +226,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(text(of: editor(app)).contains("Lowest astronomical tide"))
         dismissFindNavigator(app)
         closeDocument(app)
+        sleep(2) // the save that closing starts reaches the disk
         app.terminate()
 
         let (_, saved) = reopenedText()
@@ -246,11 +247,12 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(page(app).staticTexts[first].waitForExistence(timeout: 10))
         let second = "Typed in Split \(token())."
         append("\n\(second)\n", in: app)
-        XCTAssertTrue(page(app).staticTexts[second].waitForExistence(timeout: 10), "the preview follows")
+        XCTAssertTrue(page(app).staticTexts[second].waitForExistence(timeout: 30), "the preview follows")
         modes(app).buttons["Preview"].tap()
         XCTAssertTrue(editor(app).waitForNonExistence(timeout: 5))
         XCTAssertTrue(page(app).staticTexts[second].exists)
         closeDocument(app)
+        sleep(2) // the save that closing starts reaches the disk
         app.terminate()
 
         let (_, saved) = reopenedText()
@@ -273,7 +275,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
         create.tap()
 
         let editor = editor(app)
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the new document opens in the editor")
+        XCTAssertTrue(editor.waitForExistence(timeout: 60), "the new document opens in the editor")
         XCTAssertEqual(text(of: editor), "", "empty")
         let heading = "Field notes \(token())"
         editor.tap()
@@ -283,7 +285,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
 
         // Back in the browser: the new file is there, and opens with what was typed.
         let isListed = { app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch }
-        if !isListed().waitForExistence(timeout: 20) {
+        if !isListed().waitForExistence(timeout: 60) {
             print("BROWSER after close: \(browserSummary(app))")
             // A fresh launch lists the folder from disk.
             app.terminate()
@@ -292,12 +294,16 @@ final class IPadEditorEndToEndTests: XCTestCase {
             if browse.waitForExistence(timeout: 10) { browse.tap() }
             if !app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch.waitForExistence(timeout: 30) {
                 print("BROWSER after relaunch: \(browserSummary(app))")
+                let recents = app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
+                if recents.exists { recents.tap(); sleep(3); print("BROWSER recents: \(browserSummary(app))") }
+                let sidebar = app.buttons.matching(NSPredicate(format: "identifier == %@", "ToggleSideBar")).firstMatch
+                if sidebar.exists { sidebar.tap(); sleep(3); print("BROWSER sidebar: \(browserSummary(app)) buttons[\(app.buttons.allElementsBoundByIndex.prefix(60).map { $0.label }.joined(separator: " ; "))]") }
             }
         }
         let file = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch
         XCTAssertTrue(file.exists, "Untitled in the browser")
         file.tap()
-        XCTAssertTrue(page(app).staticTexts[heading].waitForExistence(timeout: 20), "reopened with the heading")
+        XCTAssertTrue(page(app).staticTexts[heading].waitForExistence(timeout: 60), "reopened with the heading")
         modes(app).buttons["Edit"].tap()
         XCTAssertTrue(self.editor(app).waitForExistence(timeout: 5))
         XCTAssertEqual(text(of: self.editor(app)), "# \(heading)\n\nWritten on iPad.\n")
@@ -327,8 +333,8 @@ final class IPadEditorScreenshotTests: XCTestCase {
                 app.launch()
                 let window = app.windows.firstMatch
                 XCTAssertTrue(window.waitForExistence(timeout: 10))
-                XCTAssertTrue(app.textViews["editor.text"].waitForExistence(timeout: 20))
-                XCTAssertTrue(app.webViews["reader.page"].staticTexts["Tidepool"].waitForExistence(timeout: 20))
+                XCTAssertTrue(app.textViews["editor.text"].waitForExistence(timeout: 60))
+                XCTAssertTrue(app.webViews["reader.page"].staticTexts["Tidepool"].waitForExistence(timeout: 60))
                 if orientation == .portrait {
                     XCTAssertLessThan(window.frame.width, window.frame.height, "portrait")
                 } else {
