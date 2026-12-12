@@ -151,6 +151,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         document.currentText = { editor.text }
         editor.isEditable = true
         isDocumentOpen = true
+        updateMoreMenu()
         render()
         if TestHooks.caretAtEnd {
             editor.selectedRange = NSRange(location: (editor.text ?? "").utf16.count, length: 0)
@@ -162,9 +163,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     // MARK: Bar items
 
     private lazy var moreItem: UIBarButtonItem = {
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
-            UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.menuItems() ?? []) },
-        ]))
+        // A plain menu, rebuilt when what it shows changes (updateMoreMenu): it appears at once,
+        // with no placeholder while a deferred menu is asked for its items.
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: self.menuItems()))
         more.accessibilityLabel = L10n.text("More")
         return more
     }()
@@ -205,6 +206,11 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
             modeControl.selectedSegmentIndex = mode.rawValue
             navigationItem.rightBarButtonItems = [moreItem, outlineItem, modeItem]
         }
+    }
+
+    /// The More menu shows Find and Replace once a document is open, and the remote-images state.
+    private func updateMoreMenu() {
+        moreItem.menu = UIMenu(children: menuItems())
     }
 
     private func menuItems() -> [UIMenuElement] {
@@ -461,6 +467,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     /// Turns Load Remote Images on or off; the page reloads where it was.
     func setLoadsRemoteImages(_ on: Bool) {
         ReaderSettings.loadsRemoteImages = on
+        updateMoreMenu()
         loadPage()
     }
 
