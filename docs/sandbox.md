@@ -17,6 +17,7 @@ direct download (the Direct configuration) is the one copy of the app that isn't
 | `com.apple.security.print` | File ▸ Print. Without it the sandbox blocks the print system and the print panel never opens (`HashmarkUITests.testEditPreviewTaskToggleUndoSaveAndPrint`). |
 | `com.apple.security.network.client` | WebKit's content process checks this entitlement before it starts, the same reason the thumbnail extension has it. It is also what *View ▸ Load Remote Images & Video* uses. The preview CSP still blocks script, frames, and connections; remote images load only when that menu is on. |
 | `com.apple.security.network.server` | Incoming only. The preview security tests bind `RecordingHTTPServer` on 127.0.0.1; without this key its port stays 0 and those tests cannot run in the sandboxed host. The shipping app never calls `NWListener`. App Review may ask this to be Debug-only; it is on in both configurations because the entitlements file is one file. |
+| `com.apple.security.application-groups` | Shares the Show Front Matter preference with the Quick Look extension via `UserDefaults(suiteName:)`. The group identifier is `$(TeamIdentifierPrefix)com.toddw.Hashmark`; ad-hoc builds without a team prefix fall back to `UserDefaults.standard`. |
 
 Not included, and why:
 
@@ -25,7 +26,7 @@ Not included, and why:
 - No `files.bookmarks.document-scope`. Images are stored beside the file, not inside a package, so the folder bookmark is the matching scope.
 - `com.apple.security.files.user-selected.executable` is absent (defaults off). Hashmark does not launch user-selected tools.
 
-Quick Look and the thumbnail extension already had their own sandbox entitlements. Those files were not changed.
+Quick Look and the thumbnail extension have their own sandbox entitlements (read-only file access). Quick Look also has the app group above, for Show Front Matter.
 
 ## Document types and Services in 1.2
 
@@ -85,7 +86,7 @@ fresh grant) starts the bookmark for the file or any folder above it and reads a
 **Unchanged:** Save and Save As (NSDocument), live reload (the open file's grant covers
 in-place writes, atomic saves and delete + recreate), Export as PDF and HTML (save panels),
 Print, Services (pasteboard text), Spotlight indexing, Shortcuts (Shortcuts hands over a
-security-scoped URL), and the Quick Look and thumbnail extensions (already sandboxed).
+security-scoped URL), and the Quick Look and thumbnail extensions (sandboxed on their own).
 
 ## The `hashmark` command and `hashmark mcp`
 
@@ -98,7 +99,7 @@ the files it's given. Release builds don't embed `Contents/Helpers/hashmark`
 **The direct download** carries the full command. It is the `Direct` configuration in
 `project.yml`: Release, plus the embedded tool and the app's listener for it
 (`HASHMARK_DIRECT`), signed with Developer ID and notarized by `scripts/release-direct.sh`, and
-installed from GitHub Releases or with `brew install --cask hashmark-app/tap/hashmark`.
+installed from GitHub Releases or with `brew install --cask shipyard-media/tap/hashmark`.
 
 | | App Store (`Release`) | Direct download (`Direct`) |
 | --- | --- | --- |

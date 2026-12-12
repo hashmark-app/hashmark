@@ -17,14 +17,28 @@ public enum QuickLookHTML {
 
     /// - Parameter inlineImages: embed local images as `data:` URLs (thumbnails) instead of `cid:` attachments.
     public static func build(markdown: String, title: String, directory: URL?,
+                      showFrontMatter: Bool = false, fileURL: URL? = nil,
                       inlineImages: Bool = false) -> (html: String, attachments: [String: Attachment]) {
-        var body = MarkdownRenderer.render(markdown).html
+        var body = MarkdownRenderer.render(markdown, options: RenderOptions(showFrontMatter: showFrontMatter),
+                                           fileURL: fileURL).html
         var attachments: [String: Attachment] = [:]
         if let directory {
             body = attachImages(in: body, directory: directory, attachments: &attachments, inline: inlineImages)
         }
         let html = PreviewTemplate.html(allowRemoteImages: false, body: body, title: title, quickLook: true)
         return (html, attachments)
+    }
+
+    /// What the Finder extension returns for a file. `PreviewProvider.providePreview` makes exactly this
+    /// call, so tests drive the same path: read the file, decode it, render with Show Front Matter.
+    public static func preview(forFileAt url: URL, settings: SharedSettings = .shared) throws
+        -> (title: String, html: String, attachments: [String: Attachment]) {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let markdown = try TextDecoding.decode(data)
+        let (html, attachments) = build(markdown: markdown, title: url.lastPathComponent,
+                                        directory: url.deletingLastPathComponent(),
+                                        showFrontMatter: settings.showFrontMatter, fileURL: url)
+        return (url.lastPathComponent, html, attachments)
     }
 
     private static let imageSource = try! NSRegularExpression(pattern: #"(<img\b[^>]*?\ssrc=")([^"]*)(")"#)

@@ -19,11 +19,11 @@ The full `hashmark` tool described here comes with the **direct download** of Ha
 with Developer ID and notarized, outside the App Store:
 
 ```sh
-brew install --cask hashmark-app/tap/hashmark
+brew install --cask shipyard-media/tap/hashmark
 ```
 
 Homebrew links `hashmark` into its `bin` folder. Or download `Hashmark.dmg` from
-[GitHub Releases](https://github.com/hashmark-app/hashmark/releases), drag Hashmark to
+[GitHub Releases](https://github.com/shipyard-media/hashmark/releases), drag Hashmark to
 Applications, open it, and choose Hashmark ▸ Install Command Line Tool…, which links
 `/usr/local/bin/hashmark` to the tool inside the app (`Contents/Helpers/hashmark`, so it updates
 with the app; macOS asks for an administrator password). If you installed the launcher script

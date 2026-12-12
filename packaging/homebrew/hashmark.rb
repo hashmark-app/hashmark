@@ -1,12 +1,12 @@
-# Draft of Casks/hashmark.rb in hashmark-app/homebrew-tap:
-#   brew install --cask hashmark-app/tap/hashmark
+# Draft of Casks/hashmark.rb in shipyard-media/homebrew-tap:
+#   brew install --cask shipyard-media/tap/hashmark
 # version and sha256 are set for each release (release.yml, or the tap's own workflow).
 cask "hashmark" do
   version "1.0.0"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  url "https://github.com/hashmark-app/hashmark/releases/download/v#{version}/Hashmark.dmg",
-      verified: "github.com/hashmark-app/hashmark/"
+  url "https://github.com/shipyard-media/hashmark/releases/download/v#{version}/Hashmark.dmg",
+      verified: "github.com/shipyard-media/hashmark/"
   name "Hashmark"
   desc "Markdown editor and reader with a command-line tool"
   homepage "https://hashmarkmd.com/"

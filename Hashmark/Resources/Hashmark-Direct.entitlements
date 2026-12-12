@@ -6,5 +6,10 @@
 	     `hashmark` command can hand the app any file, folder or PDF path (docs/sandbox.md).
 	     The hardened runtime is on, with no exceptions. The Quick Look and thumbnail
 	     extensions keep their own sandboxed entitlements. -->
+	<!-- Shared preferences with the Quick Look extension (Show Front Matter). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(TeamIdentifierPrefix)com.toddw.Hashmark</string>
+	</array>
 </dict>
 </plist>
