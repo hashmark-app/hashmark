@@ -18,5 +18,10 @@
 	<!-- File > Print: the sandbox blocks the print system without it. -->
 	<key>com.apple.security.print</key>
 	<true/>
+	<!-- Shared preferences with the Quick Look extension (Show Front Matter). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(TeamIdentifierPrefix)com.toddw.Hashmark</string>
+	</array>
 </dict>
 </plist>

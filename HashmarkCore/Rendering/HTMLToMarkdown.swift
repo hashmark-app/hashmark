@@ -6,6 +6,15 @@ import SwiftSoup
 public enum HTMLToMarkdown {
     public static let maxDepth = 80
     public static let maxInputBytes = 4 * 1024 * 1024
+    public static let maxImportBytes = 32 * 1024 * 1024
+
+    public enum ConversionFailure: Error, Equatable, Sendable {
+        case inputTooLarge
+        case empty
+        case parseError
+    }
+
+    public typealias ConversionResult = Result<String, ConversionFailure>
 
     /// Tags that make clipboard HTML worth converting. Code editors put plain
     /// `<div><span style=…>` HTML on the clipboard; that pastes as plain text instead.
@@ -25,6 +34,19 @@ public enum HTMLToMarkdown {
     public static func convert(_ html: String) -> String? {
         guard html.utf8.count <= maxInputBytes,
               let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else { return nil }
+        return convertBody(body)
+    }
+
+    public static func convertForImport(_ html: String) -> ConversionResult {
+        guard html.utf8.count <= maxImportBytes else { return .failure(.inputTooLarge) }
+        guard let document = try? SwiftSoup.parseBodyFragment(html), let body = document.body() else {
+            return .failure(.parseError)
+        }
+        guard let result = convertBody(body) else { return .failure(.empty) }
+        return .success(result)
+    }
+
+    static func convertBody(_ body: Element) -> String? {
         var converter = Converter()
         let markdown = converter.blocks(of: body, depth: 0)
         let cleaned = markdown.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
@@ -41,13 +63,26 @@ public enum HTMLToMarkdown {
         static let ignored: Set<String> = ["script", "style", "head", "title", "meta", "link", "noscript", "template",
                                            "iframe", "object", "embed", "svg", "math", "button", "input", "select", "textarea"]
 
+        static let wrapperTags: Set<String> = ["b", "strong", "span", "font", "em", "i", "u"]
+
+        /// `<br>` becomes a two-space hard break. Two in a row mean a paragraph break, a break at
+        /// either end of a block means nothing, and the space after a break is layout.
+        static func tidyBreaks(_ text: String) -> String {
+            text.replacingOccurrences(of: #"(?: {2}\n ?){2,}"#, with: "\n\n", options: .regularExpression)
+                .replacingOccurrences(of: #"( {2}\n) +"#, with: "$1", options: .regularExpression)
+        }
+
+        private func hasBlockChild(_ element: Element) -> Bool {
+            element.children().array().contains { Self.blockTags.contains($0.tagNameNormal()) }
+        }
+
         /// Block-level markdown for an element's children.
         mutating func blocks(of element: Element, depth: Int) -> String {
             guard depth < HTMLToMarkdown.maxDepth else { return escape(collapse((try? element.text()) ?? "")) + "\n\n" }
             var out = ""
             var inline = ""
             func flush() {
-                let text = inline.trimmingCharacters(in: .whitespaces)
+                let text = Self.tidyBreaks(inline).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty { out += text + "\n\n" }
                 inline = ""
             }
@@ -62,6 +97,11 @@ public enum HTMLToMarkdown {
                 if Self.blockTags.contains(tag) {
                     flush()
                     out += block(child, tag: tag, depth: depth + 1)
+                } else if Self.wrapperTags.contains(tag), hasBlockChild(child) {
+                    // Google Docs wraps the whole selection in `<b style="font-weight:normal">`.
+                    // An inline wrapper around blocks is only a container: convert what is inside.
+                    flush()
+                    out += blocks(of: child, depth: depth + 1)
                 } else {
                     inline += self.inline(child, depth: depth + 1)
                 }
@@ -74,7 +114,8 @@ public enum HTMLToMarkdown {
             switch tag {
             case "h1", "h2", "h3", "h4", "h5", "h6":
                 let level = Int(String(tag.last!)) ?? 1
-                let text = inlineChildren(element, depth: depth).trimmingCharacters(in: .whitespaces)
+                let text = Self.tidyBreaks(inlineChildren(element, depth: depth)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "  \n", with: " ")
                 return text.isEmpty ? "" : String(repeating: "#", count: level) + " " + text + "\n\n"
             case "ul", "ol":
                 return list(element, ordered: tag == "ol", depth: depth, indent: "") + "\n"
@@ -101,35 +142,88 @@ public enum HTMLToMarkdown {
             }
         }
 
+        static let structuralBlockTags: Set<String> = ["pre", "blockquote", "table", "hr"]
+
         mutating func list(_ element: Element, ordered: Bool, depth: Int, indent: String, single: Bool = false) -> String {
             var out = ""
             var number = Int((try? element.attr("start")) ?? "") ?? 1
             let items = single ? [element] : element.children().array().filter { $0.tagNameNormal() == "li" }
             for item in items {
                 let marker = ordered ? "\(number). " : "- "
+                let continuation = indent + String(repeating: " ", count: marker.count)
                 number += 1
-                var text = ""
-                var nested = ""
+                var parts: [ListItemPart] = []
                 for node in item.getChildNodes() {
-                    if let element = node as? Element, ["ul", "ol"].contains(element.tagNameNormal()) {
-                        nested += list(element, ordered: element.tagNameNormal() == "ol", depth: depth + 1,
-                                       indent: indent + String(repeating: " ", count: marker.count))
-                    } else if let element = node as? Element, Self.blockTags.contains(element.tagNameNormal()) {
-                        text += " " + blocks(of: element, depth: depth + 1).trimmingCharacters(in: .whitespacesAndNewlines)
-                            .replacingOccurrences(of: "\n\n", with: " ")
-                    } else if let element = node as? Element {
-                        text += inline(element, depth: depth + 1)
+                    if let el = node as? Element {
+                        let tag = el.tagNameNormal()
+                        if Self.ignored.contains(tag) { continue }
+                        if ["ul", "ol"].contains(tag) {
+                            parts.append(.nested(list(el, ordered: tag == "ol", depth: depth + 1, indent: continuation)))
+                        } else if Self.structuralBlockTags.contains(tag) {
+                            parts.append(.block(block(el, tag: tag, depth: depth + 1)))
+                        } else if Self.blockTags.contains(tag) {
+                            if hasStructuralDescendant(el) {
+                                parts.append(.block(blocks(of: el, depth: depth + 1)))
+                            } else {
+                                parts.append(.inline(inlineChildren(el, depth: depth + 1)))
+                            }
+                        } else {
+                            parts.append(.inline(self.inline(el, depth: depth + 1)))
+                        }
                     } else if let textNode = node as? TextNode {
-                        text += escape(collapse(textNode.getWholeText()))
+                        parts.append(.inline(escape(collapse(textNode.getWholeText()))))
                     }
                 }
-                var line = text.trimmingCharacters(in: .whitespaces)
+                var firstLine = ""
+                var trailing = ""
+                var seenBlock = false
+                for part in parts {
+                    switch part {
+                    case .inline(let text):
+                        if seenBlock {
+                            let trimmed = text.trimmingCharacters(in: .whitespaces)
+                            if !trimmed.isEmpty {
+                                trailing += "\n\n" + continuation + trimmed
+                            }
+                        } else {
+                            firstLine += text
+                        }
+                    case .block(let md):
+                        seenBlock = true
+                        let trimmed = md.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { continue }
+                        let indented = trimmed.split(separator: "\n", omittingEmptySubsequences: false)
+                            .map { $0.isEmpty ? "" : continuation + $0 }.joined(separator: "\n")
+                        trailing += "\n\n" + indented
+                    case .nested(let md):
+                        seenBlock = true
+                        let trimmed = md.trimmingCharacters(in: .newlines)
+                        if !trimmed.isEmpty { trailing += "\n" + trimmed }
+                    }
+                }
+                var line = Self.tidyBreaks(firstLine).trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "\n", with: "\n" + continuation)
                 if let checkbox = try? item.select("> input[type=checkbox]").first() {
                     line = (checkbox.hasAttr("checked") ? "[x] " : "[ ] ") + line
                 }
-                out += indent + marker + line + "\n" + nested
+                out += indent + marker + line + trailing + "\n"
             }
             return out
+        }
+
+        private func hasStructuralDescendant(_ element: Element) -> Bool {
+            for child in element.children().array() {
+                let tag = child.tagNameNormal()
+                if Self.structuralBlockTags.contains(tag) || ["ul", "ol"].contains(tag) { return true }
+                if hasStructuralDescendant(child) { return true }
+            }
+            return false
+        }
+
+        private enum ListItemPart {
+            case inline(String)
+            case block(String)
+            case nested(String)
         }
 
         mutating func inlineChildren(_ element: Element, depth: Int) -> String {
@@ -152,14 +246,21 @@ public enum HTMLToMarkdown {
                 return lead + marker + trimmed + marker + trail
             }
             switch tag {
-            case "strong", "b": return wrap("**")
+            case "strong", "b":
+                // `<b style="font-weight:normal">` is how Google Docs marks its container, not bold text.
+                let style = ((try? element.attr("style")) ?? "").lowercased().replacingOccurrences(of: " ", with: "")
+                if style.contains("font-weight:normal") || style.contains("font-weight:400") {
+                    return inlineChildren(element, depth: depth)
+                }
+                return wrap("**")
             case "em", "i", "cite": return wrap("_")
             case "del", "s", "strike": return wrap("~~")
             case "code", "kbd", "samp", "tt":
                 let text = collapse(wholeText(element))
                 let fence = text.contains("`") ? "``" : "`"
                 return fence + text + fence
-            case "br": return "\\\n"
+            // A hard break is two trailing spaces: a backslash would show as a stray `\` in the editor.
+            case "br": return "  \n"
             case "a":
                 let text = inlineChildren(element, depth: depth).trimmingCharacters(in: .whitespaces)
                 guard let href = safeURL((try? element.attr("href")) ?? ""), !href.hasPrefix("#") else { return text }
@@ -218,13 +319,18 @@ public enum HTMLToMarkdown {
         }
     }
 
-    // MARK: RTF
+    // MARK: RTF / Attributed String
 
     /// RTF (TextEdit, Pages, Word) → markdown: bold, italic, links, headings (larger text) and lists.
     public static func convert(rtf data: Data) -> String? {
         guard data.count <= maxInputBytes,
-              let attributed = NSAttributedString(rtf: data, documentAttributes: nil), attributed.length > 0,
-              !isMostlyMonospaced(attributed) else { return nil } // code from an IDE: paste as text
+              let attributed = NSAttributedString(rtf: data, documentAttributes: nil), attributed.length > 0 else { return nil }
+        return convert(attributed: attributed)
+    }
+
+    /// Attributed string → markdown. Used by the RTF paste path and the .doc/.rtfd importers.
+    public static func convert(attributed: NSAttributedString) -> String? {
+        guard attributed.length > 0, !isMostlyMonospaced(attributed) else { return nil }
         let ns = attributed.string as NSString
         let bodySize = mostCommonFontSize(attributed)
         var lines: [String] = []
@@ -272,6 +378,13 @@ public enum HTMLToMarkdown {
         text = text.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
+    }
+
+    public static func convertForImport(attributed: NSAttributedString) -> ConversionResult {
+        guard attributed.length > 0 else { return .failure(.empty) }
+        guard !isMostlyMonospaced(attributed) else { return .failure(.empty) }
+        guard let result = convert(attributed: attributed) else { return .failure(.empty) }
+        return .success(result)
     }
 
     private static func isMostlyMonospaced(_ text: NSAttributedString) -> Bool {

@@ -8,6 +8,7 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        try UITestSigning.requireSameTeam()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("mdr-a11y-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
@@ -92,8 +93,12 @@ final class AccessibilityAuditUITests: XCTestCase {
     func testEmptyWindowTerminalTipLightAndDark() throws {
         for appearance in ["light", "dark"] {
             launch(appearance: appearance)
-            let tip = app.buttons["terminalTip"]
-            XCTAssertTrue(tip.waitForExistence(timeout: 15), "the tip in an empty \(appearance) window")
+            // The first empty windows offer the import tip ("Drop a PDF or Word file here…") in the
+            // same place; once that is retired the terminal tip shows. Either is the tip.
+            let terminalTip = app.buttons["terminalTip"]
+            let importTip = app.staticTexts["importTip"]
+            XCTAssertTrue(terminalTip.waitForExistence(timeout: 15) || importTip.exists, "the tip in an empty \(appearance) window")
+            let tip = terminalTip.exists ? terminalTip : importTip
             XCTAssertTrue(app.buttons["terminalTipClose"].exists, "a close button beside it")
             try audit("terminal-tip-\(appearance)")
             if appearance == "dark" {
@@ -105,7 +110,8 @@ final class AccessibilityAuditUITests: XCTestCase {
                 app.typeKey("n", modifierFlags: .command)
                 expectation(for: NSPredicate(format: "count > %d", documents), evaluatedWith: app.tabs)
                 waitForExpectations(timeout: 10)
-                XCTAssertFalse(app.buttons["terminalTip"].waitForExistence(timeout: 3), "closed for good")
+                _ = tip.waitForExistence(timeout: 3)
+                XCTAssertFalse(terminalTip.exists || importTip.exists, "closed for good")
             }
             app.terminate()
         }

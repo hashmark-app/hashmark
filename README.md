@@ -4,11 +4,9 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 
 [hashmarkmd.com](https://hashmarkmd.com)
 
-<!-- The App Store listing is not live yet. When it is, put its URL in href and uncomment:
-<a href="APP_STORE_URL">
+<a href="https://apps.apple.com/us/app/hashmark-markdown-editor/id6841666913">
   <img src="docs/images/app-store-badge.svg" alt="Download on the App Store" height="40">
 </a>
--->
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
@@ -21,10 +19,13 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Write in Editor, Split, Preview, or Live. Live hides Markdown syntax except on the line you are editing.
 - GitHub Flavored Markdown: tables, task lists, footnotes, alerts, and emoji. Syntax-highlighted code, LaTeX math, and Mermaid diagrams.
 - Paste a screenshot and it is saved next to the document. Paste from a web page, Notes, Pages, or a spreadsheet and get clean Markdown.
+- Paste an AI answer with ⌘V, or start a note with **File ▸ New from Clipboard**. **Edit ▸ Copy As** copies rich text or HTML. **Copy for AI** copies the Markdown source and shows its estimated token count.
+- **File ▸ Import…** turns PDFs, Word (.docx) files, unprotected EPUBs, rich text, saved web pages, and images into new, unsaved Markdown tabs.
 - Edit tables in the preview. Focus mode, typewriter scrolling, word count, reading time, and word goals.
 - Vim key bindings and a command palette (⇧⌘P). Outline sidebar, folder browser, and search across files.
 - Quick Look and Finder thumbnails for `.md` files. Print, share, or export to PDF or HTML.
-- Services ▸ New Markdown Note from Selection, Spotlight search of the files you open, and Shortcuts actions (render HTML, outline, word count, open a file).
+- In apps that support macOS Services, select text and choose **Copy as Rich Text**, **Convert to Markdown**, or **New Markdown Note from Selection**. A browser selection can become a note with headings and links.
+- Spotlight search of the files you open, and Shortcuts actions (render HTML, outline, word count, open a file).
 - Opens untrusted files safely. A document cannot run code, and it loads nothing from the web unless you turn on remote images.
 
 **iPhone and iPad**
@@ -33,7 +34,7 @@ A native Markdown editor for Mac, a reader for iPhone and iPad, and a `hashmark`
 - Files shows a rendered thumbnail of each note.
 - VoiceOver reads headings with their level, and math as words. Links open in your browser. Images from the web load only if you turn them on.
 
-**Command line** (the full tool comes with the direct download: `brew install --cask hashmark-app/tap/hashmark`, or `Hashmark.dmg` from [GitHub Releases](https://github.com/hashmark-app/hashmark/releases). The App Store app can't include it, since the sandbox rules it out; with that app, a small `hashmark` launcher that opens files is at [hashmarkmd.com/cli](https://hashmarkmd.com/cli). See [Getting the command](docs/cli-json.md#getting-the-command))
+**Command line** (the full tool comes with the direct download: `brew install --cask shipyard-media/tap/hashmark`, or `Hashmark.dmg` from [GitHub Releases](https://github.com/shipyard-media/hashmark/releases). The App Store app can't include it, since the sandbox rules it out; with that app, a small `hashmark` launcher that opens files is at [hashmarkmd.com/cli](https://hashmarkmd.com/cli). See [Getting the command](docs/cli-json.md#getting-the-command))
 - `hashmark file.md` opens a file. `hashmark --json` prints stats, headings, HTML, or a terminal rendering as JSON.
 - `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Only the export tools write files: each writes to the path you give it and never replaces an existing file unless the call passes `overwrite: true`. Setup, including this Claude Desktop snippet, is in [docs/cli-json.md](docs/cli-json.md).
 
@@ -103,11 +104,11 @@ No tracking, no account, no analytics. Hashmark makes no network request of its 
 The full `hashmark` tool comes with the direct download of Hashmark (Developer ID, notarized):
 
 ```sh
-brew install --cask hashmark-app/tap/hashmark
+brew install --cask shipyard-media/tap/hashmark
 ```
 
 Homebrew links the command for you. From `Hashmark.dmg` on
-[GitHub Releases](https://github.com/hashmark-app/hashmark/releases), drag Hashmark to
+[GitHub Releases](https://github.com/shipyard-media/hashmark/releases), drag Hashmark to
 Applications, then Hashmark ▸ Install Command Line Tool… adds `/usr/local/bin/hashmark` (a link
 to the tool inside the app; macOS asks for an administrator password), and Hashmark ▸ Uninstall
 Command Line Tool… removes it. The App Store app can't include the tool (see
@@ -245,6 +246,8 @@ scripts/measure-lazy.sh <prose.md> <code.md>
 HASHMARK_SELFTEST=live-reload HASHMARK_SELFTEST_OUT=/tmp/hashmark-selftest \
   build/DerivedData/Build/Products/Debug/Hashmark.app/Contents/MacOS/Hashmark
 ```
+
+The UI tests need the app and the test runner signed by the same team. The app is sandboxed, and the sandbox lets it read a file the runner wrote to its own container only when both carry one Team ID, which ad-hoc signing does not. Copy `Config/Signing.local.xcconfig.example` to `Config/Signing.local.xcconfig` and set your team. Without it the UI tests skip with that instruction instead of failing to launch. The shipping sandbox is unchanged.
 
 Setting `HASHMARK_SNAPSHOTS=/some/folder` (as `TEST_RUNNER_HASHMARK_SNAPSHOTS` for xcodebuild) makes `WindowIntegrationTests` write window snapshots there.
 

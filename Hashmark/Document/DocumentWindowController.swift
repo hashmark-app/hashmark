@@ -78,9 +78,21 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: "ShowSidebar") }
     }
 
+    /// Show Front Matter lives in the app group so the Quick Look extension follows it. Test runs
+    /// keep it in their isolated `UserDefaults.standard` (TestDefaults) and never touch the group.
+    private static let frontMatterStore = TestDefaults.isActive ? SharedSettings(defaults: .standard) : SharedSettings.shared
+
+    /// Carries a setting saved before the app group existed (the app's own domain) over, once.
+    private static let frontMatterMigrated: Void = {
+        if !frontMatterStore.showFrontMatter, UserDefaults.standard.bool(forKey: "ShowFrontMatter") {
+            frontMatterStore.showFrontMatter = true
+        }
+    }()
+
     static var showFrontMatter: Bool {
-        get { UserDefaults.standard.bool(forKey: "ShowFrontMatter") }
+        get { _ = frontMatterMigrated; return frontMatterStore.showFrontMatter }
         set {
+            frontMatterStore.showFrontMatter = newValue
             UserDefaults.standard.set(newValue, forKey: "ShowFrontMatter")
             NotificationCenter.default.post(name: .renderSettingsChanged, object: nil)
         }
@@ -161,6 +173,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
+    private var showsImportTip = false
+    private lazy var importTipLabel: NSTextField = {
+        let label = NSTextField(labelWithString: L10n.text("Drop a PDF or Word file here to import it as Markdown"))
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .secondaryLabelColor
+        label.setAccessibilityIdentifier("importTip")
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
+
     /// In a window with no file and no text yet: a quiet link to hashmarkmd.com/cli, closed for good.
     private lazy var terminalTip: NSStackView = {
         let title = L10n.text("Live in the terminal? Set up the hashmark command.")
@@ -181,7 +203,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         close.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
         close.toolTip = L10n.text("Hide this tip")
         close.setAccessibilityIdentifier("terminalTipClose")
-        let stack = NSStackView(views: [link, close])
+        let stack = NSStackView(views: [link, importTipLabel, close])
         stack.spacing = 4
         stack.isHidden = true
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -295,6 +317,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         editorScrollView.contentView.postsBoundsChangedNotifications = true
         editorScrollView.postsFrameChangedNotifications = true
         let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(updateTerminalTip), name: ImportTip.retired, object: nil)
         center.addObserver(self, selector: #selector(editorDidScroll(_:)), name: NSView.boundsDidChangeNotification,
                            object: editorScrollView.contentView)
         center.addObserver(self, selector: #selector(editorFrameChanged(_:)), name: NSView.frameDidChangeNotification,
@@ -341,13 +364,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
         preview.onOpenDocument = Self.open
         preview.onTableMessage = { [weak self] message in self?.handleTable(message) }
-        (preview.webView as? PreviewWebView)?.onDropFiles = { [weak self] files in
-            // Inserted where the editor's caret is (at the end in preview-only mode).
-            guard let self else { return }
-            if self.viewMode == .preview {
-                self.textView.setSelectedRange(NSRange(location: (self.textView.string as NSString).length, length: 0))
+        (preview.webView as? PreviewWebView)?.onDrop = { [weak self] board in
+            guard let self else { return false }
+            return self.handleImportDrop(board, preview: true) { files in
+                if self.viewMode == .preview {
+                    self.textView.setSelectedRange(NSRange(location: (self.textView.string as NSString).length, length: 0))
+                }
+                self.textView.insertFiles(files)
             }
-            self.textView.insertFiles(files)
         }
         preview.documentDirectory = documentDirectoryURL
         if isPreviewLoaded { preview.webView.pageZoom = AppSettings.fontSize / 14 }
@@ -383,6 +407,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     func windowWillClose(_ notification: Notification) {
+        importProgress?.cancel()
+        // The preview's finder doesn't retain its client, and AppKit's find indicator updates it
+        // on a delayed timer: detach the client before it goes, or that timer can message a
+        // freed object (a crash seen in CI: -[NSTextFinder client] from
+        // -[NSTextFinderIndicatorManager _delayedUpdate], after a window with a find closed).
+        previewFinder?.cancelFindIndicator()
+        previewFinder?.setValue(nil, forKey: "client")
         liveReload.stop()
         if let sidebarItem { AppSettings.showSidebar = !sidebarItem.isCollapsed }
     }
@@ -496,6 +527,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func textDidChange(_ notification: Notification) {
         guard !isApplyingDocumentText else { return }
+        dismissPasteNote()
         markdownDocument?.editorDidChangeText(textView.string)
         if terminalTipInstalled, !terminalTip.isHidden { updateTerminalTip() }
         scheduleRender(immediately: false)
@@ -549,7 +581,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let textGeneration = highlighter.textGeneration
         let options = renderOptions
         guard !hasShownRender else {
-            MarkdownRenderer.renderInBackground(textView.string, options: options) { [weak self] rendered in
+            MarkdownRenderer.renderInBackground(textView.string, options: options, fileURL: markdownDocument?.fileURL) { [weak self] rendered in
                 DispatchQueue.main.async { self?.wholeRenderFinished(rendered, generation: generation, textGeneration: textGeneration, options: options) }
             }
             return
@@ -883,9 +915,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     /// for it (its symbol image is slow to load on a fresh launch).
     private var terminalTipInstalled = false
 
-    private func updateTerminalTip() {
-        let shows = TerminalTip.shows(hasFile: markdownDocument?.fileURL != nil,
-                                      isEmpty: (textView.textStorage?.length ?? 0) == 0)
+    @objc private func updateTerminalTip() {
+        let empty = isEmptyForImport
+        let offerImport = showsImportTip && !ImportTip.isRetired()
+        let shows = empty && (offerImport || TerminalTip.shows(hasFile: false, isEmpty: true))
         if shows, !terminalTipInstalled, savedLabel.superview === statusBar, vimPositionLabel.superview === statusBar {
             terminalTipInstalled = true
             statusBar.addSubview(terminalTip)
@@ -899,6 +932,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
             ])
         }
         guard terminalTipInstalled else { return }
+        terminalTip.arrangedSubviews.first?.isHidden = offerImport
+        importTipLabel.isHidden = !offerImport
         terminalTip.isHidden = !shows
     }
 
@@ -908,6 +943,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     @objc func closeTerminalTip(_ sender: Any?) {
+        if showsImportTip && !ImportTip.isRetired() {
+            ImportTip.retire()
+            return
+        }
         TerminalTip.dismiss()
         terminalTip.isHidden = true
     }
@@ -1019,7 +1058,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         // anything else is set up.
         CATransaction.flush()
         OpenTrace.mark("window shown")
+        if !windowShown, isEmptyForImport { showsImportTip = ImportTip.claim() }
         windowShown = true
+        updateTerminalTip()
         if previewContentInserted { OpenTrace.mark("preview content shown") }
         stagedRender?.startWhole()
         if let diagrams = diagramsAfterFirstFrame {
@@ -1130,7 +1171,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
     // MARK: Status bar
 
     private func makeMainContainer() -> NSView {
-        let container = NSView()
+        let container = DocumentDropView()
+        container.controller = self
+        container.registerForDraggedTypes([.fileURL, .URL])
         let content = splitViewController.view
         content.translatesAutoresizingMaskIntoConstraints = false
         statusBar.translatesAutoresizingMaskIntoConstraints = false
@@ -1237,7 +1280,32 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         }
     }
 
+    private(set) var importProgress: Progress?
+    var isEmptyForImport: Bool {
+        guard let doc = markdownDocument else { return false }
+        return doc.fileURL == nil && doc.importedName == nil && textView.string.isEmpty && !doc.isDocumentEdited
+    }
+
+    func beginImport(_ progress: Progress, title: String) {
+        importProgress = progress
+        textView.isEditable = false
+        setImportStatus(title)
+    }
+
+    func setImportStatus(_ title: String) {
+        savedLabel.stringValue = title
+        savedLabel.toolTip = title
+    }
+
+    func endImport() {
+        importProgress = nil
+        textView.isEditable = true
+        savedLabel.toolTip = nil
+        updateSavedLabel(edited: false)
+    }
+
     private func updateSavedLabel(edited: Bool) {
+        guard importProgress == nil else { return }
         if markdownDocument?.fileURL == nil {
             savedLabel.stringValue = L10n.text("Not saved")
         } else if markdownDocument?.isDeletedFromDisk == true {
@@ -1275,6 +1343,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
 
     func textViewDidChangeSelection(_ notification: Notification) {
         if OpenTrace.enabled { OpenTrace.logWall("editor selection \(NSStringFromRange(textView.selectedRange()))") }
+        // The paste moves the caret before the note exists, so this does not dismiss the note it shows.
+        if pasteNote != nil { dismissPasteNote() }
         updateStatusBar()
         updateWordCountLabel()
         textView.updateFocusDimming()
@@ -1427,6 +1497,101 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         window?.makeFirstResponder(textView)
         textView.perform(actions[index], with: nil)
     }
+
+    // MARK: Copy As
+
+    private var markdownForCopy: (text: String, isWholeDocument: Bool) {
+        let selection = textView.selectedRange()
+        if selection.length > 0 {
+            return ((textView.string as NSString).substring(with: selection), false)
+        }
+        return (textView.string, true)
+    }
+
+    @objc func copyAsRichText(_ sender: Any?) {
+        let (markdown, whole) = markdownForCopy
+        guard !markdown.isEmpty else { return }
+        let directory = documentDirectoryURL
+        if markdown.utf8.count > 1_000_000 {
+            showPasteNote(L10n.text("Preparing…"), duration: 0)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let html = RichTextExport.html(markdown: markdown, baseDirectory: directory)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    let output = RichTextExport.output(markdown: markdown, html: html)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
+                    let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
+                    self.showPasteNote(note, duration: 3)
+                }
+            }
+        } else {
+            let output = RichTextExport.export(markdown: markdown, baseDirectory: directory)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([RichTextExport.pasteboardItem(from: output)])
+            let note = whole ? L10n.text("Copied the whole document as Rich Text") : L10n.text("Copied as Rich Text")
+            showPasteNote(note, duration: 3)
+        }
+    }
+
+    @objc func copyAsHTML(_ sender: Any?) {
+        let (markdown, whole) = markdownForCopy
+        guard !markdown.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(RichTextExport.html(markdown: markdown, baseDirectory: documentDirectoryURL), forType: .string)
+        let note = whole ? L10n.text("Copied the whole document as HTML") : L10n.text("Copied as HTML")
+        showPasteNote(note, duration: 3)
+    }
+
+    @objc func copyForAI(_ sender: Any?) {
+        let markdown = markdownForCopy.text
+        guard !markdown.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(markdown, forType: .string)
+        let estimate = TokenEstimate(markdown)
+        let chars = estimate.characters.formatted()
+        let tokens = estimate.approximateTokens.formatted()
+        let note = L10n.format("Copied for AI · %@ characters · about %@ tokens", chars, tokens)
+        showPasteNote(note, duration: 4)
+    }
+
+    func showPasteNote(_ text: String, duration: TimeInterval) {
+        pasteNote?.dismiss()
+        let note = PasteNote(text: text, duration: duration, in: statusBar)
+        pasteNote = note
+    }
+
+    func showConvertedPasteNote(pastedRange: NSRange, plainText: String?) {
+        pasteNote?.dismiss()
+        let undo: (() -> Void)? = plainText.map { plain in
+            { [weak self] in
+                guard let self else { return }
+                let ns = self.textView.string as NSString
+                // The range is the converted Markdown, not insertBlock's padding. Drop it if
+                // the text has changed out from under the note.
+                guard pastedRange.location >= 0, NSMaxRange(pastedRange) <= ns.length else { return }
+                // One undoable edit. "Paste as plain text" is the action name, so the menu reads
+                // "Undo Paste as Plain Text".
+                self.textView.replace(pastedRange, with: plain, actionName: L10n.text("Paste as plain text"))
+                self.textView.setSelectedRange(NSRange(location: pastedRange.location + (plain as NSString).length, length: 0))
+            }
+        }
+        let note = PasteNote(text: L10n.text("Converted to Markdown"), duration: 6, in: statusBar, undoAction: undo)
+        pasteNote = note
+    }
+
+    func dismissPasteNote() {
+        pasteNote?.dismiss()
+        pasteNote = nil
+    }
+
+    /// A click outside the note (and outside the editor, which already dismisses on selection change).
+    func dismissPasteNoteOnClick(in view: NSView?) {
+        guard pasteNote != nil, pasteNote?.contains(view) != true else { return }
+        dismissPasteNote()
+    }
+
+    private(set) var pasteNote: PasteNote?
 
     // MARK: Export
 
@@ -1702,6 +1867,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         case #selector(selectPreviewTheme(_:)):
             menuItem.state = (menuItem.representedObject as? String) == AppSettings.previewThemeID ? .on : .off
             return true
+        case #selector(copyAsRichText(_:)), #selector(copyAsHTML(_:)), #selector(copyForAI(_:)):
+            return !textView.string.isEmpty
         case #selector(performFindPanelAction(_:)):
             if editorHasFocus { return textView.validateMenuItem(menuItem) }
             guard let action = NSTextFinder.Action(rawValue: menuItem.tag), viewMode.showsPreview else { return false }
@@ -1905,6 +2072,21 @@ private final class ProgressStrip: NSView {
 /// be recalculated. AppKit asks every time a window joins a tab group, for every window in
 /// the group: ~14–22 ms per document opened, almost all of it for windows nobody tabs through.
 final class DocumentWindow: NSWindow {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53,
+           let controller = windowController as? DocumentWindowController, controller.importProgress != nil {
+            controller.markdownDocument?.close()
+            return
+        }
+        // Spec 5.3: the paste note goes away when the person clicks elsewhere. The note's own
+        // Undo click is excluded so the button can run.
+        if event.type == .leftMouseDown, let controller = windowController as? DocumentWindowController {
+            let hit = contentView?.hitTest(event.locationInWindow)
+            controller.dismissPasteNoteOnClick(in: hit)
+        }
+        super.sendEvent(event)
+    }
+
     private var keyViewLoopIsStale = false
 
     override func recalculateKeyViewLoop() {

@@ -104,6 +104,14 @@ final class MarkdownDocument: NSDocument {
         mainController?.documentTextWasReplaced()
     }
 
+    var importedName: String?
+
+    override func prepareSavePanel(_ savePanel: NSSavePanel) -> Bool {
+        guard mainController?.importProgress == nil, super.prepareSavePanel(savePanel) else { return false }
+        if fileURL == nil, let importedName { savePanel.nameFieldStringValue = importedName }
+        return true
+    }
+
     // MARK: Reading & writing
 
     /// Saving keeps a file's own name: COMMIT_EDITMSG, README or notes.txt opened as Markdown

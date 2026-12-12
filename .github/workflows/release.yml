@@ -1,6 +1,6 @@
 # The direct download, on a version tag (v1.0.0, …): unit tests, then scripts/release-direct.sh
 # (archive, Developer ID signing, Hashmark.dmg, notarization, stapling, Gatekeeper checks), then a
-# GitHub Release with Hashmark.dmg and its SHA-256, then the cask in hashmark-app/homebrew-tap
+# GitHub Release with Hashmark.dmg and its SHA-256, then the cask in shipyard-media/homebrew-tap
 # (only when the TAP_TOKEN secret is set; the tap also updates itself from the latest release).
 #
 # Secrets: DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD, KEYCHAIN_PASSWORD,
@@ -104,7 +104,7 @@ jobs:
         run: |
           cd build/direct-release
           sha=$(cut -d' ' -f1 Hashmark.dmg.sha256)
-          printf 'Hashmark %s for macOS 14 or later, signed with Developer ID and notarized.\n\nInstall with Homebrew: `brew install --cask hashmark-app/tap/hashmark`, or open Hashmark.dmg and drag Hashmark to Applications.\n\nSHA-256 of Hashmark.dmg: `%s`\n' \
+          printf 'Hashmark %s for macOS 14 or later, signed with Developer ID and notarized.\n\nInstall with Homebrew: `brew install --cask shipyard-media/tap/hashmark`, or open Hashmark.dmg and drag Hashmark to Applications.\n\nSHA-256 of Hashmark.dmg: `%s`\n' \
             "${TAG#v}" "$sha" > notes.md
           gh release create "$TAG" Hashmark.dmg Hashmark.dmg.sha256 \
             --repo "$GITHUB_REPOSITORY" --title "Hashmark ${TAG#v}" --notes-file notes.md --verify-tag
@@ -119,7 +119,7 @@ jobs:
             echo "No TAP_TOKEN secret: the cask bump is skipped (the tap updates itself from the latest release)."
           fi
 
-      - name: Bump the cask in hashmark-app/homebrew-tap
+      - name: Bump the cask in shipyard-media/homebrew-tap
         # Only with a TAP_TOKEN secret (a token that can push to the tap).
         if: steps.tap.outputs.present == 'true'
         env:
@@ -129,7 +129,7 @@ jobs:
           sha=$(cut -d' ' -f1 build/direct-release/Hashmark.dmg.sha256)
           gh auth setup-git
           tap="$RUNNER_TEMP/homebrew-tap"
-          gh repo clone hashmark-app/homebrew-tap "$tap" -- --depth 1
+          gh repo clone shipyard-media/homebrew-tap "$tap" -- --depth 1
           mkdir -p "$tap/Casks"
           cask="$tap/Casks/hashmark.rb"
           [ -f "$cask" ] || cp packaging/homebrew/hashmark.rb "$cask"

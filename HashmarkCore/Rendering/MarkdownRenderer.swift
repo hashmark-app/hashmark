@@ -57,38 +57,30 @@ public enum MarkdownRenderer {
     /// Registers the GFM extensions with cmark (once).
     static var ensureExtensionsRegistered: Void { registerOnce }
 
-    public static func render(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
+    public static func render(_ markdown: String, options: RenderOptions = RenderOptions(),
+                               fileURL: URL? = nil) -> RenderedMarkdown {
         let preprocessed = MarkdownPreprocessor.process(markdown)
         let (rawHTML, taskLines) = renderUnsanitized(preprocessed.source)
         let output = HTMLSanitizer.sanitizeDocument(rawHTML, taskLines: taskLines, preprocessed: preprocessed,
                                                     eagerMathLimit: options.eagerMathLimit)
-        // Front matter lines are always blanked before parsing (so they never render as
-        // markdown); the table is only added when the user wants to see it.
-        let frontMatter = options.showFrontMatter ? (preprocessed.frontMatter.map(frontMatterHTML) ?? "") : ""
+        // The title becomes the page's H1 only when the body doesn't open with one.
+        let bodyHasLeadingH1 = output.html.drop(while: \.isWhitespace).hasPrefix("<h1")
+        let frontMatter = options.showFrontMatter
+            ? (preprocessed.frontMatter.map { frontMatterHTML($0, fileURL: fileURL, bodyHasLeadingH1: bodyHasLeadingH1) } ?? "")
+            : ""
         return RenderedMarkdown(html: frontMatter + output.html, taskLines: taskLines,
                                 headings: output.headings, pendingDiagrams: output.pendingDiagrams)
     }
 
-    /// GitHub shows YAML front matter as a table (simple `key: value` lines) or as code.
-    public static func frontMatterHTML(_ yaml: String) -> String {
-        let lines = yaml.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let pairs: [(String, String)] = lines.compactMap { line in
-            guard let first = line.first, !first.isWhitespace, first != "-", first != "#",
-                  let colon = line.firstIndex(of: ":") else { return nil }
-            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
-            var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if value.count >= 2, let q = value.first, q == "\"" || q == "'", value.last == q {
-                value = String(value.dropFirst().dropLast())
-            }
-            return key.isEmpty ? nil : (key, value)
-        }
-        if !lines.isEmpty, pairs.count == lines.count {
-            var html = "<table class=\"mdr-front-matter\" data-line=\"1\"><thead><tr>"
-            html += pairs.map { "<th>" + HTMLSanitizer.escapeText($0.0) + "</th>" }.joined()
-            html += "</tr></thead><tbody><tr>"
-            html += pairs.map { "<td>" + HTMLSanitizer.escapeText($0.1) + "</td>" }.joined()
-            return html + "</tr></tbody></table>"
+    /// Front matter as an Almanac-aware key/value table, or a highlighted YAML code block
+    /// when the YAML cannot be parsed into top-level keys.
+    public static func frontMatterHTML(_ yaml: String, fileURL: URL? = nil, bodyHasLeadingH1: Bool = false,
+                                       locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        if let entries = FrontMatterParser.parse(yaml) {
+            let kind = AlmanacKindDetector.detect(entries: entries, fileURL: fileURL)
+            let ordered = FrontMatterOrdering.ordered(entries, kind: kind)
+            let layout = FrontMatterLayout.make(ordered: ordered, kind: kind, bodyHasLeadingH1: bodyHasLeadingH1)
+            return FrontMatterHTML.render(layout: layout, kind: kind, locale: locale, timeZone: timeZone)
         }
         let code = ScriptEngine.shared.highlight(yaml, language: "yaml") ?? HTMLSanitizer.escapeText(yaml)
         return "<pre class=\"mdr-front-matter\" data-line=\"1\"><code class=\"language-yaml hljs\">" + code + "</code></pre>"
@@ -100,8 +92,8 @@ public enum MarkdownRenderer {
 
     /// Renders on a background thread with a large stack; `completion` runs on that thread.
     public static func renderInBackground(_ markdown: String, options: RenderOptions = RenderOptions(),
-                                   completion: @escaping (RenderedMarkdown) -> Void) {
-        let thread = Thread { completion(render(markdown, options: options)) }
+                                   fileURL: URL? = nil, completion: @escaping (RenderedMarkdown) -> Void) {
+        let thread = Thread { completion(render(markdown, options: options, fileURL: fileURL)) }
         thread.stackSize = renderStackSize
         thread.qualityOfService = .userInitiated
         thread.name = "Hashmark.render"
@@ -196,10 +188,11 @@ public enum MarkdownRenderer {
     }
 
     /// Renders synchronously, but on a large-stack thread.
-    public static func renderSafely(_ markdown: String, options: RenderOptions = RenderOptions()) -> RenderedMarkdown {
+    public static func renderSafely(_ markdown: String, options: RenderOptions = RenderOptions(),
+                                    fileURL: URL? = nil) -> RenderedMarkdown {
         let semaphore = DispatchSemaphore(value: 0)
         var result = RenderedMarkdown(html: "", taskLines: [])
-        renderInBackground(markdown, options: options) { rendered in
+        renderInBackground(markdown, options: options, fileURL: fileURL) { rendered in
             result = rendered
             semaphore.signal()
         }

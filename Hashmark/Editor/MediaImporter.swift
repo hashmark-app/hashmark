@@ -179,3 +179,14 @@ enum MediaImporter {
         return text
     }
 }
+
+extension NSPasteboard {
+    /// Characters of the RTF representation, for a pasteboard with no plain string. Used so Undo
+    /// on a converted paste still has the copied text. HTML is deliberately not read through
+    /// `NSAttributedString(html:)`: that runs WebKit and can load remote resources.
+    func attributedStringPlainText() -> String? {
+        guard let rtf = data(forType: .rtf),
+              let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil) else { return nil }
+        return attributed.string.isEmpty ? nil : attributed.string
+    }
+}
