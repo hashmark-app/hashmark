@@ -612,19 +612,16 @@ final class EndToEndTests: XCTestCase {
             // The snapshot leaves out the part of the web view under the toolbar, so it's shorter
             // than the view: draw it at its own aspect ratio, aligned with the view's bottom.
             var frame = web.convert(web.bounds, to: content)
-            print("e2e snapshot: web view \(frame.size), snapshot \(image?.size ?? .zero), content \(content.bounds.size), layout \(window.contentLayoutRect)")
+            NSLog("e2e snapshot: web view \(frame.size), snapshot \(image?.size ?? .zero), content \(content.bounds.size), layout \(window.contentLayoutRect)")
             if let size = image?.size, size.width > 0 {
                 let height = size.height * frame.width / size.width
                 if !content.isFlipped { frame.size.height = height } else { frame.origin.y = frame.maxY - height; frame.size.height = height }
             }
             draw(image, at: frame)
         }
-        // Below the title bar and toolbar only (the frame view draws those, so they'd be blank).
-        let full = try XCTUnwrap(rep.cgImage)
-        let scale = CGFloat(full.height) / content.bounds.height
-        let visible = window.contentLayoutRect.height * scale
-        let cropped = try XCTUnwrap(full.cropping(to: CGRect(x: 0, y: CGFloat(full.height) - visible,
-                                                             width: CGFloat(full.width), height: visible)))
-        return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
+        // The whole content view, title bar area included: the web view reaches under the toolbar,
+        // and its page starts there. (The frame view draws the title bar and the toolbar, so that
+        // band shows the window background.)
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 }
