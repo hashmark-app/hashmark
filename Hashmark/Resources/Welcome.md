@@ -7,6 +7,12 @@ This document is untitled — edit it freely, it's yours.
 > **⇧⌘P** opens the command palette, **⇧⌘O** finds any file (and text inside files), and **⌃⌘S** shows the outline and folder sidebar.
 > Files changed by other apps reload automatically — the changed parts glow for a moment.
 
+## Markdown in, Markdown out
+
+- **Paste from AI.** Copy an answer and press **⌘V** in the editor. Hashmark keeps Markdown source and converts formatted answers into Markdown. **File ▸ New from Clipboard** starts a separate note.
+- **Import.** Choose **File ▸ Import…** and select a file, such as a PDF or a Word (.docx) document. Each file opens in its own unsaved Markdown tab. Save it wherever you like.
+- **Copy for AI.** Select a passage, or leave the selection empty to copy the whole document. Choose **Edit ▸ Copy for AI** (**⇧⌘A**) to copy the Markdown for your prompt. The status bar shows the character count and an estimated token count.
+
 ## Text
 
 *Italic* or _italic_, **bold**, ***both***, ~~strikethrough~~, `inline code`, and <kbd>⌘</kbd><kbd>P</kbd> keys.

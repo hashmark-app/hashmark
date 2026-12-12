@@ -9,6 +9,7 @@ final class FeatureUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        try UITestSigning.requireSameTeam()
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("hashmark-ui-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         fileURL = folder.appendingPathComponent("Guide.md")

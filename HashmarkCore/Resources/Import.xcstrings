@@ -1,0 +1,65 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Export from Pages as Word (File ▸ Export To ▸ Word), then import.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportiere das Dokument in Pages als Word-Datei (Ablage ▸ Exportieren ▸ Word) und importiere es dann."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export from Pages as Word (File ▸ Export To ▸ Word), then import."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporta el documento de Pages como archivo de Word (Archivo ▸ Exportar a ▸ Word) y luego impórtalo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportez le document Pages au format Word (Fichier ▸ Exporter vers ▸ Word), puis importez-le."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esporta il documento da Pages in formato Word (File ▸ Esporta come ▸ Word), poi importalo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PagesでWord形式に書き出してから（ファイル ▸ 書き出す ▸ Word）、読み込んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages에서 Word 형식으로 내보낸 다음(파일 ▸ 다음으로 내보내기 ▸ Word) 가져오세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporte o documento do Pages como Word (Arquivo ▸ Exportar Para ▸ Word) e depois importe-o."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Pages 文稿中导出为 Word（文件 ▸ 导出为 ▸ Word），然后导入。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

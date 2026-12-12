@@ -326,6 +326,10 @@ targets:
           - "Resources/Vendor/katex.min.css"
           - "Rendering/QuickLookRendering.swift"
           - "Rendering/HTMLToMarkdown.swift"
+          - "Rendering/RichTextExport.swift"
+          # Importing Word, RTF, PDF and image files is a Mac feature: it builds on
+          # HTMLToMarkdown and AppKit, and the iOS reader doesn't offer it.
+          - "Rendering/Import/**"
           - "CLI/**"
     postCompileScripts:
       - name: Compress scripts

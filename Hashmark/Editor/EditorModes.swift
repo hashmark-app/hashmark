@@ -111,18 +111,24 @@ extension MarkdownTextView {
     // MARK: Smart paste and drop
 
     override func paste(_ sender: Any?) {
+        guard isEditable else { return }
         if pasteSpecial(from: .general) { return }
         super.paste(sender)
     }
 
+    // Gated on real-clipboard captures (spec 14.2) before release.
+    static var markdownSnifferEnabled = true
+
     /// Handles files, images, links and spreadsheet ranges; false = paste as plain text.
     @discardableResult
     func pasteSpecial(from pasteboard: NSPasteboard) -> Bool {
+        // Step 1: Files
         let files = MediaImporter.fileURLs(from: pasteboard)
         if !files.isEmpty, files.allSatisfy({ MediaImporter.kind(of: $0) != .other }) {
             insertFiles(files)
             return true
         }
+        // Step 2: Image
         if files.isEmpty, let image = MediaImporter.imageData(from: pasteboard) {
             withDocumentDirectory { [weak self] directory in
                 do {
@@ -134,6 +140,7 @@ extension MarkdownTextView {
             }
             return true
         }
+        // Step 3: URL on selection
         let text = pasteboard.string(forType: .string)
         let selection = selectedRange()
         if selection.length > 0, let url = MediaImporter.linkURL(from: text) {
@@ -144,42 +151,80 @@ extension MarkdownTextView {
                 return true
             }
         }
+        // Step 4: Spreadsheet / CSV
         if let text, let rows = MediaImporter.spreadsheetRows(text) {
             insertBlock(MediaImporter.tableMarkdown(rows), actionName: L10n.text("Paste Table"))
             return true
         }
-        // Rich text from a web page, Notes, TextEdit, Pages… becomes clean markdown.
-        // (Paste and Match Style, ⌥⇧⌘V, always pastes plain text.)
-        var markdown: String?
-        if let html = pasteboard.string(forType: .html), HTMLToMarkdown.isRich(html) {
-            markdown = HTMLToMarkdown.convert(html)
-        } else if !(pasteboard.types ?? []).contains(.html), let rtf = pasteboard.data(forType: .rtf),
-                  let converted = HTMLToMarkdown.convert(rtf: rtf), converted != text?.trimmingCharacters(in: .whitespacesAndNewlines) {
-            markdown = converted
+        // Steps 5-7. Nil means the plain text already wins, so the stock paste runs.
+        guard let markdown = Self.markdownFromRichPasteboard(pasteboard, snifferEnabled: Self.markdownSnifferEnabled) else {
+            return false
         }
-        if let markdown {
-            if markdown.contains("\n") {
-                insertBlock(markdown, actionName: L10n.text("Paste"))
+        // Captured now: the clipboard may change before Undo. Plain text is preferred;
+        // RTF/HTML-only pasteboards fall back to the attributed string's characters.
+        let capturedPlainText = text ?? pasteboard.attributedStringPlainText()
+        let beforeSelection = selectedRange()
+        let markdownRange: NSRange
+        if markdown.contains("\n") {
+            markdownRange = insertBlock(markdown, actionName: L10n.text("Paste"))
+        } else {
+            replace(beforeSelection, with: markdown, actionName: L10n.text("Paste"))
+            setSelectedRange(NSRange(location: beforeSelection.location + (markdown as NSString).length, length: 0))
+            markdownRange = NSRange(location: beforeSelection.location, length: (markdown as NSString).length)
+        }
+        if let controller = host as? DocumentWindowController {
+            controller.showConvertedPasteNote(pastedRange: markdownRange, plainText: capturedPlainText)
+        }
+        return true
+    }
+
+    /// Steps 5-8 of the paste arbitration (spec 5.2), shared with File ▸ New from Clipboard.
+    /// Nil means "use the plain text as-is" (already Markdown, or nothing rich to convert).
+    static func markdownFromRichPasteboard(_ pasteboard: NSPasteboard, snifferEnabled: Bool) -> String? {
+        let text = pasteboard.string(forType: .string)
+        // Step 5: plain text that looks like Markdown wins, unless the HTML has structure it lacks.
+        if snifferEnabled, let text, MarkdownSniffer.looksLikeMarkdown(text) {
+            if let html = pasteboard.string(forType: .html),
+               MarkdownSniffer.htmlHasStructureMissingFromPlainText(html, text) {
+                // Fall through to the HTML conversion.
             } else {
-                let selection = selectedRange()
-                replace(selection, with: markdown, actionName: L10n.text("Paste"))
-                setSelectedRange(NSRange(location: selection.location + (markdown as NSString).length, length: 0))
+                return nil
             }
-            return true
         }
-        return false
+        // Step 6: rich HTML.
+        if let html = pasteboard.string(forType: .html), HTMLToMarkdown.isRich(html) {
+            return HTMLToMarkdown.convert(html)
+        }
+        // Step 7: RTF, only when there is no HTML representation.
+        if pasteboard.availableType(from: [.html]) == nil, let rtf = pasteboard.data(forType: .rtf),
+           let converted = HTMLToMarkdown.convert(rtf: rtf),
+           converted != text?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            return converted
+        }
+        return nil
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let native = super.draggingEntered(sender)
+        if native.isEmpty, sender.draggingPasteboard.availableType(from: [.fileURL, .URL]) != nil { return .copy }
+        return native
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let native = super.draggingUpdated(sender)
+        if native.isEmpty, sender.draggingPasteboard.availableType(from: [.fileURL, .URL]) != nil { return .copy }
+        return native
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let files = MediaImporter.fileURLs(from: sender.draggingPasteboard)
-        guard !files.isEmpty, files.allSatisfy({ MediaImporter.kind(of: $0) != .other }) else {
-            return super.performDragOperation(sender)
-        }
-        let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
-        window?.makeFirstResponder(self)
-        setSelectedRange(NSRange(location: index, length: 0))
-        insertFiles(files)
-        return true
+        if let controller = host as? DocumentWindowController,
+           controller.handleImportDrop(sender.draggingPasteboard, preview: false, insert: { files in
+               let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+               window?.makeFirstResponder(self)
+               setSelectedRange(NSRange(location: index, length: 0))
+               insertFiles(files)
+           }) { return true }
+        return super.performDragOperation(sender)
     }
 
     /// Images/videos are copied next to the document, CSV files become tables,
@@ -222,19 +267,25 @@ extension MarkdownTextView {
     }
 
     /// Inserts `text` at the selection; as a block it gets its own paragraph.
-    func insertBlock(_ text: String, actionName: String, asBlock: Bool = true) {
+    /// The returned range is `text` itself, not the leading or trailing newlines added for padding.
+    @discardableResult
+    func insertBlock(_ text: String, actionName: String, asBlock: Bool = true) -> NSRange {
         let ns = string as NSString
         let selection = selectedRange()
+        var leading = ""
         var insertion = text
         if asBlock {
             let before = selection.location > 0 ? ns.substring(with: NSRange(location: 0, length: selection.location)) : ""
-            if !before.isEmpty && !before.hasSuffix("\n\n") { insertion = (before.hasSuffix("\n") ? "\n" : "\n\n") + insertion }
+            if !before.isEmpty && !before.hasSuffix("\n\n") { leading = before.hasSuffix("\n") ? "\n" : "\n\n" }
+            insertion = leading + insertion
             let after = NSMaxRange(selection) < ns.length ? ns.substring(from: NSMaxRange(selection)) : ""
             if !insertion.hasSuffix("\n") { insertion += "\n" }
             if !after.isEmpty && !after.hasPrefix("\n") { insertion += "\n" }
         }
         replace(selection, with: insertion, actionName: actionName)
+        let content = NSRange(location: selection.location + (leading as NSString).length, length: (text as NSString).length)
         setSelectedRange(NSRange(location: selection.location + (insertion as NSString).length, length: 0))
+        return content
     }
 
     /// The document's folder, saving an untitled document first and, in the sandbox, asking for
