@@ -181,6 +181,13 @@ final class ReaderTests: XCTestCase {
         print("SCROLL-TRACE \(why), the page bounced to the top: \(bounced)\n" + entries.map { "SCROLL-TRACE   \($0)" }.joined(separator: "\n"))
     }
 
+    /// Every height the page's viewport had, as the page saw it (ScrollTracer): one value means the
+    /// viewport never resized while the page loaded, became scrollable, was restored and scrolled.
+    private func viewportHeights(_ reader: ReaderViewController) -> [String] {
+        let keys = page(reader, "return Object.keys(window.mdrViewports || {})") as? [String] ?? []
+        return keys.sorted()
+    }
+
     private func page(_ reader: ReaderViewController, _ script: String) -> Any? {
         var result: Any?, done = false
         reader.webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) { result = try? $0.get(); done = true }
@@ -283,9 +290,76 @@ final class ReaderTests: XCTestCase {
             XCTAssertTrue(done, "the new page loaded, the position was restored and the page is shown")
             XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the position is back")
             XCTAssertEqual(reader.webView.alpha, 1, "the page is shown")
+            XCTAssertEqual(viewportHeights(reader).count, 1, "the viewport kept one height through the reload: \(viewportHeights(reader))")
+            XCTAssertEqual(page(reader, "return window.mdrBounced === true") as? Bool, false, "the page never bounced to the top")
         }
         XCTAssertEqual(painted, [], "the new page was drawn at the top")
         XCTAssertEqual(committedWhileHidden, 2, "each new page was hidden from its commit")
+    }
+
+    /// The scroll view does not adjust for the safe areas by itself (it resized the viewport by the
+    /// bottom inset the moment the page became scrollable, which moved the position under a restore):
+    /// the page does, with padding. The viewport keeps one height while the page loads, grows tall
+    /// enough to scroll, is scrolled and bounced against.
+    func testTheViewportKeepsOneHeightWhileThePageLoadsAndScrolls() throws {
+        let reader = try tallReader()
+        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        _ = page(reader, "window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        _ = page(reader, "window.scrollTo(0, 0); return window.scrollY")
+        let heights = viewportHeights(reader)
+        print("VIEWPORT-HEIGHTS \(heights) web view \(reader.webView.bounds.height) safe area \(reader.webView.safeAreaInsets)")
+        XCTAssertEqual(heights.count, 1, "the viewport's height changed: \(heights)")
+        XCTAssertEqual(page(reader, "return window.mdrBounced === true") as? Bool, false, "the page bounced to the top")
+        XCTAssertEqual(reader.webView.scrollView.contentInsetAdjustmentBehavior, .never)
+        XCTAssertEqual(reader.webView.scrollView.adjustedContentInset, .zero, "the scroll view adds no inset of its own")
+    }
+
+    /// The page pads itself for the notch and the home indicator: its first line starts below the top
+    /// inset and its last line ends above the bottom inset (portrait; landscape's sides use the same env()).
+    func testThePageIsPaddedForTheSafeAreas() throws {
+        let reader = try tallReader()
+        let insets = reader.webView.safeAreaInsets
+        XCTAssertGreaterThan(insets.top, 0, "the test window has a top safe area")
+        XCTAssertGreaterThan(insets.bottom, 0, "the test window has a bottom safe area")
+        let padding = page(reader, "const s = getComputedStyle(document.body); return [parseFloat(s.paddingTop), parseFloat(s.paddingBottom)]") as? [Double]
+        XCTAssertEqual(padding?.first ?? -1, Double(insets.top), accuracy: 1, "top padding is the top inset")
+        XCTAssertEqual(padding?.last ?? -1, Double(insets.bottom), accuracy: 1, "bottom padding is the bottom inset")
+        let meta = page(reader, "return document.querySelector('meta[name=viewport]').content") as? String ?? ""
+        XCTAssertTrue(meta.contains("viewport-fit=cover"), meta)
+        // The document is as tall as its content plus both paddings, so the last line can be scrolled clear of the indicator.
+        let end = page(reader, "const r = document.querySelector('#mdr-content').getBoundingClientRect(); return [r.top + window.scrollY, document.documentElement.scrollHeight - (r.bottom + window.scrollY)]") as? [Double]
+        XCTAssertEqual(end?.first ?? -1, Double(insets.top), accuracy: 1, "content starts below the top inset")
+        XCTAssertEqual(end?.last ?? -1, Double(insets.bottom), accuracy: 1, "content ends above the bottom inset")
+    }
+
+    /// Light and dark screenshots of the reader's top and its end, to see that nothing sits under the
+    /// notch, the navigation bar or the home indicator. Only when HASHMARK_READER_SHOTS names a folder.
+    func testReaderScreenshotsInLightAndDark() throws {
+        guard let folder = ProcessInfo.processInfo.environment["HASHMARK_READER_SHOTS"] else { throw XCTSkip("no screenshot folder") }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let tick = "\u{60}"
+        let fence = tick + tick + tick
+        let filler = (1...40).map { "Paragraph \($0) of text, long enough to wrap onto a second line on a phone, with **bold**, *italic* and \(tick)code\(tick)." }
+        let reader = try showReader("# Safe areas\n\nThe first line of the note.\n\n- one\n- two\n\n> A quotation.\n\n\(fence)swift\nlet a = 1\n\(fence)\n\n"
+                                    + filler.joined(separator: "\n\n") + "\n\nThe last line of the note.\n")
+        let window = try XCTUnwrap(reader.view.window)
+        addTeardownBlock { window.overrideUserInterfaceStyle = .unspecified }
+        func shoot(_ name: String) throws {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: folder).appendingPathComponent("reader-\(name).png"))
+        }
+        for (name, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
+            window.overrideUserInterfaceStyle = style
+            _ = page(reader, "window.scrollTo(0, 0); return window.scrollY")
+            try shoot("\(name)-top")
+            _ = page(reader, "window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY")
+            try shoot("\(name)-end")
+        }
     }
 
     // MARK: Keeping the position: cancellation and crashes

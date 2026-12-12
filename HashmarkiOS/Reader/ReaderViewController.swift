@@ -79,6 +79,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
         webView.isOpaque = false
+        // The page owns the safe areas (viewport-fit=cover and env(safe-area-inset-*) padding in
+        // ReaderPage.css). The scroll view's own adjustment changed the viewport's height the moment
+        // the page became tall enough to scroll, which moved the scroll position under a restore.
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.backgroundColor = .systemBackground
         webView.accessibilityIdentifier = "reader.page"
         offsetObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
@@ -188,6 +192,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         let folder = document.fileURL.deletingLastPathComponent()
         schemeHandler.setDocumentDirectory(folder)
         schemeHandler.allowRemoteImages = ReaderSettings.loadsRemoteImages
+        schemeHandler.coversSafeArea = true
         schemeHandler.themeCSS = ReaderPage.css + MathSpeech.css
         needsFolderAccess = FolderAccess.referencesLocalFiles(document.text) && !FolderAccess.canRead(folder)
         schemeHandler.body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")

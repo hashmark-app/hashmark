@@ -8,6 +8,8 @@ enum ReaderPage {
     /// everything in the stylesheet is sized relative to it.
     static let css = """
     body { font: -apple-system-body; line-height: 1.6; -webkit-text-size-adjust: 100%; }
+    html { scroll-padding-top: env(safe-area-inset-top); scroll-padding-bottom: env(safe-area-inset-bottom); }
+    body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
     #mdr-content { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
     li.task-list-item > input.task-list-item-checkbox[disabled] {
       appearance: none; -webkit-appearance: none; pointer-events: none; opacity: 1;

@@ -12,9 +12,11 @@ enum ScrollTracer {
   const log = window.mdrTrace = [];
   let cause = "", causeAt = -1e9, peak = 0;
   window.mdrBounced = false;
+  const viewports = window.mdrViewports = {};
   const stamp = () => (performance.now() - t0).toFixed(0) + "ms";
   const rec = (kind, extra) => {
     const y = Math.round(window.scrollY);
+    viewports[window.innerHeight] = (viewports[window.innerHeight] || 0) + 1;
     if (log.length > 600) log.shift();
     const recent = (kind === "scroll" && performance.now() - causeAt < 150) ? " after[" + cause + "]" : "";
     log.push(stamp() + " " + kind + " y=" + y + " h=" + document.documentElement.scrollHeight + " vh=" + window.innerHeight + (extra ? " " + extra : "") + recent);
