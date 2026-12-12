@@ -1,11 +1,11 @@
 # Spotlight: decision record
 
-**Decision (Dec 11, 2026): Spotlight support for Almanac metadata is dropped for now.**
+**Decision (Dec 11, 2026): Spotlight support for Musterbook metadata is dropped for now.**
 
 ## What we tried
 
 Hashmark already indexes the files it opens with Core Spotlight (`DocumentSpotlight`), which is
-unchanged. The goal here was to put Almanac front matter (title, tags, agent, kind and so on) into
+unchanged. The goal here was to put Musterbook front matter (title, tags, agent, kind and so on) into
 the Spotlight index for Markdown files on disk, so they could be found by those fields without
 being opened first.
 

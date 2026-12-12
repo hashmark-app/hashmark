@@ -82,7 +82,7 @@ jobs:
 
       - name: Quick Look end to end (headless), with light and dark screenshots
         # Drives the extension's own entry point (QuickLookHTML.preview(forFileAt:), the call
-        # PreviewProvider makes) on an Almanac file and loads the result in a real WKWebView in an
+        # PreviewProvider makes) on a Musterbook memory file and loads the result in a real WKWebView in an
         # off-screen window: Show Front Matter off and on, the collapsed "More" and its expansion,
         # the title as the H1, and the app's front matter view in four themes, in light and dark.
         # Photographs (PNG) of every state are written to the test host's container.
