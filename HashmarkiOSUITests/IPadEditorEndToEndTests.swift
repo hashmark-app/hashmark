@@ -178,15 +178,15 @@ final class IPadEditorEndToEndTests: XCTestCase {
         modes(app).buttons["Edit"].tap()
         let editor = editor(app)
         append("\n\n", in: app)
-        XCTAssertTrue(app.buttons["format.bold"].waitForExistence(timeout: 5), "the formatting bar")
-        app.buttons["format.bold"].tap()
-        XCTAssertTrue(wait(editor, toContain: "**bold text**"), "Bold: \(text(of: editor).suffix(80))")
-        app.typeKey(.rightArrow, modifierFlags: .command) // past the closing **
-        editor.typeText("\n")
+        XCTAssertTrue(app.buttons["format.task"].waitForExistence(timeout: 5), "the formatting bar")
+        // No ⌘-arrow to move the caret: it needs a hardware keyboard, and on the runner it left the app
+        // never idle. Task first (a list item on the empty line), its text, then Bold at the end of it.
         app.buttons["format.task"].tap()
         let task = "Pack the tide tables \(token())"
         editor.typeText(task)
         XCTAssertTrue(wait(editor, toContain: "- [ ] " + task), "Task: \(text(of: editor).suffix(80))")
+        app.buttons["format.bold"].tap()
+        XCTAssertTrue(wait(editor, toContain: "**bold text**"), "Bold: \(text(of: editor).suffix(80))")
         closeDocument(app)
         sleep(2) // the save that closing starts reaches the disk
         app.terminate()
