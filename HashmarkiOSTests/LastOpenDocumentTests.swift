@@ -6,6 +6,13 @@ import XCTest
 final class LastOpenDocumentTests: XCTestCase {
     private var file: URL!
 
+    /// remember() makes the bookmark off the main thread: wait until it's written.
+    private func rememberAndWait() {
+        LastOpenDocument.remember(file)
+        let deadline = Date().addingTimeInterval(5)
+        while LastOpenDocument.url() == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    }
+
     override func setUpWithError() throws {
         file = FileManager.default.temporaryDirectory
             .appendingPathComponent("LastOpen-\(UUID().uuidString).md")
@@ -19,13 +26,13 @@ final class LastOpenDocumentTests: XCTestCase {
     }
 
     func testStillOpenAndStillThereIsReopened() {
-        LastOpenDocument.remember(file)
+        rememberAndWait()
         XCTAssertEqual(LastOpenDocument.url(onlyWhileOpen: true)?.standardizedFileURL.path,
                        file.standardizedFileURL.path)
     }
 
     func testClosedShowsTheBrowser() {
-        LastOpenDocument.remember(file)
+        rememberAndWait()
         LastOpenDocument.forget()
         XCTAssertNil(LastOpenDocument.url(onlyWhileOpen: true), "closed: the browser")
         // The bookmark stays for the UI-test hook, which reopens a document even after it was closed.
@@ -33,7 +40,7 @@ final class LastOpenDocumentTests: XCTestCase {
     }
 
     func testFileGoneShowsTheBrowser() throws {
-        LastOpenDocument.remember(file)
+        rememberAndWait()
         try FileManager.default.removeItem(at: file)
         XCTAssertNil(LastOpenDocument.url(onlyWhileOpen: true), "gone: the browser")
         XCTAssertNil(LastOpenDocument.url())

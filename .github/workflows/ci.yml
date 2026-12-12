@@ -269,6 +269,25 @@ jobs:
             -skip-testing:HashmarkiOSUITests/EditorUITests/testEditorAccessibilityAudit \
             2>&1 | tee build/ipad-ui.log
 
+      - name: Save the simulator's log
+        # Even when the UI tests fail: the app's own log (LastOpenDocument, the main-thread watchdog).
+        if: always()
+        run: |
+          mkdir -p build/simulator-log
+          xcrun simctl spawn "$IPAD_UDID" log show --last 45m --info --debug --predicate 'subsystem == "com.toddw.Hashmark" OR process == "Hashmark"' --style compact > build/simulator-log/hashmark.log 2>&1 || echo "log show failed" >> build/simulator-log/hashmark.log
+          xcrun simctl spawn "$IPAD_UDID" log collect --last 45m --output build/simulator-log/simulator.logarchive > /dev/null 2>&1 || echo "log collect failed"
+          ls -la build/simulator-log
+          grep -a WATCHDOG build/simulator-log/hashmark.log | head -40 || true
+
+      - name: Simulator log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipad-simulator-log
+          path: build/simulator-log/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Check the four screenshots
         if: always()
         run: |

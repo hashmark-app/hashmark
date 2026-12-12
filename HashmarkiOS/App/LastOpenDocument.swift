@@ -9,20 +9,35 @@ enum LastOpenDocument {
     private static let log = Logger(subsystem: "com.toddw.Hashmark", category: "open")
     private static let openKey = "lastDocumentStillOpen"
 
-    /// The document is showing: remember it.
+    /// Bookmarks are made off the main thread: bookmarkData can touch the file system.
+    private static let queue = DispatchQueue(label: "com.toddw.Hashmark.lastOpenDocument", qos: .utility)
+    /// Counts remembers and forgets, so a bookmark that finishes late doesn't undo a newer one.
+    private static var generation = 0
+
+    /// The document is showing: remember it. The open flag is set at once; the bookmark is made on
+    /// a utility queue and written when it's done.
     static func remember(_ url: URL) {
-        do {
-            UserDefaults.standard.set(try url.bookmarkData(), forKey: key)
-            UserDefaults.standard.set(true, forKey: openKey)
-            log.notice("remembered open document \(url.path, privacy: .public)")
-        } catch {
-            log.notice("couldn't remember \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        generation += 1
+        let started = generation
+        UserDefaults.standard.set(true, forKey: openKey)
+        queue.async {
+            do {
+                let data = try url.bookmarkData()
+                DispatchQueue.main.async {
+                    guard started == generation else { return }
+                    UserDefaults.standard.set(data, forKey: key)
+                    log.notice("remembered open document \(url.path, privacy: .public)")
+                }
+            } catch {
+                log.notice("couldn't remember \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 
     /// The document was closed: the next launch shows the browser. The bookmark itself stays, so
     /// the UI-test hook can reopen the document that was closed.
     static func forget() {
+        generation += 1
         UserDefaults.standard.set(false, forKey: openKey)
     }
 

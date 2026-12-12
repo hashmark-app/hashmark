@@ -7,6 +7,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Mermaid diagrams are drawn (in a hidden, locked-down web view) rather than shown as code.
         DiagramCache.shared.isRenderingAvailable = true
+        if MainThreadWatchdog.isUITest { MainThreadWatchdog.shared.start() }
         return true
     }
 
