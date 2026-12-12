@@ -28,6 +28,7 @@ final class MainThreadWatchdog {
         timer.resume()
         self.timer = timer
         log.notice("main-thread watchdog started")
+        DispatchQueue.main.async { AnimationProbe.start() }
     }
 
     private func check() {

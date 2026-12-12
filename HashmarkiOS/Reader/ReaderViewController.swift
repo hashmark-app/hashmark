@@ -82,6 +82,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         webView.backgroundColor = DocumentTheme.background
         webView.accessibilityIdentifier = "reader.page"
         webView.isFindInteractionEnabled = true // Find in the preview, too
+        AnimationProbe.webView = webView // UI tests log its state
 
         editor = MarkdownEditorView()
         editor.delegate = self
