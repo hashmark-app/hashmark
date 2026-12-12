@@ -280,8 +280,15 @@ final class ReaderTests: XCTestCase {
         XCTAssertFalse(reader.isWaitingForPosition, "the crash ends the wait")
 
         XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "the page reloaded after the crash")
-        XCTAssertTrue(spin(until: { abs((page(reader, "return window.scrollY") as? Double ?? 0) - 3000) < 2 }, timeout: 10),
-                      "where the reader was: \(page(reader, "return window.scrollY") ?? "nil")")
+        // Ask once per look: a second ask after the loop could land mid-navigation and read nothing.
+        var seen: Double?
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            seen = page(reader, "return window.scrollY") as? Double
+            if let seen, abs(seen - 3000) < 2 { break }
+            spin(for: 0.05)
+        }
+        XCTAssertEqual(seen ?? -1, 3000, accuracy: 2, "the page opens where the reader was")
         spin(for: 2.5) // past the cancelled timer
         XCTAssertEqual(reader.pagesLoaded, loaded + 1, "one reload, not two")
     }
