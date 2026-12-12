@@ -154,11 +154,16 @@ final class ReaderTests: XCTestCase {
         let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
         let previousRoot = window.rootViewController
         let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url))
+        // Every step of every load, with the uptime, to read against HOST-TICK (a starved runner or a waiting web view).
+        reader.onNavigationEvent = { name in
+            print(String(format: "NAV-TRACE %@ at uptime %.2f", name, ProcessInfo.processInfo.systemUptime))
+        }
+        addTeardownBlock { reader.onNavigationEvent = nil }
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
         XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
         if let t = reader.firstLoadTimings {
-            print(String(format: "READER-FIRST-LOAD commit %.2f s, finish %.2f s; ", t.commit, t.finish) + ReaderWebWarmUp.status)
+            print(String(format: "READER-FIRST-LOAD commit %.2f s, finish %.2f s", t.commit, t.finish))
         }
         return reader
     }

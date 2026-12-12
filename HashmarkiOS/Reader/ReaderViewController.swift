@@ -24,6 +24,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private(set) var pagesCommitted = 0
     /// Tests: called each time a page has committed (after the page is hidden, if it is to be).
     var onPageCommitted: (() -> Void)?
+    /// Tests: the navigation's steps by name (load requested, provisional start, commit, finish, failure, web process ended).
+    var onNavigationEvent: ((String) -> Void)?
     /// Tests: how long this reader's first page took from load request to commit and to finish, in seconds.
     private(set) var firstLoadTimings: (commit: TimeInterval, finish: TimeInterval)?
     private var firstLoadStarted: TimeInterval?
@@ -65,10 +67,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         webView.backgroundColor = .systemBackground
         webView.accessibilityIdentifier = "reader.page"
         offsetObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.scrollViewMoved() }
+            MainActor.assumeIsolated { self?.scrollViewMoved(sizeChanged: false) }
         }
         sizeObservation = webView.scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.scrollViewMoved() }
+            MainActor.assumeIsolated { self?.scrollViewMoved(sizeChanged: true) }
         }
         view.addSubview(webView)
         webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(scrollPanChanged(_:)))
@@ -173,6 +175,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         schemeHandler.body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")
             + ReaderPage.body(of: rendered)
         if pagesLoaded == 0, firstLoadStarted == nil { firstLoadStarted = ProcessInfo.processInfo.systemUptime }
+        onNavigationEvent?("load requested")
         webView.load(URLRequest(url: schemeHandler.templateURL))
     }
 
@@ -260,7 +263,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
                 self.revealWhenScrollViewReaches(y)
             } else if self.restoreAnotherStep {
                 self.restoreStep(token: token) // the height changed while this try was out
-            } else if self.restoreFinishedLoading {
+            } else if self.restoreFinishedLoading, abs(got - y) > 2 {
                 // Every resource has loaded and the page is still too short: nothing more is coming
                 // that is known to make it taller, so show it where it is. The restore goes on (a late
                 // change in height still gets the reader's position).
@@ -289,14 +292,18 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private var offsetObservation: NSKeyValueObservation?
     private var sizeObservation: NSKeyValueObservation?
 
-    /// The scroll view's offset or size changed. A page waiting to be revealed may now be; a restore
-    /// that the page's script has reached but the scroll view has not (its content is not tall enough
-    /// yet, so UIKit holds the offset back and may send the clamped position to the page) looks again.
-    private func scrollViewMoved() {
-        checkReveal()
-        if restoreTarget != nil { restoreStep(token: restoreToken) }
-    }
     private var restoreFinishedLoading = false
+
+    /// The scroll view's offset or size changed. A page waiting to be revealed may now be. A restore
+    /// that the page's script has reached but the scroll view has not (its content is not tall
+    /// enough yet, so UIKit holds the offset back and can send the clamped position to the page)
+    /// looks again when the content grows, and when the offset arrives at the target. Not on every
+    /// offset change: the restore's own scrolling would call it again and again.
+    private func scrollViewMoved(sizeChanged: Bool) {
+        checkReveal()
+        guard let target = restoreTarget else { return }
+        if sizeChanged || abs(pageScrollY - target) <= 2 { restoreStep(token: restoreToken) }
+    }
 
     private func hidePageForRestore() {
         Self.revealStats["hidden", default: 0] += 1
@@ -448,7 +455,20 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         }
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        onNavigationEvent?("provisional navigation started")
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        onNavigationEvent?("provisional navigation failed: \((error as NSError).domain) \((error as NSError).code)")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        onNavigationEvent?("navigation failed: \((error as NSError).domain) \((error as NSError).code)")
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        onNavigationEvent?("commit")
         pagesCommitted += 1
         // The restore starts with the page, not when its last image has loaded: it tries again as the
         // page grows (PageHeightWatcher), so it lands as soon as the page is tall enough. Until then
@@ -463,6 +483,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        onNavigationEvent?("finish")
         if restoreTarget != nil {
             // The page has loaded everything: one more try, and if it is still short the page is shown as it is.
             restoreFinishedLoading = true
@@ -475,11 +496,11 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
             firstLoadTimings = (commit, ProcessInfo.processInfo.systemUptime - started)
         }
         pagesLoaded += 1
-        ReaderWebWarmUp.readerPageLoaded()
         onPageLoaded?()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        onNavigationEvent?("web content process ended")
         // The page is gone: nothing will answer a pending position request, and no restore can
         // run. End the wait (and its timer) and the restore, keep the best position known (the
         // restore's target, else what the wait stood in with, else the scroll view's offset) and

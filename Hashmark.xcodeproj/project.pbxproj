@@ -92,6 +92,7 @@
 		39465BDB30C370A02ABA8E58 /* TestDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0451A391280D25C9FB95C069 /* TestDefaultsTests.swift */; };
 		39BBE47A37F98DBEE3A77930 /* TaskListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */; };
 		3A1B8C7B34B946D43CAFC101 /* KaTeX_Caligraphic-Bold.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 7E00B952F79AB030CB1C3B52 /* KaTeX_Caligraphic-Bold.woff2 */; };
+		3A47D82FFE92C9091D1131F8 /* HostTicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D05C62ABE0D7E5C4BE485A1 /* HostTicker.swift */; };
 		3A6734B2D06E024362172C0F /* LargeDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F06750E4DFCC3471071B479E /* LargeDocumentTests.swift */; };
 		3AB48A9551ED54B32D4BAB2A /* HTMLSanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05018FF049738DF2D6EE8AAB /* HTMLSanitizer.swift */; };
 		3AFE62538FC2C52AF2620909 /* HTMLToMarkdownListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7869575E09E6993BBCF1670 /* HTMLToMarkdownListTests.swift */; };
@@ -288,7 +289,6 @@
 		D34A2AA6AF6103955C9114E6 /* TaskListEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3586D7FD1EF2FB0F8EACD8 /* TaskListEditor.swift */; };
 		D37FD3CB62C010809C0D256C /* PasteNoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BB034F16A5DBB811A23BBC0 /* PasteNoteTests.swift */; };
 		D438836F74742A8BE4D3483A /* KaTeX_Typewriter-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 5EE831277E3DF23AAC0AA92A /* KaTeX_Typewriter-Regular.woff2 */; };
-		D5D8AA31E01DC570D2A76C5A /* ReaderWebWarmUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5739F336F5CB72EBE5F419A6 /* ReaderWebWarmUp.swift */; };
 		D60F10134C065106F70F4DC2 /* QuickLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A687B90CBC98CF77914985 /* QuickLookUITests.swift */; };
 		D6ED024A14121775381EFD2F /* DocumentSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A2907C267DE0CDE04725134 /* DocumentSpotlight.swift */; };
 		D6FF60456E6C3D40E11A51C2 /* UITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370BAE92C33915E9D6C8D17D /* UITestSupport.swift */; };
@@ -519,6 +519,7 @@
 		0B09BA3CA1CB95B89689C67A /* WebArchiveImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebArchiveImporter.swift; sourceTree = "<group>"; };
 		0B69C8980F31E4D0559A82AA /* MediaTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaTypes.swift; sourceTree = "<group>"; };
 		0C6FD4CAE7337213F82A7811 /* TestHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHooks.swift; sourceTree = "<group>"; };
+		0D05C62ABE0D7E5C4BE485A1 /* HostTicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostTicker.swift; sourceTree = "<group>"; };
 		0D13FA9E431769F833F6B988 /* cli-callouts.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-callouts.styled.txt"; sourceTree = "<group>"; };
 		0D55BEAB44DD0D758B52A1E6 /* BundleNamingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleNamingTests.swift; sourceTree = "<group>"; };
 		0E7DC188B8077ED9E1770A70 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -603,7 +604,6 @@
 		55D65788900C94DCB256388D /* MarkdownRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
 		56A12C07DD3F6AAF194B4B56 /* DocumentControllerImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentControllerImportTests.swift; sourceTree = "<group>"; };
 		56F4150AA111CAACADB98BF9 /* cli-rich.plain.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-rich.plain.txt"; sourceTree = "<group>"; };
-		5739F336F5CB72EBE5F419A6 /* ReaderWebWarmUp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderWebWarmUp.swift; sourceTree = "<group>"; };
 		57AB7FE4A19D5334389E3D8F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		589EE995DE8F248085F1E6D4 /* VideoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTests.swift; sourceTree = "<group>"; };
 		58D0534A9AF630BAF15B6CB6 /* IOSQuickLookPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSQuickLookPage.swift; sourceTree = "<group>"; };
@@ -1099,6 +1099,7 @@
 				E26840187F55ACF5257C4E54 /* BundleWarmUp.swift */,
 				CCBBA62197ACC7A0768D48C2 /* BundleWarmUpRegister.c */,
 				A8B9667EC833B63C5B75E0BF /* FirstLoadMeasureTests.swift */,
+				0D05C62ABE0D7E5C4BE485A1 /* HostTicker.swift */,
 				1CA355E99F802E0971018550 /* ReaderTests.swift */,
 				FC6B45CD712EEA7F509D9040 /* ThumbnailDeadlineTests.swift */,
 				8A6CACE1583856DFD778DC9D /* ThumbnailMemoryTests.swift */,
@@ -1439,7 +1440,6 @@
 				350085B8E6E63187840B3981 /* ReaderPage.swift */,
 				49B41786511E9E5DDF0A36C1 /* ReaderSplitViewController.swift */,
 				D728A99918283FE8102088A3 /* ReaderViewController.swift */,
-				5739F336F5CB72EBE5F419A6 /* ReaderWebWarmUp.swift */,
 			);
 			path = Reader;
 			sourceTree = "<group>";
@@ -2340,7 +2340,6 @@
 				B4A409EF2D64EDC9FA5E82EF /* ReaderPage.swift in Sources */,
 				5FF8CAB58E3EAE14ED4B6E26 /* ReaderSplitViewController.swift in Sources */,
 				1BCFEF35DD8EA4589C60DC92 /* ReaderViewController.swift in Sources */,
-				D5D8AA31E01DC570D2A76C5A /* ReaderWebWarmUp.swift in Sources */,
 				890207334D7E4C85D212119B /* SceneDelegate.swift in Sources */,
 				8417850AF905B0044BF14DCB /* TestHooks.swift in Sources */,
 			);
@@ -2353,6 +2352,7 @@
 				3C129C46B89CEE222025D2A9 /* BundleWarmUp.swift in Sources */,
 				808E18B3523CD25EA967409D /* BundleWarmUpRegister.c in Sources */,
 				577CA6EB9BA92D886271AF0F /* FirstLoadMeasureTests.swift in Sources */,
+				3A47D82FFE92C9091D1131F8 /* HostTicker.swift in Sources */,
 				4EFF11C867B3070F8030A094 /* ReaderTests.swift in Sources */,
 				FE36330E84EAF4F0626DE33A /* ThumbnailDeadlineTests.swift in Sources */,
 				777FD7AA17274A85CFFB878A /* ThumbnailMemoryTests.swift in Sources */,

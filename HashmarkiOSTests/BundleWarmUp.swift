@@ -10,6 +10,7 @@ final class BundleWarmUp: NSObject, XCTestObservation {
     private static var keptDelegates: [NSObject] = []
 
     func testBundleWillStart(_ testBundle: Bundle) {
+        HostTicker.shared.startOnce()
         // Off for the first-load comparison (HASHMARK_NO_TEST_WARMUP): the app's own warm-up is measured alone.
         guard ProcessInfo.processInfo.environment["HASHMARK_NO_TEST_WARMUP"] == nil else { return }
         // The reader's configuration (scripts off, a non-persistent store), and a default one.
@@ -21,6 +22,7 @@ final class BundleWarmUp: NSObject, XCTestObservation {
     /// Anything but "position" means a reader waited on a blank page; "backstop" is the 1 s guard.
     func testBundleDidFinish(_ testBundle: Bundle) {
         let stats = ReaderViewController.revealStats
+        print(HostTicker.shared.summary)
         print("REVEAL-STATS " + stats.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
     }
 
