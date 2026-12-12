@@ -135,15 +135,19 @@ final class IPadEditorEndToEndTests: XCTestCase {
 
     /// Opens the sample in Edit and waits for the editor as long as the other editor tests do (a
     /// document can take longer than 10 s to be presented on the CI simulator). No tap: a tap puts
-    /// the caret where it lands, and the launch hook (HASHMARK_UITEST_CARET=end) has put it at the
-    /// end, where append types. If the editor doesn't have the keyboard yet, it's focused through
-    /// its keyboard's accessory, which leaves the caret where it is.
+    /// the caret where it lands. Launched in Edit, the editor doesn't always take the keyboard focus
+    /// by itself (typeText needs it, and fails without it), and the runner's simulator has no hardware
+    /// keyboard, so no key press can move the caret. If the editor doesn't have the focus, the app is
+    /// asked (TestHooks.focusEditorAtEnd, a Darwin notification) to focus it with the caret at the end.
     private func launchInEditMode(extra: [String: String]) -> XCUIApplication {
         let app = launch(mode: "edit", extra: extra)
         XCTAssertTrue(editor(app).waitForExistence(timeout: 60), "the editor")
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor(app))], timeout: 5) != .completed {
-            editor(app).typeText("")
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName(Self.focusEditorAtEnd as CFString), nil, nil, true)
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor(app))], timeout: 5), .completed,
+                           "the editor has the keyboard focus")
         }
         return app
     }
@@ -151,6 +155,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Edited in Split, then the app goes to the background (it saves) and is killed: the edit is kept.
     // MARK: Review fixes (PR #1): a second document, and a failed save
 
+    private static let focusEditorAtEnd = "com.toddw.Hashmark.uitest.focusEditorAtEnd"
     private static let secondMarker = "@@open-second@@"
     private var saveFailedAlert: String { "The document couldn’t be saved." }
 

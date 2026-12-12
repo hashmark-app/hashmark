@@ -89,6 +89,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
         editor = MarkdownEditorView()
         editor.delegate = self
+        if TestHooks.caretAtEnd { observeFocusEditorAtEndForTest() }
         editor.isEditable = false // until the document has opened
 
         // The panes end at the keyboard (when there's one on screen), so the caret and the end of
@@ -140,6 +141,22 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
                 self.failedToOpen()
             }
         }
+    }
+
+    /// UI tests only (HASHMARK_UITEST_CARET=end): a test asks for the keyboard focus and the caret
+    /// at the end without a tap, which would put the caret where it lands (TestHooks.focusEditorAtEnd).
+    private func observeFocusEditorAtEndForTest() {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(), { _, observer, _, _, _ in
+            guard let observer else { return }
+            let reader = Unmanaged<ReaderViewController>.fromOpaque(observer).takeUnretainedValue()
+            DispatchQueue.main.async { reader.focusEditorAtEndForTest() }
+        }, TestHooks.focusEditorAtEnd as CFString, nil, .deliverImmediately)
+    }
+
+    private func focusEditorAtEndForTest() {
+        guard TestHooks.caretAtEnd, isDocumentOpen, mode.showsEditor, viewIfLoaded?.window != nil else { return }
+        editor.selectedRange = NSRange(location: (editor.text ?? "").utf16.count, length: 0)
+        editor.becomeFirstResponder()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -729,6 +746,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     }
 
     deinit {
+        if TestHooks.caretAtEnd {
+            CFNotificationCenterRemoveObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                                               CFNotificationName(TestHooks.focusEditorAtEnd as CFString), nil)
+        }
         restoreRetry?.cancel()
         positionTimeout?.cancel()
     }

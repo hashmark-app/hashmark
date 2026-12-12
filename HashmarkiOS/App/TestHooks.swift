@@ -46,6 +46,11 @@ enum TestHooks {
     /// simulator without a hardware keyboard doesn't deliver.
     static var caretAtEnd: Bool { ProcessInfo.processInfo.environment["HASHMARK_UITEST_CARET"] == "end" }
 
+    /// Posted by a UI test (CFNotificationCenter, Darwin: it crosses from the test runner into the
+    /// app) to put the keyboard focus in the editor with the caret at the end, as the launch hook
+    /// does. UI tests only: observed only when HASHMARK_UITEST_CARET=end.
+    static let focusEditorAtEnd = "com.toddw.Hashmark.uitest.focusEditorAtEnd"
+
     /// `HASHMARK_UITEST_SECOND=<marker>`: typing the marker in the editor opens a second document
     /// (Second.md) over the one being edited, as "Open in Hashmark" from Files does.
     static var opensSecondDocumentMarker: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SECOND"] }
