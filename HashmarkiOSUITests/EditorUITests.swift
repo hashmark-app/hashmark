@@ -22,10 +22,24 @@ final class EditorUITests: XCTestCase {
     private func page(_ app: XCUIApplication) -> XCUIElement { app.webViews["reader.page"] }
     private func editor(_ app: XCUIApplication) -> XCUIElement { app.textViews["editor.text"] }
 
+    /// The first page of a cold simulator is slow to load. Wait on the page's own signal (the reader
+    /// sets the web view's value to "loaded" in didFinish), so a page that failed or never finished
+    /// says so, then look for the text.
+    private func pageShowsTidepool(_ app: XCUIApplication) -> Bool {
+        let web = page(app)
+        guard web.waitForExistence(timeout: 30) else { return false }
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "loaded"), object: web)
+        guard XCTWaiter().wait(for: [loaded], timeout: 60) == .completed else {
+            XCTFail("the page never finished loading; its state is \(String(describing: web.value))")
+            return false
+        }
+        return web.staticTexts["Tidepool"].waitForExistence(timeout: 10)
+    }
+
     /// The reader opens in Preview; Edit shows the source; Done (iPhone) or Preview (iPad) goes back.
     func testEditButtonEntersTheEditorAndBack() throws {
         let app = launch()
-        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20), "opens as a reader")
+        XCTAssertTrue(pageShowsTidepool(app), "opens as a reader")
         XCTAssertFalse(editor(app).exists)
 
         if isPad {
@@ -55,7 +69,7 @@ final class EditorUITests: XCTestCase {
     func testSplitShowsBothAndThePreviewFollowsTyping() throws {
         guard isPad else { throw XCTSkip("Split needs a regular width (iPad)") }
         let app = launch()
-        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        XCTAssertTrue(pageShowsTidepool(app))
         app.segmentedControls["document.mode"].buttons["Split"].tap()
         let editor = editor(app), page = page(app)
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
@@ -85,7 +99,7 @@ final class EditorUITests: XCTestCase {
     func testKeyboardShortcuts() throws {
         guard isPad else { throw XCTSkip("Hardware keyboard shortcuts are exercised on iPad") }
         let app = launch()
-        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        XCTAssertTrue(pageShowsTidepool(app))
         let modes = app.segmentedControls["document.mode"]
         modes.buttons["Edit"].tap()
         XCTAssertTrue(editor(app).waitForExistence(timeout: 5))
@@ -164,7 +178,7 @@ final class EditorUITests: XCTestCase {
     /// hardware keyboard).
     func testFind() throws {
         let app = launch()
-        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        XCTAssertTrue(pageShowsTidepool(app))
         func openFromMenu(_ title: String) {
             app.buttons["More"].tap()
             let item = app.buttons[title]
@@ -204,7 +218,7 @@ final class EditorUITests: XCTestCase {
         for appearance in ["light", "dark"] {
             let app = launch(mode: isPad ? "split" : "edit", appearance: appearance)
             XCTAssertTrue(editor(app).waitForExistence(timeout: 20))
-            if isPad { XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20)) }
+            if isPad { XCTAssertTrue(pageShowsTidepool(app)) }
             let page = page(app)
             try app.performAccessibilityAudit { issue in
                 // As in ReaderUITests: runs of the document's own text, which aren't controls.

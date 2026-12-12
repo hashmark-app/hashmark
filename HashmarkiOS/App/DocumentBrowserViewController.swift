@@ -12,6 +12,21 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// Set once the browser is on screen. A document presented before that (a cold launch that
+    /// opens one, a UI-test launch) would be presented over a browser whose Files view is still
+    /// being set up: it is dropped, or the Files view fails ("Something went wrong while
+    /// displaying documents"). Those wait here until the browser has appeared.
+    private var hasAppeared = false
+    private var afterAppearing: [() -> Void] = []
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        hasAppeared = true
+        let waiting = afterAppearing
+        afterAppearing = []
+        waiting.forEach { $0() }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
@@ -54,6 +69,10 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
 
     /// Opens `url`, closing any document already open: in the preview (a reader) unless `mode` says otherwise.
     func presentDocument(at url: URL, animated: Bool = true, mode: DocumentMode = .preview, focusEditor: Bool = false) {
+        guard hasAppeared else {
+            afterAppearing.append { [weak self] in self?.presentDocument(at: url, animated: animated, mode: mode, focusEditor: focusEditor) }
+            return
+        }
         let show = {
             let document = ReaderSplitViewController(document: MarkdownFileDocument(fileURL: url), mode: mode, focusEditor: focusEditor)
             document.modalPresentationStyle = .fullScreen

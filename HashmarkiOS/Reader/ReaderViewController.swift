@@ -525,6 +525,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         needsFolderAccess = FolderAccess.referencesLocalFiles(document.text) && !FolderAccess.canRead(folder)
         schemeHandler.body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")
             + ReaderPage.body(of: rendered)
+        webView.accessibilityValue = "loading"
         webView.load(URLRequest(url: schemeHandler.templateURL))
     }
 
@@ -756,8 +757,33 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
             // UIDocument saves any unsaved edits as it closes.
             document.currentText = { [text = editor.text ?? ""] in text }
         }
-        document.close(completionHandler: nil)
-        dismiss(animated: true)
+        // Dismiss only once the close (and the save it makes) has finished, so the browser lists
+        // the document as it was left. If it couldn't be saved, the document stays open and says so.
+        document.close { [weak self] success in
+            guard let self else { return }
+            if success || !self.document.hasUnsavedChanges {
+                self.dismiss(animated: true)
+            } else {
+                self.showCloseSaveError()
+            }
+        }
+    }
+
+    /// Closing couldn't save the edits: keep the document open, with the choice to try again or
+    /// to close and lose the changes that aren't saved.
+    private func showCloseSaveError() {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: L10n.text("The document couldn’t be saved."),
+                                      message: L10n.text("It stays open, and your changes are still here. Closing it now loses the changes that aren’t saved."),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L10n.text("Keep Editing"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.text("Close Without Saving"), style: .destructive) { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+        alert.addAction(UIAlertAction(title: L10n.text("Try Again"), style: .default) { [weak self] _ in
+            self?.close()
+        })
+        present(alert, animated: true)
     }
 
     private func failedToOpen() {
@@ -786,7 +812,16 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         }
     }
 
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        webView.accessibilityValue = "failed"
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        webView.accessibilityValue = "failed"
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.accessibilityValue = "loaded" // what the UI tests wait for before they look at the text
         pageIsLoaded = true
         if let y = pendingScrollY {
             pendingScrollY = nil
