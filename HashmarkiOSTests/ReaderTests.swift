@@ -205,15 +205,7 @@ final class ReaderTests: XCTestCase {
         let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
         func scrollY() -> Double { page(reader, "return window.scrollY") as? Double ?? -1 }
 
-        // Scroll once the page is tall enough to reach 3000 (layout can lag didFinish on a cold
-        // simulator, and an early scrollTo stops short), and scroll again if a late layout reset it.
-        XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 },
-                           timeout: 15), "page tall enough to scroll")
-        XCTAssertTrue(spin(until: {
-            if abs(scrollY() - 3000) < 1 { return true }
-            _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
-            return abs(scrollY() - 3000) < 1
-        }, timeout: 10), "scrolled down: \(scrollY())")
+        scrollDown(reader, to: 3000)
         for on in [true, false] {
             let loaded = reader.pagesLoaded
             let committed = reader.pagesCommitted
@@ -256,12 +248,7 @@ final class ReaderTests: XCTestCase {
         addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
         let filler = (1...200).map { "Paragraph \($0) of filler text, long enough to wrap onto a second line on a phone." }
         let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
-        XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 }, timeout: 15),
-                      "page tall enough to scroll")
-        XCTAssertTrue(spin(until: {
-            _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
-            return abs((page(reader, "return window.scrollY") as? Double ?? 0) - 3000) < 1
-        }, timeout: 10), "scrolled down")
+        scrollDown(reader, to: 3000)
         let scrollView = reader.webView.scrollView
         var committedWhileHidden = 0
         var painted: [String] = []
@@ -303,9 +290,9 @@ final class ReaderTests: XCTestCase {
     /// enough to scroll, is scrolled and bounced against.
     func testTheViewportKeepsOneHeightWhileThePageLoadsAndScrolls() throws {
         let reader = try tallReader()
-        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+        scrollDown(reader, to: 3000)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        _ = page(reader, "window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY")
+        scrollDown(reader, to: 5000)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let heights = viewportHeights(reader)
         print("VIEWPORT-HEIGHTS \(heights) web view \(reader.webView.bounds.height) safe area \(reader.webView.safeAreaInsets)")
@@ -403,6 +390,20 @@ final class ReaderTests: XCTestCase {
     }
 
     // MARK: Keeping the position: cancellation and crashes
+
+    /// Scrolls the way a reader does: through the scroll view, once it knows the page is tall enough
+    /// (WebKit's UI side learns the page's height after the page does, and clamps a scroll made in the
+    /// page in between back to the top), and waits until the page and the scroll view agree.
+    private func scrollDown(_ reader: ReaderViewController, to y: Double, file: StaticString = #filePath, line: UInt = #line) {
+        let scrollView = reader.webView.scrollView
+        XCTAssertTrue(spin(until: { Double(scrollView.contentSize.height - scrollView.bounds.height) >= y + 1 }, timeout: 20),
+                      "the scroll view knows the page is tall enough: \(scrollView.contentSize.height)", file: file, line: line)
+        XCTAssertTrue(spin(until: {
+            scrollView.setContentOffset(CGPoint(x: 0, y: y - Double(scrollView.adjustedContentInset.top)), animated: false)
+            let offset = Double(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+            return abs(offset - y) < 1 && abs((self.page(reader, "return window.scrollY") as? Double ?? -1) - y) < 1
+        }, timeout: 10), "scrolled down", file: file, line: line)
+    }
 
     /// A reader on a long page (taller than 3200 points), settled.
     private func tallReader() throws -> ReaderViewController {
@@ -561,10 +562,7 @@ final class ReaderTests: XCTestCase {
         let previous = ReaderSettings.loadsRemoteImages
         addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
         let reader = try tallReader()
-        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
-        XCTAssertTrue(spin(until: { abs((page(reader, "return window.scrollY") as? Double ?? 0) - 3000) < 1 }, timeout: 10))
-        let scrollView = reader.webView.scrollView
-        scrollView.setContentOffset(CGPoint(x: 0, y: 3000 - scrollView.adjustedContentInset.top), animated: false)
+        scrollDown(reader, to: 3000)
         spin(for: 0.3)
 
         let loaded = reader.pagesLoaded

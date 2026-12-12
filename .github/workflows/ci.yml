@@ -220,6 +220,14 @@ jobs:
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailExtensionDrawsAPage \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailIsRenderedNotPlainText
 
+      # What the thumbnail extension logged during the tests above (its own timeline per request:
+      # process age, deadline, main queue reached, snapshot done, answer). A diagnostic.
+      - name: Thumbnail extension timeline (diagnostic)
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun simctl spawn booted log show --style compact --info --last 2h \
+            --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"' 2>&1 | grep -E "THUMB-TIMING|provider started" | tail -60 || true
+
       - name: iOS reader and thumbnail tests that were flaky, 10 runs, no retries
         if: ${{ !cancelled() }}
         run: |

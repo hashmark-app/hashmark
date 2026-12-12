@@ -332,17 +332,24 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         restoreStepInFlight = true
         restoreAnotherStep = false
         restoreLooks[token, default: 0] += 1
-        // A position the page cannot reach yet is never asked for: the page is looked at (its height
-        // against the viewport), and the scroll is issued only once the position fits. Until then the
-        // restore waits for the next height change.
-        let script = "(function () { const reachable = document.documentElement.scrollHeight - window.innerHeight + 1 >= \(y); "
-            + "if (reachable) { window.scrollTo(0, \(y)); } return [window.scrollY, window.mdrDocumentId || '', reachable]; })()"
+        // A position that cannot be reached yet is never asked for, on either side: the page is looked
+        // at (its height against the viewport), and the scroll view's content size is checked here (the
+        // scroll view learns the page's height a moment after the page does, and clamps a scroll made in
+        // the meantime back to the top: that was the bounce). The scroll is issued only once both
+        // fit. Until then the restore waits for the next height change (the page's, or the scroll view's).
+        let scrollView = webView.scrollView
+        let scale = max(Double(scrollView.zoomScale), 0.01)
+        let scrollViewFits = (Double(scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom) / scale) + 1 >= y
+        let script = "(function () { const pageFits = document.documentElement.scrollHeight - window.innerHeight + 1 >= \(y); "
+            + "const issue = pageFits && \(scrollViewFits); if (issue) { window.scrollTo(0, \(y)); } "
+            + "return [window.scrollY, window.mdrDocumentId || '', issue, pageFits]; })()"
         webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { [weak self] result in
             guard let self, token == self.restoreToken else { return }
             self.restoreStepInFlight = false
             let answer = (try? result.get()) as? [Any]
             let got = answer?.first as? Double ?? 0
-            if (answer?.last as? NSNumber)?.boolValue == true { self.restoreAttempts[token, default: 0] += 1 }
+            if answer.map({ $0.count > 2 && ($0[2] as? NSNumber)?.boolValue == true }) == true { self.restoreAttempts[token, default: 0] += 1 }
+            let pageFits = answer.map { $0.count > 3 && ($0[3] as? NSNumber)?.boolValue == true } ?? false
             self.lastRestoreAnswer = (got, answer?.dropFirst().first as? String ?? "")
             if abs(got - y) <= 2, abs(self.pageScrollY - y) <= 2 {
                 // Reached, by the page's script and by the scroll view (the page can be taller in the
@@ -352,7 +359,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
                 self.confirmRestore(token: token, at: y)
             } else if self.restoreAnotherStep {
                 self.restoreStep(token: token) // the height changed while this try was out
-            } else if self.restoreFinishedLoading, abs(got - y) > 2 {
+            } else if self.restoreFinishedLoading, abs(got - y) > 2, !pageFits {
                 // Every resource has loaded and the page is still too short: nothing more is coming
                 // that is known to make it taller, so show it where it is. The restore goes on (a late
                 // change in height still gets the reader's position).
