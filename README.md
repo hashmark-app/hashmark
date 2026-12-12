@@ -4,9 +4,9 @@ Hashmark is a native Markdown editor for the Mac, a reader for iPhone and iPad, 
 
 [hashmarkmd.com](https://hashmarkmd.com)
 
-![Hashmark in Split view, light appearance: Markdown source on the left, the rendered preview on the right, with a heading, a list, a typeset equation, a Mermaid diagram, and a table.](docs/images/hero-light.webp)
+![Hashmark in Split view, light appearance: a release plan in the editor and the rendered preview, with the status line Copied for AI.](docs/images/editor-light.webp)
 
-![The same Split view in the dark appearance.](docs/images/hero-dark.webp)
+![The same Split view in the dark appearance.](docs/images/editor-dark.webp)
 
 ![Quick Look of a Markdown note, light appearance. Front matter is hidden, which is the default.](docs/screenshots/quicklook/quicklook-front-matter-off-light.png)
 
