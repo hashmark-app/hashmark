@@ -27,7 +27,8 @@ enum AnimationProbe {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows {
                 windows += 1
-                collect(window.layer, owner: String(describing: type(of: window)), into: &found)
+                let root = window.rootViewController.map { String(describing: type(of: $0)) } ?? "no root"
+                collect(window.layer, owner: "\(type(of: window)) level \(window.windowLevel.rawValue) root \(root)", into: &found)
             }
         }
         guard !found.isEmpty else { return }
@@ -41,7 +42,12 @@ enum AnimationProbe {
                 let repeats = animation.repeatCount == .infinity ? "forever" : String(animation.repeatCount)
                 return "\(key)(\(type(of: animation)), \(animation.duration) s, repeat \(repeats))"
             }
-            let name = layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
+            var name = layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
+            // Where it sits: the views above it, nearest first.
+            var chain: [String] = []
+            var view = (layer.delegate as? UIView)?.superview
+            while let v = view, chain.count < 5 { chain.append(String(describing: type(of: v))); view = v.superview }
+            if !chain.isEmpty { name += " in " + chain.joined(separator: " < ") }
             found.append("\(owner)>\(name): \(details.joined(separator: ", "))")
         }
         for sub in layer.sublayers ?? [] { collect(sub, owner: owner, into: &found) }
