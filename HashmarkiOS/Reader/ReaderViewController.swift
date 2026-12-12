@@ -172,13 +172,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     private lazy var findAction = UIAction(title: L10n.text("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
         self?.find(nil)
     }
-    private lazy var findAndReplaceAction: UIAction = {
-        let action = UIAction(title: L10n.text("Find and Replace…"), image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
-            self?.findAndReplace(nil)
-        }
-        action.attributes = .hidden // until a document is open
-        return action
-    }()
+    private lazy var findAndReplaceAction = UIAction(title: L10n.text("Find and Replace…"),
+                                                    image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
+        self?.findAndReplace(nil)
+    }
     // No symbol image: the menu exposes it as its own image and speaks the name "photo".
     private lazy var remoteImagesAction: UIAction = {
         let action = UIAction(title: L10n.text("Load Remote Images"),
@@ -190,7 +187,11 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     }()
 
     private lazy var moreItem: UIBarButtonItem = {
-        let menu = UIMenu(children: [UIMenu(options: .displayInline, children: [findAction, findAndReplaceAction]), remoteImagesAction])
+        // Made when the bar is first laid out, before the document has opened: so it starts without
+        // Find and Replace, which is added once, when the document opens (updateMoreMenu).
+        var find: [UIMenuElement] = [findAction]
+        if isDocumentOpen { find.append(findAndReplaceAction) }
+        let menu = UIMenu(children: [UIMenu(options: .displayInline, children: find), remoteImagesAction])
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
         more.accessibilityLabel = L10n.text("More")
         return more
@@ -246,13 +247,16 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         navigationItem.rightBarButtonItems = items
     }
 
-    /// The More menu shows Find and Replace once a document is open, and the remote-images state:
-    /// the existing actions change, the menu stays.
+    private var moreMenuHasFindAndReplace = false
+
+    /// The More menu shows Find and Replace once a document is open, and the remote-images state.
+    /// Find and Replace is added once, when the document opens, before anyone can open the menu;
+    /// after that the menu and its actions stay, and only Load Remote Images' state changes.
     private func updateMoreMenu() {
-        let attributes: UIMenuElement.Attributes = isDocumentOpen ? [] : .hidden
-        if findAndReplaceAction.attributes != attributes {
-            BarLog.note("More menu: Find and Replace \(isDocumentOpen ? "shown" : "hidden")")
-            findAndReplaceAction.attributes = attributes
+        if isDocumentOpen, !moreMenuHasFindAndReplace {
+            moreMenuHasFindAndReplace = true
+            BarLog.note("More menu: Find and Replace added")
+            moreItem.menu = UIMenu(children: [UIMenu(options: .displayInline, children: [findAction, findAndReplaceAction]), remoteImagesAction])
         }
         let state: UIMenuElement.State = ReaderSettings.loadsRemoteImages ? .on : .off
         if remoteImagesAction.state != state {
