@@ -9,6 +9,7 @@ final class ThumbnailMemoryTests: XCTestCase {
     override func setUp() {
         super.setUp()
         WebKitWarmUp.runOnce()
+        SnapshotWebKitWarmUp.runOnce()
     }
 
     func testOneMegabyteThumbnailPageStaysUnderTheLimit() throws {
@@ -304,5 +305,39 @@ enum WebKitWarmUp {
         webView.takeSnapshot(with: WKSnapshotConfiguration()) { _, _ in shotTaken = true }
         while !shotTaken && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         print("WEBKIT-WARM-UP loaded \(finished) snapshot \(shotTaken)")
+    }
+}
+
+/// Starts the WebContent process the way the snapshotter's pages do, before the first snapshot: a
+/// cold launch took 26 s once on the runner, longer than the test's 10 s wait for the drawing.
+/// The web view is kept, with the snapshotter's configuration (scripts off, a non-persistent store).
+enum SnapshotWebKitWarmUp {
+    private static var done = false
+    private static var keptAlive: WKWebView?
+    private static var keptDelegate: NSObject?
+
+    static func runOnce() {
+        guard !done else { return }
+        done = true
+        final class Finish: NSObject, WKNavigationDelegate {
+            var onFinish: (() -> Void)?
+            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onFinish?() }
+            func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onFinish?() }
+            func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFinish?() }
+        }
+        let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 520), configuration: configuration)
+        keptAlive = webView
+        let delegate = Finish()
+        webView.navigationDelegate = delegate
+        keptDelegate = delegate
+        var finished = false
+        delegate.onFinish = { finished = true }
+        let started = ProcessInfo.processInfo.systemUptime
+        webView.loadHTMLString("<p>warm-up</p>", baseURL: nil)
+        while !finished && ProcessInfo.processInfo.systemUptime - started < 120 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        print(String(format: "SNAPSHOT-WEBKIT-WARM-UP loaded \(finished) in %.1f s", ProcessInfo.processInfo.systemUptime - started))
     }
 }

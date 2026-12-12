@@ -16,12 +16,15 @@ final class ReaderTests: XCTestCase {
     /// failed assertions that had not had their time. A step is logged when it happens.
     private func spin(until condition: () -> Bool, timeout: TimeInterval) -> Bool {
         let started = ProcessInfo.processInfo.systemUptime, wallStarted = Date()
-        while !condition() && ProcessInfo.processInfo.systemUptime - started < timeout {
+        var met = condition()
+        while !met && ProcessInfo.processInfo.systemUptime - started < timeout {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            met = condition()
         }
         let elapsed = ProcessInfo.processInfo.systemUptime - started, wall = Date().timeIntervalSince(wallStarted)
         if abs(wall - elapsed) > 0.5 { print("SPIN-CLOCK-STEP a \(timeout) s wait: \(elapsed) s monotonic, \(wall) s on the wall clock") }
-        return condition()
+        // The evaluation that ended the loop: asking again could read a different moment.
+        return met
     }
 
     private func spin(for seconds: TimeInterval) {
@@ -190,8 +193,19 @@ final class ReaderTests: XCTestCase {
         }, timeout: 10), "scrolled down: \(scrollY())")
         for on in [true, false] {
             let loaded = reader.pagesLoaded
+            let committed = reader.pagesCommitted
             reader.setLoadsRemoteImages(on)
-            XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "reloaded")
+            // The new page is in place once it commits, and has finished once it loads. Before the
+            // commit the old page is still showing, at 3000: waiting for the position then would
+            // pass on the old page.
+            XCTAssertTrue(spin(until: { reader.pagesCommitted > committed }, timeout: 20), "the new page committed")
+            var sinceCommit: [String] = []
+            let commitTime = ProcessInfo.processInfo.systemUptime
+            // What the new page's position is from its commit on: a 0 here is the new page at the top.
+            XCTAssertTrue(spin(until: {
+                sinceCommit.append(String(format: "%.2fs:%.0f", ProcessInfo.processInfo.systemUptime - commitTime, scrollY()))
+                return reader.pagesLoaded > loaded
+            }, timeout: 20), "reloaded")
             XCTAssertEqual(page(reader, "return document.body.classList.contains('mdr-remote-off')") as? Bool, !on,
                            "the new page has remote images \(on ? "on" : "off")")
             // Each poll's value and time are kept, and printed if the wait fails.
@@ -202,6 +216,7 @@ final class ReaderTests: XCTestCase {
                 polls.append(String(format: "%.2fs:%.1f", ProcessInfo.processInfo.systemUptime - waitStarted, y))
                 return abs(y - 3000) < 2
             }, timeout: 5)
+            print("RESTORE-FROM-COMMIT remote images \(on ? "on" : "off"): \(sinceCommit.joined(separator: " "))")
             if !reached {
                 print("RESTORE-POLL-LOG remote images \(on ? "on" : "off"): \(polls.joined(separator: " ")); restoring \(reader.isRestoringScroll), tries \(reader.restoreAttempts[reader.restoreToken] ?? 0)")
             }

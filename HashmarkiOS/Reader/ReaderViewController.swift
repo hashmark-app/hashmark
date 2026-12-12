@@ -20,6 +20,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// Tests: called each time a page has finished loading.
     var onPageLoaded: (() -> Void)?
     private(set) var pagesLoaded = 0
+    /// Tests: how many pages have committed (a new page is in place from here; it finishes loading later).
+    private(set) var pagesCommitted = 0
 
     init(document: MarkdownFileDocument) {
         self.document = document
@@ -363,6 +365,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
             askForFolderAccess()
         case .ignore: decisionHandler(.cancel)
         }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        pagesCommitted += 1
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
