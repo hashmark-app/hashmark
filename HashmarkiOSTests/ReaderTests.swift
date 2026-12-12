@@ -11,15 +11,22 @@ final class ReaderTests: XCTestCase {
         WebKitWarmUp.runOnce()
     }
 
+    /// Waits on the monotonic clock. A wait measured with `Date` ended early on the hosted runner (a
+    /// 5 s wait gave up after about a second: its wall clock stepped forward in the middle), which
+    /// failed assertions that had not had their time. A step is logged when it happens.
     private func spin(until condition: () -> Bool, timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        let started = ProcessInfo.processInfo.systemUptime, wallStarted = Date()
+        while !condition() && ProcessInfo.processInfo.systemUptime - started < timeout {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - started, wall = Date().timeIntervalSince(wallStarted)
+        if abs(wall - elapsed) > 0.5 { print("SPIN-CLOCK-STEP a \(timeout) s wait: \(elapsed) s monotonic, \(wall) s on the wall clock") }
         return condition()
     }
 
     private func spin(for seconds: TimeInterval) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        let started = ProcessInfo.processInfo.systemUptime
+        while ProcessInfo.processInfo.systemUptime - started < seconds { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     }
 
     // MARK: Rendering
