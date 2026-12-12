@@ -532,11 +532,13 @@ final class EndToEndTests: XCTestCase {
     // MARK: Screenshots
 
     /// The window in the light and the dark appearance.
+    /// `settle: 0` takes both without turning the run loop (an import's result arrives through
+    /// the main queue, so it can't land in between); the preview, blank then, is left out.
     private func snapshots(_ controller: DocumentWindowController, _ name: String, settle: TimeInterval = 0.8) throws {
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             if settle > 0 { spin(for: settle) }
-            try attach(try snapshot(controller), name: "e2e-\(name)-\(suffix).png")
+            try attach(try snapshot(controller, preview: settle > 0), name: "e2e-\(name)-\(suffix).png")
         }
         NSApp.appearance = savedAppearance
         if settle > 0 { spin(for: 0.2) }
@@ -566,7 +568,7 @@ final class EndToEndTests: XCTestCase {
 
     /// The window's views, with the editor's text and the preview's web content drawn in (neither
     /// draws through cacheDisplay on its own when the window is layer-backed).
-    private func snapshot(_ controller: DocumentWindowController) throws -> Data {
+    private func snapshot(_ controller: DocumentWindowController, preview: Bool = true) throws -> Data {
         let window = try XCTUnwrap(controller.window)
         let content = try XCTUnwrap(window.contentView)
         content.layoutSubtreeIfNeeded()
@@ -602,12 +604,20 @@ final class EndToEndTests: XCTestCase {
             draw(image, at: scroll.contentView.convert(scroll.contentView.bounds, to: content))
         }
         let web = controller.preview.webView
-        if !web.isHiddenOrHasHiddenAncestor, web.window != nil, web.frame.width > 10 {
+        if preview, !web.isHiddenOrHasHiddenAncestor, web.window != nil, web.frame.width > 10 {
             var image: NSImage?
             var done = false
             web.takeSnapshot(with: nil) { snapshot, _ in image = snapshot; done = true }
             XCTAssertTrue(spin(until: { done }))
-            draw(image, at: web.convert(web.bounds, to: content))
+            // The snapshot leaves out the part of the web view under the toolbar, so it's shorter
+            // than the view: draw it at its own aspect ratio, aligned with the view's bottom.
+            var frame = web.convert(web.bounds, to: content)
+            print("e2e snapshot: web view \(frame.size), snapshot \(image?.size ?? .zero), content \(content.bounds.size), layout \(window.contentLayoutRect)")
+            if let size = image?.size, size.width > 0 {
+                let height = size.height * frame.width / size.width
+                if !content.isFlipped { frame.size.height = height } else { frame.origin.y = frame.maxY - height; frame.size.height = height }
+            }
+            draw(image, at: frame)
         }
         // Below the title bar and toolbar only (the frame view draws those, so they'd be blank).
         let full = try XCTUnwrap(rep.cgImage)
