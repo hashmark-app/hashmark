@@ -106,7 +106,10 @@ final class IOSPageSnapshotter: NSObject, WKNavigationDelegate {
             page.replaceSubrange(styleRange, with: css)
         }
         snapshotter.webView.loadHTMLString(page, baseURL: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { snapshotter.finish(nil) }
+        // The four seconds a page gets start when it commits (see `didCommit`): launching the web
+        // content process comes first, and takes a second or two (4 to 40 on a loaded runner), which
+        // is not the page hanging. This only stops a launch that never ends.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak snapshotter] in snapshotter?.finish(nil) }
     }
 
     private init(size: CGSize, scale: CGFloat, appearance: UIUserInterfaceStyle, completion: @escaping (UIImage?) -> Void) {
@@ -121,6 +124,11 @@ final class IOSPageSnapshotter: NSObject, WKNavigationDelegate {
         self.completion = completion
         super.init()
         webView.navigationDelegate = self
+    }
+
+    /// The page has started to arrive: from here it has four seconds to draw and be snapshotted.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.finish(nil) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

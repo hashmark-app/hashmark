@@ -118,7 +118,8 @@ final class ThumbnailMemoryTests: XCTestCase {
                     drawn.fulfill()
                 }
             }
-            wait(for: [drawn], timeout: 10)
+            // The snapshot always completes (its image is nil if it gave up, after 60 s at most): wait for that.
+            wait(for: [drawn], timeout: 90)
             let traits = Self.pageTraits(of: try XCTUnwrap(image))
             XCTAssertGreaterThan(traits.topInk, 0.005, "blank thumbnail: \(traits)")
             XCTAssertEqual(traits.darkBackground, style == .dark, "unexpected page appearance")
