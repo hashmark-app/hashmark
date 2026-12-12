@@ -595,10 +595,22 @@ private final class PageHeightWatcher: NSObject, WKScriptMessageHandler {
 /// Tells the reader where the page is scrolled (its own scrollY, CSS px), in the app's content world.
 private final class ScrollReporter: NSObject, WKScriptMessageHandler {
     static let name = "mdrScroll"
+    // A scroll event does not report at once: the position is reported when no scroll event has
+    // come for two frames of the page. The page can jump to the top and straight back while its
+    // viewport changes size (it does when the page first gets tall enough to scroll: the traces show
+    // the height unchanged, scrollY 0 for about 20 ms, then the position again), and that is not
+    // where the reader is.
     static let script = """
-    window.addEventListener("scroll", function () {
-      try { window.webkit.messageHandlers.mdrScroll.postMessage(window.scrollY); } catch (e) {}
-    }, { passive: true });
+    (function () {
+      let quiet = 0;
+      const settle = function () {
+        if (--quiet > 0) { requestAnimationFrame(settle); return; }
+        try { window.webkit.messageHandlers.mdrScroll.postMessage(window.scrollY); } catch (e) {}
+      };
+      window.addEventListener("scroll", function () {
+        if (quiet <= 0) { quiet = 2; requestAnimationFrame(settle); } else { quiet = 2; }
+      }, { passive: true });
+    })();
     """
     private let moved: (Double) -> Void
     init(_ moved: @escaping (Double) -> Void) { self.moved = moved }
