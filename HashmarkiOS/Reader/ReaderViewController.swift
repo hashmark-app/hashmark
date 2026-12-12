@@ -56,6 +56,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         // The page says when its height changes (layout, an image or a font arriving), so a restore
         // of the reading position can try again at that moment. This runs in the app's own content
         // world: the page itself has no JavaScript.
+        // Each document names itself, so an answer can be traced to the page that gave it (tests).
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.mdrDocumentId = Math.random().toString(36).slice(2) + Date.now().toString(36);",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         let heightWatcher = PageHeightWatcher { [weak self] in self?.pageHeightChanged() }
         configuration.userContentController.addUserScript(WKUserScript(
             source: PageHeightWatcher.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
@@ -69,7 +73,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         offsetObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.scrollViewMoved(sizeChanged: false) }
         }
-        sizeObservation = webView.scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+        // Only a real change in size: UIKit sets the size on every commit of the page, and each
+        // restore step causes one, so reacting to every set would keep the restore looping.
+        sizeObservation = webView.scrollView.observe(\.contentSize, options: [.old, .new]) { [weak self] _, change in
+            guard change.oldValue != change.newValue else { return }
             MainActor.assumeIsolated { self?.scrollViewMoved(sizeChanged: true) }
         }
         view.addSubview(webView)
@@ -250,10 +257,12 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         restoreStepInFlight = true
         restoreAnotherStep = false
         restoreAttempts[token, default: 0] += 1
-        webView.evaluateJavaScript("window.scrollTo(0, \(y)); window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
+        webView.evaluateJavaScript("window.scrollTo(0, \(y)); [window.scrollY, window.mdrDocumentId || '']", in: nil, in: .defaultClient) { [weak self] result in
             guard let self, token == self.restoreToken else { return }
             self.restoreStepInFlight = false
-            let got = (try? result.get()) as? Double ?? 0
+            let answer = (try? result.get()) as? [Any]
+            let got = answer?.first as? Double ?? 0
+            self.lastRestoreAnswer = (got, answer?.last as? String ?? "")
             if abs(got - y) <= 2, abs(self.pageScrollY - y) <= 2 {
                 // Reached, by the page's script and by the scroll view (the page can be taller in the
                 // script than in the scroll view for a moment, and the scroll view wins): from here the
@@ -356,6 +365,8 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     var restoreGiveUpAfter: TimeInterval = 10
     /// Tests: how many tries each restore (by token) has made.
     private(set) var restoreAttempts: [Int: Int] = [:]
+    /// Tests: what the last restore step's page said (its scroll position and which document it was).
+    private(set) var lastRestoreAnswer: (y: Double, document: String)?
     /// Tests: a restore is still trying to reach its position.
     var isRestoringScroll: Bool { restoreTarget != nil }
 

@@ -361,19 +361,24 @@ final class ReaderTests: XCTestCase {
     /// The page is where the restore put it. When it is not, the log shows what the page and the
     /// scroll view say over the next second (RESTORE-DIAG), so a failure explains itself.
     private func assertAtTheReadingPosition(_ reader: ReaderViewController, file: StaticString = #filePath, line: UInt = #line) {
-        let y = page(reader, "return window.scrollY") as? Double ?? -1
-        if abs(y - 3000) > 2 {
+        func look() -> (y: Double, document: String, ready: String) {
+            let a = page(reader, "return [window.scrollY, window.mdrDocumentId || '', document.readyState]") as? [Any]
+            return (a?.first as? Double ?? -1, a?.dropFirst().first as? String ?? "?", a?.last as? String ?? "?")
+        }
+        let first = look()
+        if abs(first.y - 3000) > 2 {
             var samples: [String] = []
             let started = ProcessInfo.processInfo.systemUptime
             for _ in 0..<5 {
-                let js = page(reader, "return window.scrollY") as? Double ?? -1
+                let l = look()
                 let sv = reader.webView.scrollView
-                samples.append(String(format: "%.2fs js %.0f sv %.0f", ProcessInfo.processInfo.systemUptime - started, js, Double(sv.contentOffset.y + sv.adjustedContentInset.top)))
+                samples.append(String(format: "%.2fs js %.0f doc %@ sv %.0f", ProcessInfo.processInfo.systemUptime - started, l.y, l.document, Double(sv.contentOffset.y + sv.adjustedContentInset.top)))
                 spin(for: 0.2)
             }
-            print("RESTORE-DIAG first read \(y); commits \(reader.pagesCommitted), loads \(reader.pagesLoaded), alpha \(reader.webView.alpha), restoring \(reader.isRestoringScroll); " + samples.joined(separator: " | "))
+            let restore = reader.lastRestoreAnswer.map { "\($0.y) from doc \($0.document)" } ?? "none"
+            print("RESTORE-DIAG first read \(first.y) from doc \(first.document) (\(first.ready)); the restore's last answer \(restore); commits \(reader.pagesCommitted), loads \(reader.pagesLoaded), alpha \(reader.webView.alpha), restoring \(reader.isRestoringScroll); " + samples.joined(separator: " | "))
         }
-        XCTAssertEqual(y, 3000, accuracy: 2, "the page is where the reader was", file: file, line: line)
+        XCTAssertEqual(first.y, 3000, accuracy: 2, "the page is where the reader was", file: file, line: line)
     }
 
     private func shortReader() throws -> ReaderViewController {
