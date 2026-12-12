@@ -257,6 +257,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build # tee opens its log before xcodebuild creates build/
+          # While the tests run: sample the app from the host when its main thread stalls 10 s or more.
+          scripts/sample-on-stall.sh "$IPAD_UDID" build/stall-samples > build/sample-on-stall.log 2>&1 &
+          SAMPLER=$!
+          trap 'kill $SAMPLER 2>/dev/null || true' EXIT
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination "platform=iOS Simulator,id=$IPAD_UDID" -derivedDataPath build/DerivedData \
             -resultBundlePath build/ipad-ui.xcresult \
@@ -284,7 +288,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ipad-simulator-log
-          path: build/simulator-log/
+          path: |
+            build/simulator-log/
+            build/stall-samples/
+            build/sample-on-stall.log
           if-no-files-found: warn
           retention-days: 14
 

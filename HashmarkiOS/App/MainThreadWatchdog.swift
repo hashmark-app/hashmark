@@ -2,21 +2,18 @@ import Foundation
 import os
 
 /// UI tests only (started when a HASHMARK_UITEST_ variable is set): notices when the main thread
-/// hasn't answered for 2 seconds, and logs how long and where it was last seen, at public privacy,
-/// so a hung test leaves a trace in the simulator's log.
-///
-/// Another thread can't read the main thread's stack, so the main thread records its own stack
-/// whenever it answers. When it stops answering, the last stack it recorded is logged. That is
-/// where it was just before it stopped, not inside the call that blocked it.
+/// hasn't answered for 2 seconds, and logs how long, at public privacy, so a hung test leaves a
+/// trace in the simulator's log. While the stall lasts it logs again every 5 seconds. CI's
+/// scripts/sample-on-stall.sh watches for these lines and samples the app's process from the host
+/// (a simulator app is a host process), which shows where the main thread is.
 final class MainThreadWatchdog {
     static let shared = MainThreadWatchdog()
     private let log = Logger(subsystem: "com.toddw.Hashmark", category: "watchdog")
-    private let queue = DispatchQueue(label: "com.toddw.Hashmark.watchdog", qos: .utility)
+    private let queue = DispatchQueue(label: "com.toddw.Hashmark.watchdog", qos: .userInteractive)
     private let lock = NSLock()
     private var lastAnswer = Date()
-    private var lastStack: [String] = []
     private var waiting = false
-    private var reported = false
+    private var nextReport: TimeInterval = 2
     private var timer: DispatchSourceTimer?
 
     static var isUITest: Bool {
@@ -37,29 +34,25 @@ final class MainThreadWatchdog {
         lock.lock()
         let pending = waiting
         let silent = Date().timeIntervalSince(lastAnswer)
-        let stack = lastStack
-        let alreadyReported = reported
+        let report = pending && silent >= nextReport
+        if report { nextReport = silent + 5 }
         if !pending { waiting = true }
         lock.unlock()
 
-        if pending, silent >= 2, !alreadyReported {
-            lock.lock(); reported = true; lock.unlock()
-            let lines = stack.prefix(30).joined(separator: " | ")
-            log.error("WATCHDOG main thread hasn't answered for \(String(format: "%.1f", silent), privacy: .public) s; its last recorded stack: \(lines, privacy: .public)")
+        if report {
+            log.error("WATCHDOG main thread hasn't answered for \(String(format: "%.1f", silent), privacy: .public) s")
         }
         guard !pending else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let symbols = Thread.callStackSymbols
             self.lock.lock()
             let wasSilent = Date().timeIntervalSince(self.lastAnswer)
-            let wasReported = self.reported
+            let reported = self.nextReport > 2
             self.lastAnswer = Date()
-            self.lastStack = symbols
             self.waiting = false
-            self.reported = false
+            self.nextReport = 2
             self.lock.unlock()
-            if wasReported {
+            if reported {
                 self.log.notice("WATCHDOG main thread answered again after \(String(format: "%.1f", wasSilent), privacy: .public) s")
             }
         }
