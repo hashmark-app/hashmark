@@ -133,13 +133,18 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertEqual(saved.components(separatedBy: line).count - 1, 1, "written once")
     }
 
-    /// Opens the sample in Edit, as the other editor tests do: waiting for the editor as long as
-    /// they do (a document can take longer than 10 s to be presented on the CI simulator), then
-    /// tapping it so it has the keyboard, as testCommandSSavesAtOnce does.
+    /// Opens the sample in Edit and waits for the editor as long as the other editor tests do (a
+    /// document can take longer than 10 s to be presented on the CI simulator). No tap: a tap puts
+    /// the caret where it lands, and the launch hook (HASHMARK_UITEST_CARET=end) has put it at the
+    /// end, where append types. If the editor doesn't have the keyboard yet, it's focused through
+    /// its keyboard's accessory, which leaves the caret where it is.
     private func launchInEditMode(extra: [String: String]) -> XCUIApplication {
         let app = launch(mode: "edit", extra: extra)
         XCTAssertTrue(editor(app).waitForExistence(timeout: 60), "the editor")
-        editor(app).tap()
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor(app))], timeout: 5) != .completed {
+            editor(app).typeText("")
+        }
         return app
     }
 
@@ -153,8 +158,10 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// first is saved and closed before the second shows, so its edit is on disk.
     func testOpeningAnotherDocumentSavesTheFirst() throws {
         let app = launchInEditMode(extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker])
-        let line = "Saved before another opens \(token()) \(Self.secondMarker)"
+        let line = "Saved before another opens \(token())"
         append("\n\n\(line)", in: app)
+        // The marker opens the second document, which replaces the editor's text: typed on its own.
+        editor(app).typeText(" \(Self.secondMarker)")
         XCTAssertTrue(wait(editor(app), toContain: "Opened over the first.", timeout: 30), "the second document opens: \(text(of: editor(app)).prefix(80))")
         app.terminate()
 
