@@ -126,6 +126,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         document.open { [weak self] success in
             guard let self else { return }
             if success {
+                LastOpenDocument.remember(self.document.fileURL)
                 if !self.document.localizedName.isEmpty { self.title = self.document.localizedName }
                 self.documentOpened()
             } else {
@@ -762,6 +763,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         document.close { [weak self] success in
             guard let self else { return }
             if success || !self.document.hasUnsavedChanges {
+                LastOpenDocument.forget()
                 self.dismiss(animated: true)
             } else {
                 self.showCloseSaveError()
@@ -778,6 +780,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: L10n.text("Keep Editing"), style: .cancel))
         alert.addAction(UIAlertAction(title: L10n.text("Close Without Saving"), style: .destructive) { [weak self] _ in
+            LastOpenDocument.forget()
             self?.dismiss(animated: true)
         })
         alert.addAction(UIAlertAction(title: L10n.text("Try Again"), style: .default) { [weak self] _ in

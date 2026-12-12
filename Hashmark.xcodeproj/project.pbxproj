@@ -174,6 +174,7 @@
 		75A40B79D1D9FABD2CFC4E66 /* MarkdownRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D65788900C94DCB256388D /* MarkdownRenderer.swift */; };
 		777DF2A380D6CE8381C08162 /* cli-tasks.md in Resources */ = {isa = PBXBuildFile; fileRef = C8D9B570741C424CB8178AD5 /* cli-tasks.md */; };
 		777FD7AA17274A85CFFB878A /* ThumbnailMemoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A6CACE1583856DFD778DC9D /* ThumbnailMemoryTests.swift */; };
+		779F10F9C65954B0178DEA86 /* LastOpenDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D7AD8B18480B407D69C07B8 /* LastOpenDocument.swift */; };
 		77AEB9B0AAA615D9FF44CB95 /* cli-rich.plain.txt in Resources */ = {isa = PBXBuildFile; fileRef = 56F4150AA111CAACADB98BF9 /* cli-rich.plain.txt */; };
 		7836128062C063D6F509C898 /* mermaid.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9D75F7FD96810279D0F41693 /* mermaid.LICENSE.txt */; };
 		7BDBDFBF32DFE2456FCEC7EF /* KaTeX_Size2-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 7605C9B3BB03C87455C75717 /* KaTeX_Size2-Regular.woff2 */; };
@@ -528,6 +529,7 @@
 		0C6FD4CAE7337213F82A7811 /* TestHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHooks.swift; sourceTree = "<group>"; };
 		0D13FA9E431769F833F6B988 /* cli-callouts.styled.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "cli-callouts.styled.txt"; sourceTree = "<group>"; };
 		0D55BEAB44DD0D758B52A1E6 /* BundleNamingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleNamingTests.swift; sourceTree = "<group>"; };
+		0D7AD8B18480B407D69C07B8 /* LastOpenDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastOpenDocument.swift; sourceTree = "<group>"; };
 		0E7DC188B8077ED9E1770A70 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		1085755B5361E7418E1493FC /* ScreenshotHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotHooks.swift; sourceTree = "<group>"; };
 		11CBCC2E22BB14799A7F0E77 /* KaTeX_Size1-Regular.woff2 */ = {isa = PBXFileReference; path = "KaTeX_Size1-Regular.woff2"; sourceTree = "<group>"; };
@@ -1051,6 +1053,7 @@
 				F0EA1B42673A2FE0652FD708 /* AppDelegate.swift */,
 				E581F7C52EDF8AF214DBE799 /* DocumentBrowserViewController.swift */,
 				D4E0A1601571109CBDCB0350 /* L10n.swift */,
+				0D7AD8B18480B407D69C07B8 /* LastOpenDocument.swift */,
 				461C530A00D064B77627AECE /* SceneDelegate.swift */,
 				0C6FD4CAE7337213F82A7811 /* TestHooks.swift */,
 			);
@@ -2362,6 +2365,7 @@
 				AAA8897A425143E413D7F0F0 /* FolderAccess.swift in Sources */,
 				65D08E8F59A944AD7E2336B6 /* FormattingBar.swift in Sources */,
 				2B2D9136607194062CBCD737 /* L10n.swift in Sources */,
+				779F10F9C65954B0178DEA86 /* LastOpenDocument.swift in Sources */,
 				6EAF011999683AFE421350C2 /* LineIndex.swift in Sources */,
 				D759634643088D1330163371 /* MarkdownEditorView.swift in Sources */,
 				36D767507FF4CA1314380BDF /* MarkdownFileDocument.swift in Sources */,

@@ -1,0 +1,55 @@
+import Foundation
+import os
+
+/// The document that was open, so a relaunch (the app quit or was ended by the system while a
+/// document was showing) opens it again, as iPad apps are expected to. Kept as a bookmark, and
+/// used only while the document is open: closing it forgets it. A file that is gone is forgotten too.
+enum LastOpenDocument {
+    private static let key = "lastOpenDocumentBookmark"
+    private static let log = Logger(subsystem: "com.toddw.Hashmark", category: "open")
+    private static let openKey = "lastDocumentStillOpen"
+
+    /// The document is showing: remember it.
+    static func remember(_ url: URL) {
+        do {
+            UserDefaults.standard.set(try url.bookmarkData(), forKey: key)
+            UserDefaults.standard.set(true, forKey: openKey)
+            log.notice("remembered open document \(url.path, privacy: .public)")
+        } catch {
+            log.notice("couldn't remember \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// The document was closed: the next launch shows the browser. The bookmark itself stays, so
+    /// the UI-test hook can reopen the document that was closed.
+    static func forget() {
+        UserDefaults.standard.set(false, forKey: openKey)
+    }
+
+    /// The remembered document, if there is one and its file is still there. With
+    /// onlyWhileOpen, nil too once the document was closed.
+    static func url(onlyWhileOpen: Bool = false) -> URL? {
+        if onlyWhileOpen, !UserDefaults.standard.bool(forKey: openKey) {
+            log.notice("the remembered document was closed; showing the browser")
+            return nil
+        }
+        guard let data = UserDefaults.standard.data(forKey: key) else {
+            log.notice("no remembered document")
+            return nil
+        }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale) else {
+            log.notice("the remembered document's bookmark didn't resolve")
+            forget()
+            return nil
+        }
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        log.notice("remembered document \(url.path, privacy: .public), exists: \(exists, privacy: .public), stale bookmark: \(stale, privacy: .public)")
+        if !exists { UserDefaults.standard.removeObject(forKey: key) }
+        return exists ? url : nil
+    }
+
+    static func note(_ message: String) {
+        log.notice("\(message, privacy: .public)")
+    }
+}

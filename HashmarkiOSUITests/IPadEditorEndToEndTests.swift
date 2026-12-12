@@ -288,8 +288,9 @@ final class IPadEditorEndToEndTests: XCTestCase {
         closeDocument(app)
 
         // Reopen it. The browser's Recents lists the new document on some CI runs and not others
-        // ("No Recents"), and its folder view stays "Folder is Empty", so it's reopened from disk by
-        // a fresh launch (HASHMARK_UITEST_OPEN_NEW=1, see TestHooks), which shows what was saved.
+        // ("No Recents"), and its folder view stays "Folder is Empty", so a fresh launch reopens the
+        // exact URL the browser imported it to (HASHMARK_UITEST_OPEN_NEW=1, see TestHooks), which
+        // shows what was saved.
         let listedInRecents = app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
         if listedInRecents.waitForExistence(timeout: 30) {
             listedInRecents.tap()
@@ -300,8 +301,10 @@ final class IPadEditorEndToEndTests: XCTestCase {
         app = XCUIApplication()
         app.launchEnvironment["HASHMARK_UITEST_OPEN_NEW"] = "1"
         app.launch()
+        XCTAssertTrue(modes(app).waitForExistence(timeout: 30), "the new document reopens: \(app.debugDescription.prefix(3000))")
         modes(app).buttons["Edit"].tap()
         XCTAssertTrue(self.editor(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(wait(self.editor(app), toContain: "Written on iPad."), "the typed text is still there")
         XCTAssertEqual(text(of: self.editor(app)), "# \(heading)\n\nWritten on iPad.\n")
     }
 }

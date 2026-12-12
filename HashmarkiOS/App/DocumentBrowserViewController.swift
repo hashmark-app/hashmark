@@ -59,6 +59,8 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
 
     func documentBrowser(_ controller: UIDocumentBrowserViewController, didImportDocumentAt sourceURL: URL, toDestinationURL destinationURL: URL) {
         try? FileManager.default.removeItem(at: sourceURL.deletingLastPathComponent())
+        // The browser's final location for the new document: remembered, so it can be reopened.
+        LastOpenDocument.remember(destinationURL)
         presentDocument(at: destinationURL, mode: .edit, focusEditor: true)
     }
 
@@ -69,6 +71,7 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
 
     /// Opens `url`, closing any document already open: in the preview (a reader) unless `mode` says otherwise.
     func presentDocument(at url: URL, animated: Bool = true, mode: DocumentMode = .preview, focusEditor: Bool = false) {
+        LastOpenDocument.note("presentDocument \(url.path), exists: \(FileManager.default.fileExists(atPath: url.path)), browser on screen: \(hasAppeared)")
         guard hasAppeared else {
             afterAppearing.append { [weak self] in self?.presentDocument(at: url, animated: animated, mode: mode, focusEditor: focusEditor) }
             return
@@ -76,7 +79,9 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
         let show = {
             let document = ReaderSplitViewController(document: MarkdownFileDocument(fileURL: url), mode: mode, focusEditor: focusEditor)
             document.modalPresentationStyle = .fullScreen
-            self.present(document, animated: animated)
+            self.present(document, animated: animated) {
+                LastOpenDocument.note("presented \(url.lastPathComponent)")
+            }
         }
         if presentedViewController != nil { dismiss(animated: false, completion: show) } else { show() }
     }
