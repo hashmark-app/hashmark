@@ -309,6 +309,49 @@ final class IPadEditorEndToEndTests: XCTestCase {
     }
 }
 
+/// Relaunch restore: a document left open comes back when the app is launched again; one that was
+/// closed doesn't, and the browser shows. HASHMARK_UITEST_RESTORE turns the restore on for these
+/// launches (other UI-test launches start at the browser or the sample).
+final class RelaunchRestoreUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launchSample() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["Close Document"].waitForExistence(timeout: 60), "the sample opens")
+        return app
+    }
+
+    private func relaunchRestoring() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["HASHMARK_UITEST_RESTORE"] = "1"
+        app.launch()
+        return app
+    }
+
+    func testADocumentLeftOpenIsOpenAgainAfterARelaunch() {
+        var app = launchSample()
+        app.terminate()
+        app = relaunchRestoring()
+        XCTAssertTrue(app.buttons["Close Document"].waitForExistence(timeout: 60), "the document is open again")
+        XCTAssertTrue(app.navigationBars["Sample"].waitForExistence(timeout: 10), "the same document")
+    }
+
+    func testADocumentThatWasClosedStaysClosedAfterARelaunch() {
+        var app = launchSample()
+        app.buttons["Close Document"].tap()
+        XCTAssertTrue(app.buttons["Close Document"].waitForNonExistence(timeout: 10), "closed")
+        app.terminate()
+        app = relaunchRestoring()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
+            .waitForExistence(timeout: 60), "the document browser")
+        XCTAssertFalse(app.buttons["Close Document"].exists, "nothing reopened")
+    }
+}
+
 /// The iPad editor in Split (the Markdown and its preview), portrait and landscape, light and dark,
 /// saved as PNGs to TEST_RUNNER_HASHMARK_SHOTS_DIR (CI uploads them) and attached to the result.
 final class IPadEditorScreenshotTests: XCTestCase {

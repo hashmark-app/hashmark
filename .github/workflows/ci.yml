@@ -265,6 +265,7 @@ jobs:
             -only-testing:HashmarkiOSUITests/IPadEditorScreenshotTests \
             -only-testing:HashmarkiOSUITests/EditorUITests \
             -only-testing:HashmarkiOSUITests/LandscapeUITests \
+            -only-testing:HashmarkiOSUITests/RelaunchRestoreUITests \
             -skip-testing:HashmarkiOSUITests/EditorUITests/testEditorAccessibilityAudit \
             2>&1 | tee build/ipad-ui.log
 

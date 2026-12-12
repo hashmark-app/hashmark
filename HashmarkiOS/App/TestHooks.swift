@@ -37,6 +37,10 @@ enum TestHooks {
     /// empty there.
     static var reopensLastDocument: Bool { ProcessInfo.processInfo.environment["HASHMARK_UITEST_OPEN_NEW"] == "1" }
 
+    /// `HASHMARK_UITEST_RESTORE=1`: a UI-test launch restores the document that was open, as a
+    /// normal launch does (UI-test launches otherwise start at the browser or the sample).
+    static var restoresLastDocument: Bool { ProcessInfo.processInfo.environment["HASHMARK_UITEST_RESTORE"] == "1" }
+
     /// `HASHMARK_UITEST_CARET=end`: the caret starts at the end of the text (and the editor takes the
     /// keyboard focus when it's shown), so a test types at the end without a tap or a ⌘↓, which a
     /// simulator without a hardware keyboard doesn't deliver.
