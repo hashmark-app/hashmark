@@ -39,6 +39,9 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     private var renderTimer: Timer?
     private var syncScheduled = false
     private var showingSaveError = false
+    /// While a close is saving: its failure is reported by the close's own alert (Keep Editing,
+    /// Close Without Saving, Try Again), not the general save-error alert (OK).
+    private var isClosing = false
 
     /// How long after typing pauses the preview is brought up to date (when it's shown; while only
     /// the editor is, the outline still follows, a little later).
@@ -398,7 +401,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
                 if replaced { self.document.revert(toContentsOf: self.document.fileURL) } else { self.document.updateChangeCount(.done) }
             }
         }
-        if state.contains(.savingError) {
+        if state.contains(.savingError), !isClosing {
             if !showingSaveError { showSaveError() }
         }
     }
@@ -818,6 +821,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     /// fails, the document is still open, editable and autosaving (MarkdownFileDocument.close),
     /// the save-failed alert shows, and it calls back with false.
     private func closeDocument(_ completion: @escaping (Bool) -> Void) {
+        isClosing = true
         renderTimer?.invalidate()
         if isDocumentOpen {
             editor.resignFirstResponder()
@@ -829,6 +833,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         document.close { [weak self] success in
             guard let self else { return }
             if success {
+                self.isClosing = false
                 LastOpenDocument.forget()
                 completion(true)
             } else {
@@ -843,11 +848,19 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     /// Closing couldn't save the edits: keep the document open, with the choice to try again or
     /// to close and lose the changes that aren't saved.
     private func showCloseSaveError() {
+        // The general save-error alert may already be up for this failure (an autosave that failed
+        // just before): it gives way to this one, which has the choice to keep editing.
+        if let alert = presentedViewController as? UIAlertController, showingSaveError {
+            showingSaveError = false
+            alert.dismiss(animated: false) { [weak self] in self?.showCloseSaveError() }
+            return
+        }
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(title: L10n.text("The document couldn’t be saved."),
                                       message: L10n.text("It stays open, and your changes are still here. Closing it now loses the changes that aren’t saved."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: L10n.text("Keep Editing"), style: .cancel) { [weak self] _ in
+            self?.isClosing = false
             TestHooks.savesFail = false // UI tests: saving works again from here
             // Back to typing where it was left (the caret stays where it was).
             if let self, self.mode != .preview { self.editor.becomeFirstResponder() }
@@ -858,9 +871,11 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
             // The document is still open: drop its unsaved changes, then close it without a save.
             self.document.updateChangeCount(.done)
             self.document.updateChangeCount(.cleared)
+            self.isClosing = false
             self.document.close { _ in self.dismiss(animated: true) }
         })
         alert.addAction(UIAlertAction(title: L10n.text("Try Again"), style: .default) { [weak self] _ in
+            self?.isClosing = false
             self?.close()
         })
         present(alert, animated: true)

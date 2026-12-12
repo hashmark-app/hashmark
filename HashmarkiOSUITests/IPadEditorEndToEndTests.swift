@@ -133,6 +133,16 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertEqual(saved.components(separatedBy: line).count - 1, 1, "written once")
     }
 
+    /// Opens the sample in Edit, as the other editor tests do: waiting for the editor as long as
+    /// they do (a document can take longer than 10 s to be presented on the CI simulator), then
+    /// tapping it so it has the keyboard, as testCommandSSavesAtOnce does.
+    private func launchInEditMode(extra: [String: String]) -> XCUIApplication {
+        let app = launch(mode: "edit", extra: extra)
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 60), "the editor")
+        editor(app).tap()
+        return app
+    }
+
     /// Edited in Split, then the app goes to the background (it saves) and is killed: the edit is kept.
     // MARK: Review fixes (PR #1): a second document, and a failed save
 
@@ -142,7 +152,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Another document opened over one being edited (as "Open in Hashmark" from Files does): the
     /// first is saved and closed before the second shows, so its edit is on disk.
     func testOpeningAnotherDocumentSavesTheFirst() throws {
-        let app = launch(mode: "edit", extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker])
+        let app = launchInEditMode(extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker])
         let line = "Saved before another opens \(token()) \(Self.secondMarker)"
         append("\n\n\(line)", in: app)
         XCTAssertTrue(wait(editor(app), toContain: "Opened over the first.", timeout: 30), "the second document opens: \(text(of: editor(app)).prefix(80))")
@@ -155,7 +165,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// The first document can't be saved when another is opened: it stays open and editable,
     /// the save-failed alert shows, and the second isn't opened. Kept editing, it saves.
     func testAFailedSaveKeepsTheFirstDocumentOpen() throws {
-        let app = launch(mode: "edit", extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker, "HASHMARK_UITEST_FAIL_SAVES": "1"])
+        let app = launchInEditMode(extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker, "HASHMARK_UITEST_FAIL_SAVES": "1"])
         let line = "Not saved yet \(token()) \(Self.secondMarker)"
         append("\n\n\(line)", in: app)
         XCTAssertTrue(app.alerts[saveFailedAlert].waitForExistence(timeout: 30), "the save-failed alert")
@@ -177,7 +187,7 @@ final class IPadEditorEndToEndTests: XCTestCase {
     /// Closing fails to save; Keep Editing: the document is still open and editable. A later
     /// edit and close reach the disk, with the first edit.
     func testKeepEditingAfterAFailedCloseStillSaves() throws {
-        let app = launch(mode: "edit", extra: ["HASHMARK_UITEST_FAIL_SAVES": "1"])
+        let app = launchInEditMode(extra: ["HASHMARK_UITEST_FAIL_SAVES": "1"])
         let first = "Before the failed close \(token())."
         append("\n\n\(first)", in: app)
         app.buttons["Close Document"].tap()
