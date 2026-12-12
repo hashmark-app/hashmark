@@ -275,7 +275,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// too short to scroll that far (layout pending), and scrollTo would stop at the top; try again
     /// for up to about two seconds until the page reaches the position.
     private func restoreScroll(to y: Double, attempt: Int) {
-        webView.evaluateJavaScript("window.scrollTo(0, \(y)); return window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
+        webView.evaluateJavaScript("window.scrollTo(0, \(y)); window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
             guard let self else { return }
             let got = (try? result.get()) as? Double ?? 0
             if abs(got - y) > 2, attempt < 20 {
