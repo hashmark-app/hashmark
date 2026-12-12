@@ -30,6 +30,10 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
+        if TestHooks.opensSecondDocumentMarker != nil {
+            NotificationCenter.default.addObserver(self, selector: #selector(openSecondDocumentForTest),
+                                                   name: TestHooks.openSecondDocument, object: nil)
+        }
         allowsDocumentCreation = true
         allowsPickingMultipleItems = false
     }
@@ -71,7 +75,7 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
 
     /// Opens `url`, closing any document already open: in the preview (a reader) unless `mode` says otherwise.
     func presentDocument(at url: URL, animated: Bool = true, mode: DocumentMode = .preview, focusEditor: Bool = false) {
-        LastOpenDocument.note("presentDocument \(url.path), exists: \(FileManager.default.fileExists(atPath: url.path)), browser on screen: \(hasAppeared)")
+        LastOpenDocument.note("presentDocument, exists: \(FileManager.default.fileExists(atPath: url.path)), browser on screen: \(hasAppeared)", url)
         guard hasAppeared else {
             afterAppearing.append { [weak self] in self?.presentDocument(at: url, animated: animated, mode: mode, focusEditor: focusEditor) }
             return
@@ -80,10 +84,30 @@ final class DocumentBrowserViewController: UIDocumentBrowserViewController, UIDo
             let document = ReaderSplitViewController(document: MarkdownFileDocument(fileURL: url), mode: mode, focusEditor: focusEditor)
             document.modalPresentationStyle = .fullScreen
             self.present(document, animated: animated) {
-                LastOpenDocument.note("presented \(url.lastPathComponent)")
+                LastOpenDocument.note("presented", url)
             }
         }
-        if presentedViewController != nil { dismiss(animated: false, completion: show) } else { show() }
+        // A document already open is saved and closed first. If that fails, it stays open (and
+        // says so), and the new one isn't opened.
+        if let current = presentedViewController as? ReaderSplitViewController {
+            current.reader.closeForAnotherDocument { [weak self] closed in
+                LastOpenDocument.note("closing the open document for another: \(closed ? "closed" : "kept open")", url)
+                guard closed, let self else { return }
+                self.dismiss(animated: false, completion: show)
+            }
+        } else if presentedViewController != nil {
+            dismiss(animated: false, completion: show)
+        } else {
+            show()
+        }
+    }
+
+    /// UI tests only (TestHooks.opensSecondDocumentMarker): opens a second document over the one
+    /// being edited, as Files' "Open in Hashmark" does.
+    @objc func openSecondDocumentForTest() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Second.md")
+        try? Data("# Second document\n\nOpened over the first.\n".utf8).write(to: url)
+        presentDocument(at: url, mode: .edit)
     }
 
     func showOpenError(_ error: Error?) {

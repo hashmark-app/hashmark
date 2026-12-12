@@ -20,8 +20,10 @@ final class IPadEditorEndToEndTests: XCTestCase {
 
     // MARK: Helpers
 
-    private func launch(_ sample: String? = "1", mode: String = "preview", formattingBar: Bool = false) -> XCUIApplication {
+    private func launch(_ sample: String? = "1", mode: String = "preview", formattingBar: Bool = false,
+                        extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        for (key, value) in extra { app.launchEnvironment[key] = value }
         if let sample { app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = sample }
         app.launchEnvironment["HASHMARK_UITEST_MODE"] = mode
         app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = "light"
@@ -132,6 +134,68 @@ final class IPadEditorEndToEndTests: XCTestCase {
     }
 
     /// Edited in Split, then the app goes to the background (it saves) and is killed: the edit is kept.
+    // MARK: Review fixes (PR #1): a second document, and a failed save
+
+    private static let secondMarker = "@@open-second@@"
+    private var saveFailedAlert: String { "The document couldn’t be saved." }
+
+    /// Another document opened over one being edited (as "Open in Hashmark" from Files does): the
+    /// first is saved and closed before the second shows, so its edit is on disk.
+    func testOpeningAnotherDocumentSavesTheFirst() throws {
+        let app = launch(mode: "edit", extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker])
+        let line = "Saved before another opens \(token()) \(Self.secondMarker)"
+        append("\n\n\(line)", in: app)
+        XCTAssertTrue(wait(editor(app), toContain: "Opened over the first.", timeout: 30), "the second document opens: \(text(of: editor(app)).prefix(80))")
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertTrue(saved.contains(line), "the first document's edit is on disk: \(saved.suffix(160))")
+    }
+
+    /// The first document can't be saved when another is opened: it stays open and editable,
+    /// the save-failed alert shows, and the second isn't opened. Kept editing, it saves.
+    func testAFailedSaveKeepsTheFirstDocumentOpen() throws {
+        let app = launch(mode: "edit", extra: ["HASHMARK_UITEST_SECOND": Self.secondMarker, "HASHMARK_UITEST_FAIL_SAVES": "1"])
+        let line = "Not saved yet \(token()) \(Self.secondMarker)"
+        append("\n\n\(line)", in: app)
+        XCTAssertTrue(app.alerts[saveFailedAlert].waitForExistence(timeout: 30), "the save-failed alert")
+        app.alerts[saveFailedAlert].buttons["Keep Editing"].tap()
+        XCTAssertTrue(editor(app).exists, "the first document is still open")
+        XCTAssertTrue(wait(editor(app), toContain: line), "with its edit")
+        XCTAssertFalse(text(of: editor(app)).contains("Opened over the first."), "the second wasn't opened")
+
+        let more = "Kept editing \(token())."
+        append("\n\(more)", in: app)
+        closeDocument(app)
+        sleep(2) // the save that closing starts reaches the disk
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertTrue(saved.contains(line) && saved.contains(more), "both edits are on disk: \(saved.suffix(200))")
+    }
+
+    /// Closing fails to save; Keep Editing: the document is still open and editable. A later
+    /// edit and close reach the disk, with the first edit.
+    func testKeepEditingAfterAFailedCloseStillSaves() throws {
+        let app = launch(mode: "edit", extra: ["HASHMARK_UITEST_FAIL_SAVES": "1"])
+        let first = "Before the failed close \(token())."
+        append("\n\n\(first)", in: app)
+        app.buttons["Close Document"].tap()
+        XCTAssertTrue(app.alerts[saveFailedAlert].waitForExistence(timeout: 30), "the save-failed alert")
+        app.alerts[saveFailedAlert].buttons["Keep Editing"].tap()
+        XCTAssertTrue(editor(app).exists, "still open")
+        XCTAssertTrue(wait(editor(app), toContain: first), "with the edit")
+
+        let second = "After Keep Editing \(token())."
+        append("\n\(second)", in: app)
+        closeDocument(app) // saves now: the document was still open
+        sleep(2) // the save that closing starts reaches the disk
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertTrue(saved.contains(first) && saved.contains(second), "both edits are on disk: \(saved.suffix(200))")
+    }
+
     func testEditsAreSavedWhenTheAppGoesToTheBackground() throws {
         let app = launch()
         XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 60))

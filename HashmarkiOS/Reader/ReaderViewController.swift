@@ -398,12 +398,21 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         let state = document.documentState
         if state.contains(.inConflict) {
             // Unsaved edits here are the newest change of all: keep this version, and save it.
-            let replaced = document.resolveConflicts(keepingCurrent: document.hasUnsavedChanges)
-            if replaced { document.revert(toContentsOf: document.fileURL) } else { document.updateChangeCount(.done) }
+            document.resolveConflicts(keepingCurrent: document.hasUnsavedChanges) { [weak self] replaced in
+                guard let self else { return }
+                if replaced { self.document.revert(toContentsOf: self.document.fileURL) } else { self.document.updateChangeCount(.done) }
+            }
         }
         if state.contains(.savingError) {
             if !showingSaveError { showSaveError() }
         }
+    }
+
+    /// The page's loading state, for the UI tests to wait on. Only in UI-test launches: it isn't
+    /// anything VoiceOver should read.
+    private func setPageState(_ state: String) {
+        guard TestHooks.isUITest else { return }
+        webView.accessibilityValue = state
     }
 
     private func showSaveError() {
@@ -460,6 +469,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     }
 
     func textViewDidChange(_ textView: UITextView) {
+        if let marker = TestHooks.opensSecondDocumentMarker, !TestHooks.secondDocumentRequested, editor.text.contains(marker) { // UI tests only
+            TestHooks.secondDocumentRequested = true
+            NotificationCenter.default.post(name: TestHooks.openSecondDocument, object: nil)
+        }
         updateChangeState()
         previewIsStale = true
         renderTimer?.invalidate()
@@ -570,7 +583,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         needsFolderAccess = FolderAccess.referencesLocalFiles(document.text) && !FolderAccess.canRead(folder)
         schemeHandler.body = (needsFolderAccess ? ReaderPage.folderNote(folderName: folder.lastPathComponent) : "")
             + ReaderPage.body(of: rendered)
-        webView.accessibilityValue = "loading"
+        setPageState("loading")
         webView.load(URLRequest(url: schemeHandler.templateURL))
     }
 
@@ -796,21 +809,39 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     // MARK: Closing
 
     private func close() {
+        closeDocument { [weak self] closed in
+            if closed { self?.dismiss(animated: true) }
+        }
+    }
+
+    /// Another document is being opened over this one: save and close this one first. False if
+    /// it couldn't be saved: it then stays open (and says so), and the other isn't opened.
+    func closeForAnotherDocument(_ completion: @escaping (Bool) -> Void) {
+        closeDocument(completion)
+    }
+
+    /// Saves and closes the document, and calls back with true once it has closed. If saving
+    /// fails, the document is still open, editable and autosaving (MarkdownFileDocument.close),
+    /// the save-failed alert shows, and it calls back with false.
+    private func closeDocument(_ completion: @escaping (Bool) -> Void) {
         renderTimer?.invalidate()
         if isDocumentOpen {
             editor.resignFirstResponder()
             // UIDocument saves any unsaved edits as it closes.
             document.currentText = { [text = editor.text ?? ""] in text }
         }
-        // Dismiss only once the close (and the save it makes) has finished, so the browser lists
-        // the document as it was left. If it couldn't be saved, the document stays open and says so.
+        // Finished only once the close (and the save it makes) has, so the browser lists the
+        // document as it was left.
         document.close { [weak self] success in
             guard let self else { return }
-            if success || !self.document.hasUnsavedChanges {
+            if success {
                 LastOpenDocument.forget()
-                self.dismiss(animated: true)
+                completion(true)
             } else {
+                // Still open (reopened): the editor's text is the document's again.
+                if self.isDocumentOpen, let editor = self.editor { self.document.currentText = { editor.text ?? "" } }
                 self.showCloseSaveError()
+                completion(false)
             }
         }
     }
@@ -822,10 +853,18 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
         let alert = UIAlertController(title: L10n.text("The document couldn’t be saved."),
                                       message: L10n.text("It stays open, and your changes are still here. Closing it now loses the changes that aren’t saved."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L10n.text("Keep Editing"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.text("Keep Editing"), style: .cancel) { [weak self] _ in
+            TestHooks.savesFail = false // UI tests: saving works again from here
+            // Back to typing where it was left (the caret stays where it was).
+            if let self, self.mode != .preview { self.editor.becomeFirstResponder() }
+        })
         alert.addAction(UIAlertAction(title: L10n.text("Close Without Saving"), style: .destructive) { [weak self] _ in
+            guard let self else { return }
             LastOpenDocument.forget()
-            self?.dismiss(animated: true)
+            // The document is still open: drop its unsaved changes, then close it without a save.
+            self.document.updateChangeCount(.done)
+            self.document.updateChangeCount(.cleared)
+            self.document.close { _ in self.dismiss(animated: true) }
         })
         alert.addAction(UIAlertAction(title: L10n.text("Try Again"), style: .default) { [weak self] _ in
             self?.close()
@@ -860,15 +899,15 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        webView.accessibilityValue = "failed"
+        setPageState("failed")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        webView.accessibilityValue = "failed"
+        setPageState("failed")
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.accessibilityValue = "loaded" // what the UI tests wait for before they look at the text
+        setPageState("loaded")
         pageIsLoaded = true
         if let y = pendingScrollY {
             pendingScrollY = nil

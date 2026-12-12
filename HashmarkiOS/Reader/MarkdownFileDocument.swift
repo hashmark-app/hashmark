@@ -46,19 +46,39 @@ final class MarkdownFileDocument: UIDocument {
     // MARK: Security scope
 
     /// A document picked in the browser (or sent from Files) is outside the app's container: the
-    /// URL is security-scoped. Access is held from opening until the document has closed.
+    /// URL is security-scoped. Access is held from opening until the document has closed (a
+    /// restore at launch hands over the access it started: LastOpenDocument).
     override func open(completionHandler: ((Bool) -> Void)? = nil) {
-        if !accessingSecurityScope { accessingSecurityScope = fileURL.startAccessingSecurityScopedResource() }
+        if !accessingSecurityScope {
+            accessingSecurityScope = LastOpenDocument.takeHeldAccess(for: fileURL) || fileURL.startAccessingSecurityScopedResource()
+        }
         super.open { [weak self] success in
             if !success { self?.stopAccessing() }
             completionHandler?(success)
         }
     }
 
+    /// Closing saves first. If that fails, UIDocument has closed all the same: the document is
+    /// opened again (with its access still held, and the editor's edits kept over the file's text,
+    /// as in load) before the caller hears of it, so it stays open, editable and autosaving.
+    /// Access stops only once a close has succeeded.
     override func close(completionHandler: ((Bool) -> Void)? = nil) {
         super.close { [weak self] success in
-            self?.stopAccessing()
-            completionHandler?(success)
+            guard let self else { return completionHandler?(success) ?? () }
+            if success {
+                self.stopAccessing()
+                completionHandler?(true)
+            } else {
+                self.reopenAfterFailedClose { completionHandler?(false) }
+            }
+        }
+    }
+
+    private func reopenAfterFailedClose(_ done: @escaping () -> Void) {
+        guard documentState.contains(.closed) else { return done() }
+        super.open { [weak self] _ in
+            self?.markKeptEditorTextChanged()
+            done()
         }
     }
 
@@ -86,10 +106,9 @@ final class MarkdownFileDocument: UIDocument {
         if isReload, let editorText = currentText?(), editorText != savedText {
             savedText = decoded.text
             text = editorText
-            // Marked changed once the revert that read this has finished (it marks the document
-            // unchanged as it ends).
+            // Marked changed once the revert (or the reopen after a failed close) that read this
+            // has finished: a revert marks the document unchanged as it ends.
             keptEditorText = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.markKeptEditorTextChanged() }
             return
         }
         text = decoded.text
@@ -129,6 +148,7 @@ final class MarkdownFileDocument: UIDocument {
     }
 
     override func contents(forType typeName: String) throws -> Any {
+        if TestHooks.savesFail { throw CocoaError(.fileWriteNoPermission) } // UI tests only
         if let currentText { text = currentText() }
         // Never lossy: the user is asked before the file is converted to UTF-8.
         guard let data = fileFormat.encode(text) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
@@ -143,19 +163,23 @@ final class MarkdownFileDocument: UIDocument {
     /// (it has edits not saved yet, newer than any). The other versions are marked resolved but
     /// not removed: they stay in the file's version history rather than being thrown away.
     /// Returns true when another version replaced this one (the document then reverts to it).
-    @discardableResult
-    func resolveConflicts(keepingCurrent: Bool = false) -> Bool {
-        guard let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL), !conflicts.isEmpty else { return false }
-        let current = NSFileVersion.currentVersionOfItem(at: fileURL)
-        let newest = conflicts.max { ($0.modificationDate ?? .distantPast) < ($1.modificationDate ?? .distantPast) }
-        var replaced = false
-        if !keepingCurrent, let newest, (newest.modificationDate ?? .distantPast) > (current?.modificationDate ?? .distantPast) {
-            var error: NSError?
-            NSFileCoordinator(filePresenter: self).coordinate(writingItemAt: fileURL, options: .forReplacing, error: &error) { url in
-                replaced = (try? newest.replaceItem(at: url, options: [])) != nil
+    /// The versions are looked at and the file replaced off the main thread (file coordination can
+    /// wait on other processes); completion is called on the main queue.
+    func resolveConflicts(keepingCurrent: Bool = false, completion: @escaping (Bool) -> Void) {
+        let fileURL = fileURL
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var replaced = false
+            defer { DispatchQueue.main.async { completion(replaced) } }
+            guard let self, let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL), !conflicts.isEmpty else { return }
+            let current = NSFileVersion.currentVersionOfItem(at: fileURL)
+            let newest = conflicts.max { ($0.modificationDate ?? .distantPast) < ($1.modificationDate ?? .distantPast) }
+            if !keepingCurrent, let newest, (newest.modificationDate ?? .distantPast) > (current?.modificationDate ?? .distantPast) {
+                var error: NSError?
+                NSFileCoordinator(filePresenter: self).coordinate(writingItemAt: fileURL, options: .forReplacing, error: &error) { url in
+                    replaced = (try? newest.replaceItem(at: url, options: [])) != nil
+                }
             }
+            for version in conflicts { version.isResolved = true }
         }
-        for version in conflicts { version.isResolved = true }
-        return replaced
     }
 }

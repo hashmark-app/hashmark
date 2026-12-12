@@ -314,5 +314,18 @@ final class FormattingTests: XCTestCase {
         XCTAssertEqual(reader.mode, .edit, "replacing happens in the editor")
         XCTAssertTrue(spin(until: { reader.editor.findInteraction?.isFindNavigatorVisible == true }, timeout: 5), "the editor's Find and Replace")
         reader.editor.findInteraction?.dismissFindNavigator()
+
+        // Tear down in order: the editor's Find navigator and keyboard gone, the editor no longer
+        // first responder, and the document closed, before the teardown swaps the window's root.
+        // Swapping it while the keyboard was still going away removed the editor (and the
+        // keyboard layout guide's constraints UIKit was still updating) from under the keyboard:
+        // the "Not possible to remove variable" (aboveAssistantLayoutGuide) exception.
+        XCTAssertTrue(spin(until: { reader.editor.findInteraction?.isFindNavigatorVisible == false }, timeout: 5))
+        reader.editor.resignFirstResponder()
+        XCTAssertTrue(spin(until: { !reader.editor.isFirstResponder }, timeout: 5))
+        var closed = false
+        reader.document.close { _ in closed = true }
+        XCTAssertTrue(spin(until: { closed }, timeout: 10), "the document closed")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)) // the keyboard's dismissal finishes
     }
 }

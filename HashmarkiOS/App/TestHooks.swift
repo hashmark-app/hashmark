@@ -46,6 +46,19 @@ enum TestHooks {
     /// simulator without a hardware keyboard doesn't deliver.
     static var caretAtEnd: Bool { ProcessInfo.processInfo.environment["HASHMARK_UITEST_CARET"] == "end" }
 
+    /// `HASHMARK_UITEST_SECOND=<marker>`: typing the marker in the editor opens a second document
+    /// (Second.md) over the one being edited, as "Open in Hashmark" from Files does.
+    static var opensSecondDocumentMarker: String? { ProcessInfo.processInfo.environment["HASHMARK_UITEST_SECOND"] }
+    static let openSecondDocument = Notification.Name("HashmarkUITestOpenSecondDocument")
+    static var secondDocumentRequested = false
+
+    /// Launched by a UI test (any HASHMARK_UITEST_ variable).
+    static let isUITest = ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("HASHMARK_UITEST_") }
+
+    /// `HASHMARK_UITEST_FAIL_SAVES=1`: every save fails until Keep Editing is chosen in the
+    /// save-failed alert, so a test can check that the document stays open and saves afterwards.
+    static var savesFail = ProcessInfo.processInfo.environment["HASHMARK_UITEST_FAIL_SAVES"] == "1"
+
     /// `HASHMARK_UITEST_APPEARANCE=dark|light`.
     static var interfaceStyle: UIUserInterfaceStyle? {
         switch ProcessInfo.processInfo.environment["HASHMARK_UITEST_APPEARANCE"] {

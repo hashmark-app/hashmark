@@ -103,13 +103,21 @@ final class FormattingBar: UIInputView {
 
         for name in [Notification.Name.NSUndoManagerCheckpoint, .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
                      UITextView.textDidChangeNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(updateUndoButtons), name: name, object: nil)
+            // The editor's undo manager can be made after this, so object: nil, filtered in undoStateChanged.
+            NotificationCenter.default.addObserver(self, selector: #selector(undoStateChanged(_:)), name: name, object: nil)
         }
         updateSize()
         updateUndoButtons()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Only this bar's editor and its undo manager: not other text views (Find's field) or documents.
+    @objc private func undoStateChanged(_ notification: Notification) {
+        guard let editor, let object = notification.object as AnyObject?,
+              object === editor || object === editor.undoManager else { return }
+        updateUndoButtons()
+    }
 
     /// The editor's traits (this view's are the keyboard window's, which stay regular).
     private var isCompactHeight: Bool { (editor?.traitCollection ?? traitCollection).verticalSizeClass == .compact }

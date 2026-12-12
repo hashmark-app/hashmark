@@ -16,7 +16,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             if let last = LastOpenDocument.url() { browser?.presentDocument(at: last) }
         } else if let sample = TestHooks.sampleDocumentURL() {
             browser?.presentDocument(at: sample, animated: false, mode: TestHooks.initialMode)
-        } else if connectionOptions.urlContexts.isEmpty, !isUITest || TestHooks.restoresLastDocument, let last = LastOpenDocument.url(onlyWhileOpen: true) {
+        } else if connectionOptions.urlContexts.isEmpty, !isUITest || TestHooks.restoresLastDocument, let last = LastOpenDocument.url(onlyWhileOpen: true, holdingAccess: true) {
             // Relaunched with a document open: open it again.
             browser?.presentDocument(at: last, animated: false)
         } else if let context = connectionOptions.urlContexts.first {
