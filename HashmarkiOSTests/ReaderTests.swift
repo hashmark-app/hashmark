@@ -194,8 +194,18 @@ final class ReaderTests: XCTestCase {
             XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "reloaded")
             XCTAssertEqual(page(reader, "return document.body.classList.contains('mdr-remote-off')") as? Bool, !on,
                            "the new page has remote images \(on ? "on" : "off")")
-            XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 2 }, timeout: 5),
-                          "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY())")
+            // Each poll's value and time are kept, and printed if the wait fails.
+            var polls: [String] = []
+            let waitStarted = ProcessInfo.processInfo.systemUptime
+            let reached = spin(until: {
+                let y = scrollY()
+                polls.append(String(format: "%.2fs:%.1f", ProcessInfo.processInfo.systemUptime - waitStarted, y))
+                return abs(y - 3000) < 2
+            }, timeout: 5)
+            if !reached {
+                print("RESTORE-POLL-LOG remote images \(on ? "on" : "off"): \(polls.joined(separator: " ")); restoring \(reader.isRestoringScroll), tries \(reader.restoreAttempts[reader.restoreToken] ?? 0)")
+            }
+            XCTAssertTrue(reached, "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY()); polls \(polls.joined(separator: " "))")
         }
     }
 
@@ -207,7 +217,6 @@ final class ReaderTests: XCTestCase {
         let reader = try showReader("# Long\n\n" + filler.joined(separator: "\n\n") + "\n")
         XCTAssertTrue(spin(until: { (page(reader, "return document.documentElement.scrollHeight") as? Double ?? 0) > 3200 },
                            timeout: 15), "page tall enough to scroll")
-        reader.restoreRetryInterval = 0.05
         return reader
     }
 
@@ -217,6 +226,17 @@ final class ReaderTests: XCTestCase {
         override var state: UIGestureRecognizer.State { get { stubbed } set {} }
     }
 
+    /// Makes the page a little taller, as an image arriving would: the page tells the reader, whose
+    /// restore (if it is short of its position) tries again.
+    private func growPage(_ reader: ReaderViewController, by points: Int = 10) {
+        _ = page(reader, "const d = document.createElement('div'); d.style.height = '\(points)px'; document.body.appendChild(d); return 1")
+    }
+
+    /// Grows the page every 0.1 s until the condition holds.
+    private func growUntil(_ reader: ReaderViewController, timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        spin(until: { growPage(reader); spin(for: 0.1); return condition() }, timeout: timeout)
+    }
+
     /// A restore that keeps trying (its position is past the end of the page) stops for good when
     /// the reader starts dragging, and does not pull the page back afterwards.
     func testDraggingTheReaderCancelsTheRestore() throws {
@@ -224,7 +244,7 @@ final class ReaderTests: XCTestCase {
         reader.beginRestore(to: 1_000_000)
         let token = reader.restoreToken
         XCTAssertTrue(reader.isRestoringScroll)
-        XCTAssertTrue(spin(until: { (reader.restoreAttempts[token] ?? 0) >= 3 }, timeout: 10), "it keeps trying")
+        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreAttempts[token] ?? 0) >= 3 }, "it tries again as the page grows")
 
         reader.scrollPanChanged(StubPan(.changed)) // not the start of a drag: nothing happens
         XCTAssertTrue(reader.isRestoringScroll)
@@ -256,7 +276,7 @@ final class ReaderTests: XCTestCase {
         let reader = try tallReader()
         reader.beginRestore(to: 1_000_000)
         let older = reader.restoreToken
-        XCTAssertTrue(spin(until: { (reader.restoreAttempts[older] ?? 0) >= 2 }, timeout: 10), "the older restore is trying")
+        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreAttempts[older] ?? 0) >= 2 }, "the older restore is trying")
 
         let loaded = reader.pagesLoaded
         reader.setLoadsRemoteImages(!previous) // a newer load while the older restore still runs
@@ -268,9 +288,52 @@ final class ReaderTests: XCTestCase {
         let newer = reader.restoreToken
         XCTAssertNotEqual(newer, older)
         XCTAssertTrue(reader.isRestoringScroll, "the newer load carries the position forward")
-        XCTAssertTrue(spin(until: { (reader.restoreAttempts[newer] ?? 0) >= 2 }, timeout: 10), "the newer restore is trying")
+        XCTAssertTrue(growUntil(reader, timeout: 10) { (reader.restoreAttempts[newer] ?? 0) >= 2 }, "the newer restore is trying")
         XCTAssertEqual(reader.restoreAttempts[older], tries, "the older restore made no more tries")
         reader.scrollPanChanged(StubPan(.began))
+    }
+
+    private func shortReader() throws -> ReaderViewController {
+        let reader = try showReader("# Short\n\nA short note.\n")
+        XCTAssertLessThan(page(reader, "return document.documentElement.scrollHeight") as? Double ?? 99999, 1500)
+        return reader
+    }
+
+    /// A page that grows tall enough long after the restore began (more than the 2 s the restore
+    /// once waited) still gets the reader's position: the restore waits for the page's height, not for a timer.
+    func testARestoreLandsWhenThePageGrowsLate() throws {
+        let reader = try shortReader()
+        reader.beginRestore(to: 3000)
+        let token = reader.restoreToken
+        spin(for: 3)
+        XCTAssertTrue(reader.isRestoringScroll, "still waiting for the page to get tall enough after 3 s")
+        growPage(reader, by: 4000)
+        XCTAssertTrue(spin(until: { !reader.isRestoringScroll }, timeout: 5), "the restore ends once it reaches the position")
+        XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the page is where the reader was")
+        XCTAssertLessThanOrEqual(reader.restoreAttempts[token] ?? 0, 4, "it tried when the height changed, not on a timer")
+    }
+
+    /// The same with an image: it has no height until it loads, which is late (a slow network).
+    func testARestoreLandsWhenAnImageGrowsThePageLate() throws {
+        let reader = try shortReader()
+        reader.beginRestore(to: 3000)
+        spin(for: 2.5)
+        XCTAssertTrue(reader.isRestoringScroll, "still waiting after 2.5 s")
+        let svg = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2710%27%20height%3D%274000%27%2F%3E"
+        _ = page(reader, "const i = document.createElement('img'); i.src = '\(svg)'; document.body.appendChild(i); return 1")
+        XCTAssertTrue(spin(until: { !reader.isRestoringScroll }, timeout: 10), "the restore ends once the image has grown the page")
+        XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the page is where the reader was")
+    }
+
+    /// A page that never gets tall enough ends the restore at the backstop, and the page stays where it is.
+    func testARestoreGivesUpWhenThePageNeverGetsTallEnough() throws {
+        let reader = try shortReader()
+        reader.restoreGiveUpAfter = 1
+        let started = ProcessInfo.processInfo.systemUptime
+        reader.beginRestore(to: 1_000_000)
+        XCTAssertTrue(reader.isRestoringScroll)
+        XCTAssertTrue(spin(until: { !reader.isRestoringScroll }, timeout: 5), "it gives up")
+        XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - started, 0.9, "not before the backstop")
     }
 
     /// The page's process dies while a reload waits for its scroll position: the wait ends with the

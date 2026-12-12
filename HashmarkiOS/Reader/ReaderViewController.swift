@@ -43,6 +43,13 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         configuration.preferences.isTextInteractionEnabled = true
         configuration.userContentController.addUserScript(WKUserScript(
             source: MathSpeech.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        // The page says when its height changes (layout, an image or a font arriving), so a restore
+        // of the reading position can try again at that moment. This runs in the app's own content
+        // world: the page itself has no JavaScript.
+        let heightWatcher = PageHeightWatcher { [weak self] in self?.pageHeightChanged() }
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: PageHeightWatcher.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        configuration.userContentController.add(heightWatcher, contentWorld: .defaultClient, name: PageHeightWatcher.name)
         webView = WKWebView(frame: view.bounds, configuration: configuration)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
@@ -193,47 +200,70 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     private(set) var isWaitingForPosition = false
 
     /// Scrolls the new page to where the reader was. Right after didFinish the page can still be
-    /// too short to scroll that far (layout pending), so it tries again, up to about two seconds,
-    /// until the page reaches the position. Each restore has a token. A newer load, the reader
-    /// dragging the page, a jump (outline, link), a crash and deinit all end it, so it never pulls
-    /// the page back from where the reader has gone.
+    /// too short to scroll that far (layout pending, images and fonts still arriving), so the
+    /// restore tries once now and again each time the page says its height changed, until the page
+    /// reaches the position; then it stops. restoreGiveUpAfter ends it if the page never gets that
+    /// tall (a backstop: the page's height is the signal, not a timer). Each restore has a token. A
+    /// newer load, the reader dragging the page, a jump (outline, link), a crash and deinit all end it,
+    /// so it never pulls the page back from where the reader has gone.
     func beginRestore(to y: Double) {
         cancelRestore()
         restoreTarget = y
         let token = restoreToken
         restoreAttempts[token] = 0
-        restoreStep(to: y, token: token, attempt: 0)
+        let giveUp = DispatchWorkItem { [weak self] in
+            guard let self, token == self.restoreToken else { return }
+            self.endRestore()
+        }
+        restoreGiveUp = giveUp
+        DispatchQueue.main.asyncAfter(deadline: .now() + restoreGiveUpAfter, execute: giveUp)
+        restoreStep(token: token)
     }
 
-    private func restoreStep(to y: Double, token: Int, attempt: Int) {
-        guard token == restoreToken else { return }
+    /// The page's height changed (see PageHeightWatcher): a restore still short of its position tries again.
+    fileprivate func pageHeightChanged() {
+        guard restoreTarget != nil else { return }
+        restoreStep(token: restoreToken)
+    }
+
+    private func restoreStep(token: Int) {
+        guard token == restoreToken, let y = restoreTarget else { return }
+        if restoreStepInFlight { restoreAnotherStep = true; return } // the answer will look again
+        restoreStepInFlight = true
+        restoreAnotherStep = false
         restoreAttempts[token, default: 0] += 1
         webView.evaluateJavaScript("window.scrollTo(0, \(y)); window.scrollY", in: nil, in: .defaultClient) { [weak self] result in
             guard let self, token == self.restoreToken else { return }
+            self.restoreStepInFlight = false
             let got = (try? result.get()) as? Double ?? 0
-            guard abs(got - y) > 2, attempt < 20 else {
-                self.restoreRetry = nil
-                self.restoreTarget = nil // reached (or given up): from here the page shows where the reader is
-                return
+            if abs(got - y) <= 2 {
+                self.endRestore() // reached: from here the page shows where the reader is
+            } else if self.restoreAnotherStep {
+                self.restoreStep(token: token) // the height changed while this try was out
             }
-            let retry = DispatchWorkItem { [weak self] in self?.restoreStep(to: y, token: token, attempt: attempt + 1) }
-            self.restoreRetry = retry
-            DispatchQueue.main.asyncAfter(deadline: .now() + self.restoreRetryInterval, execute: retry)
         }
+    }
+
+    private func endRestore() {
+        restoreGiveUp?.cancel()
+        restoreGiveUp = nil
+        restoreTarget = nil
+        restoreStepInFlight = false
+        restoreAnotherStep = false
     }
 
     private func cancelRestore() {
         restoreToken += 1
-        restoreRetry?.cancel()
-        restoreRetry = nil
-        restoreTarget = nil
+        endRestore()
     }
 
     private(set) var restoreToken = 0
-    private var restoreRetry: DispatchWorkItem?
+    private var restoreGiveUp: DispatchWorkItem?
+    private var restoreStepInFlight = false
+    private var restoreAnotherStep = false
     private var restoreTarget: Double?
-    /// Tests: the pause between restore tries.
-    var restoreRetryInterval: TimeInterval = 0.1
+    /// How long a restore waits for the page to grow tall enough before it gives up (tests shorten it).
+    var restoreGiveUpAfter: TimeInterval = 10
     /// Tests: how many tries each restore (by token) has made.
     private(set) var restoreAttempts: [Int: Int] = [:]
     /// Tests: a restore is still trying to reach its position.
@@ -245,7 +275,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     }
 
     deinit {
-        restoreRetry?.cancel()
+        restoreGiveUp?.cancel()
         positionTimeout?.cancel()
     }
 
@@ -359,4 +389,24 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         else if pagesLoaded > 0, pendingScrollY == nil { pendingScrollY = pageScrollY }
         startLoad()
     }
+}
+
+/// Tells the reader when the page's height changes: layout settling, an image or a font arriving.
+/// The script runs in the app's content world (the page has no JavaScript of its own).
+private final class PageHeightWatcher: NSObject, WKScriptMessageHandler {
+    static let name = "mdrHeight"
+    static let script = """
+    (function () {
+      const post = () => { try { window.webkit.messageHandlers.mdrHeight.postMessage(document.documentElement.scrollHeight); } catch (e) {} };
+      const watch = new ResizeObserver(post);
+      watch.observe(document.documentElement);
+      if (document.body) watch.observe(document.body);
+      document.addEventListener("load", post, true);
+      document.addEventListener("error", post, true);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(post);
+    })();
+    """
+    private let changed: () -> Void
+    init(_ changed: @escaping () -> Void) { self.changed = changed }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { changed() }
 }
