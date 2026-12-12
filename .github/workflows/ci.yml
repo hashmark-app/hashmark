@@ -211,14 +211,23 @@ jobs:
           test -x build/DerivedData/Build/Products/Direct/Hashmark.app/Contents/Helpers/hashmark
 
       - name: iOS unit tests
+        # A hang must end with its evidence rather than at the job's 60-minute limit; this step
+        # took 8.5 minutes on a healthy runner.
+        timeout-minutes: 25
         run: |
-          # The thumbnail extension's own timeline (THUMB-TIMING: process age, deadline, main queue
-          # reached, snapshot done, answer), streamed from the simulator once it has booted.
           mkdir -p build
-          ( until xcrun simctl list devices booted | grep -q Booted; do sleep 1; done
-            xcrun simctl spawn booted log stream --level info --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"' > build/thumbnail-extension.log 2>&1 ) &
-          streamer=$!
-          set +e
+          # Evidence, gathered from outside the test process so that it cannot disturb it. Once the
+          # test host is running: the thumbnail extension's timeline (THUMB-TIMING), and every 30 s a
+          # 2 s stack sample of the host's threads from the runner (/usr/bin/sample).
+          ( until pgrep -f 'Hashmark\.app/Hashmark$' >/dev/null; do sleep 2; done
+            xcrun simctl spawn booted log stream --level info --predicate 'subsystem == "com.toddw.Hashmark.Thumbnail"' > build/thumbnail-extension.log 2>&1 &
+            for n in $(seq 1 40); do
+              sleep 30
+              pid=$(pgrep -f 'Hashmark\.app/Hashmark$' | head -1)
+              [ -n "$pid" ] || continue
+              echo "=== sample $n, $(date -u +%H:%M:%S) UTC, pid $pid" >> build/host-samples.txt
+              /usr/bin/sample "$pid" 2 -file build/one-sample.txt >/dev/null 2>&1 && sed -n '/^Call graph:/,/^Total number in stack/p' build/one-sample.txt >> build/host-samples.txt
+            done ) > /dev/null 2>&1 &
           xcodebuild test -project Hashmark.xcodeproj -scheme HashmarkiOS \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
             -resultBundlePath build/ios-unit.xcresult \
@@ -226,10 +235,14 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailExtensionDrawsAPage \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailIsRenderedNotPlainText
-          code=$?
-          sleep 2; pkill -P $streamer 2>/dev/null; kill $streamer 2>/dev/null
-          echo "--- thumbnail extension timeline"; grep -E "THUMB-TIMING|provider started" build/thumbnail-extension.log | tail -60
-          exit $code
+
+      - name: Evidence from the iOS unit tests (thumbnail timeline, host stack samples)
+        if: always()
+        run: |
+          echo "--- THUMB-TIMING"; grep -E "THUMB-TIMING" build/thumbnail-extension.log 2>/dev/null | tail -60
+          echo "--- host stack samples (the first 60 lines of each; the test host's threads, sampled from the runner)"
+          [ -f build/host-samples.txt ] && awk '/^=== sample/{n=0} {n++; if (n<=60) print}' build/host-samples.txt | head -900
+          true
 
       - name: iOS reader and thumbnail tests that were flaky, 10 runs, no retries
         if: ${{ !cancelled() }}
