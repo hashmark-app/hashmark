@@ -12,6 +12,7 @@
 	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>HashmarkAppGroup</key><string>$(TeamIdentifierPrefix)com.toddw.Hashmark</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

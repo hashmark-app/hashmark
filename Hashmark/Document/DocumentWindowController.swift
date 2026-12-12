@@ -78,9 +78,21 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: "ShowSidebar") }
     }
 
+    /// Show Front Matter lives in the app group so the Quick Look extension follows it. Test runs
+    /// keep it in their isolated `UserDefaults.standard` (TestDefaults) and never touch the group.
+    private static let frontMatterStore = TestDefaults.isActive ? SharedSettings(defaults: .standard) : SharedSettings.shared
+
+    /// Carries a setting saved before the app group existed (the app's own domain) over, once.
+    private static let frontMatterMigrated: Void = {
+        if !frontMatterStore.showFrontMatter, UserDefaults.standard.bool(forKey: "ShowFrontMatter") {
+            frontMatterStore.showFrontMatter = true
+        }
+    }()
+
     static var showFrontMatter: Bool {
-        get { UserDefaults.standard.bool(forKey: "ShowFrontMatter") }
+        get { _ = frontMatterMigrated; return frontMatterStore.showFrontMatter }
         set {
+            frontMatterStore.showFrontMatter = newValue
             UserDefaults.standard.set(newValue, forKey: "ShowFrontMatter")
             NotificationCenter.default.post(name: .renderSettingsChanged, object: nil)
         }
@@ -549,7 +561,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTe
         let textGeneration = highlighter.textGeneration
         let options = renderOptions
         guard !hasShownRender else {
-            MarkdownRenderer.renderInBackground(textView.string, options: options) { [weak self] rendered in
+            MarkdownRenderer.renderInBackground(textView.string, options: options, fileURL: markdownDocument?.fileURL) { [weak self] rendered in
                 DispatchQueue.main.async { self?.wholeRenderFinished(rendered, generation: generation, textGeneration: textGeneration, options: options) }
             }
             return
