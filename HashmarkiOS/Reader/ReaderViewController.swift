@@ -380,6 +380,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
             scroll(to: heading)
         }
         pagesLoaded += 1
+        ReaderWebWarmUp.readerPageLoaded()
         onPageLoaded?()
     }
 

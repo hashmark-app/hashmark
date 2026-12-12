@@ -6,11 +6,6 @@ import XCTest
 
 /// The iOS reader: the Mac app's rendering pipeline, in a page with no script and no network.
 final class ReaderTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        WebKitWarmUp.runOnce()
-    }
-
     /// Waits on the monotonic clock. A wait measured with `Date` ended early on the hosted runner (a
     /// 5 s wait gave up after about a second: its wall clock stepped forward in the middle), which
     /// failed assertions that had not had their time. A step is logged when it happens.

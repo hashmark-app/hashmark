@@ -11,6 +11,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // The whole scene, not just the window: a window override doesn't reach the sidebar's bar.
         if let style = TestHooks.interfaceStyle { scene.traitOverrides.userInterfaceStyle = style }
         window.makeKeyAndVisible()
+        // Warm a WebContent process after the first frame, so the first document opens quickly.
+        ReaderWebWarmUp.startAfterFirstFrame()
         self.window = window
         if let sample = TestHooks.sampleDocumentURL() {
             browser?.presentDocument(at: sample, animated: false)
