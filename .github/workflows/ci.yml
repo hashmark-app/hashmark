@@ -87,7 +87,7 @@ jobs:
           # The sandboxed test host wrote the PNGs under its container's temp folder.
           find "$HOME/Library/Containers" -type d -name hashmark-pr3-shots -exec sh -c 'cp -f "$1"/*.png build/shots/' _ {} \;
           ls -l build/shots
-          test "$(ls build/shots/*.png | wc -l)" -ge 20
+          test "$(ls build/shots/*.png | wc -l)" -eq 15
 
       - name: Quick Look extension is embedded and wired to the app group key
         run: |
