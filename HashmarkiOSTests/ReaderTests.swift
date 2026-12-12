@@ -153,6 +153,8 @@ final class ReaderTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
         let previousRoot = window.rootViewController
+        TestHooks.pageScripts = [ScrollTracer.script]
+        addTeardownBlock { TestHooks.pageScripts = [] }
         let reader = ReaderViewController(document: MarkdownFileDocument(fileURL: url))
         // Every step of every load, with the uptime, to read against HOST-TICK (a starved runner or a waiting web view).
         reader.onNavigationEvent = { name in
@@ -161,11 +163,22 @@ final class ReaderTests: XCTestCase {
         addTeardownBlock { reader.onNavigationEvent = nil }
         window.rootViewController = UINavigationController(rootViewController: reader)
         addTeardownBlock { window.rootViewController = previousRoot }
+        // Runs first at the end (last added): the page's own log, if it bounced.
+        addTeardownBlock { [self] in dumpTrace(reader, "at the end of the test", onlyIfBounced: true) }
         XCTAssertTrue(spin(until: { reader.pagesLoaded > 0 }, timeout: 60), "page loaded")
         if let t = reader.firstLoadTimings {
             print(String(format: "READER-FIRST-LOAD commit %.2f s, finish %.2f s", t.commit, t.finish))
         }
         return reader
+    }
+
+    /// Prints what the page logged (ScrollTracer): its last 80 entries, when it bounced or when asked.
+    private func dumpTrace(_ reader: ReaderViewController, _ why: String, onlyIfBounced: Bool) {
+        let answer = page(reader, "return [window.mdrBounced === true, (window.mdrTrace || []).slice(-80).join(' | ')]") as? [Any]
+        let bounced = answer?.first as? Bool ?? false
+        guard !onlyIfBounced || bounced else { return }
+        let entries = (answer?.last as? String ?? "no log").components(separatedBy: " | ")
+        print("SCROLL-TRACE \(why), the page bounced to the top: \(bounced)\n" + entries.map { "SCROLL-TRACE   \($0)" }.joined(separator: "\n"))
     }
 
     private func page(_ reader: ReaderViewController, _ script: String) -> Any? {
@@ -266,6 +279,7 @@ final class ReaderTests: XCTestCase {
                 done = reader.pagesLoaded > loaded && !reader.isRestoringScroll && !reader.isPageHiddenForRestore
             }
             sample("end", committedSince: committed)
+            dumpTrace(reader, "after the reload with remote images \(on ? "on" : "off")", onlyIfBounced: true)
             XCTAssertTrue(done, "the new page loaded, the position was restored and the page is shown")
             XCTAssertEqual(page(reader, "return window.scrollY") as? Double ?? -1, 3000, accuracy: 2, "the position is back")
             XCTAssertEqual(reader.webView.alpha, 1, "the page is shown")
@@ -375,6 +389,7 @@ final class ReaderTests: XCTestCase {
                 samples.append(String(format: "%.2fs js %.0f doc %@ sv %.0f", ProcessInfo.processInfo.systemUptime - started, l.y, l.document, Double(sv.contentOffset.y + sv.adjustedContentInset.top)))
                 spin(for: 0.2)
             }
+            dumpTrace(reader, "the first read was off position", onlyIfBounced: false)
             let restore = reader.lastRestoreAnswer.map { "\($0.y) from doc \($0.document)" } ?? "none"
             print("RESTORE-DIAG first read \(first.y) from doc \(first.document) (\(first.ready)); the restore's last answer \(restore); commits \(reader.pagesCommitted), loads \(reader.pagesLoaded), alpha \(reader.webView.alpha), restoring \(reader.isRestoringScroll); " + samples.joined(separator: " | "))
         }

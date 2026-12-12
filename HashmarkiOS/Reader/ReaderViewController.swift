@@ -56,6 +56,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         // The page says when its height changes (layout, an image or a font arriving), so a restore
         // of the reading position can try again at that moment. This runs in the app's own content
         // world: the page itself has no JavaScript.
+        for script in TestHooks.pageScripts {
+            configuration.userContentController.addUserScript(WKUserScript(
+                source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        }
         // Each document names itself, so an answer can be traced to the page that gave it (tests).
         configuration.userContentController.addUserScript(WKUserScript(
             source: "window.mdrDocumentId = Math.random().toString(36).slice(2) + Date.now().toString(36);",
