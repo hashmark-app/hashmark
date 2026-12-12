@@ -1,0 +1,43 @@
+name: Flaky probe (temporary)
+on:
+  push:
+    branches: [fix-flaky-remote-images]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing -project Hashmark.xcodeproj -scheme HashmarkiOS \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
+            -only-testing:HashmarkiOSTests
+      - name: Cold-start runs, no retries
+        run: |
+          fails=0
+          for i in 1 2 3 4 5 6 7 8; do
+            xcrun simctl shutdown all || true
+            echo "=== PROBE RUN $i"
+            if xcodebuild test-without-building -project Hashmark.xcodeproj -scheme HashmarkiOS \
+                -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
+                -only-testing:HashmarkiOSTests/ReaderTests/testLoadRemoteImagesKeepsTheReadingPosition \
+                -only-testing:HashmarkiOSTests/ThumbnailMemoryTests/testSamplePageDrawsInkInBothAppearances > build/probe-$i.log 2>&1; then
+              echo "PROBE RUN $i PASSED"
+            else
+              echo "PROBE RUN $i FAILED"; fails=$((fails+1))
+              grep -E "error:|Test Case .*(failed|passed)" build/probe-$i.log | cut -c1-900
+            fi
+          done
+          echo "PROBE FAILS: $fails of 8"
+          test $fails -eq 0

@@ -152,6 +152,15 @@ final class ReaderTests: XCTestCase {
         return result
     }
 
+    /// What the page and the web view look like right now, for a failing assertion's message.
+    private func state(_ reader: ReaderViewController) -> String {
+        let js = page(reader, "return JSON.stringify({ready: document.readyState, w: innerWidth, h: innerHeight, sh: document.documentElement.scrollHeight, y: scrollY, paras: document.querySelectorAll('p').length})") as? String ?? "no answer"
+        let scroll = reader.webView.scrollView
+        return "page \(js); webView frame \(reader.webView.frame) loading \(reader.webView.isLoading) inWindow \(reader.webView.window != nil) "
+            + "key \(reader.webView.window?.isKeyWindow == true) contentSize \(scroll.contentSize) offset \(scroll.contentOffset) "
+            + "pagesLoaded \(reader.pagesLoaded)"
+    }
+
     /// Turning Load Remote Images on or off reloads the page (its Content-Security-Policy
     /// changes); it opens where the reader was, not back at the top.
     func testLoadRemoteImagesKeepsTheReadingPosition() throws {
@@ -163,7 +172,7 @@ final class ReaderTests: XCTestCase {
         func scrollY() -> Double { page(reader, "return window.scrollY") as? Double ?? -1 }
 
         _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
-        XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 1 }, timeout: 5), "scrolled down: \(scrollY())")
+        XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 1 }, timeout: 5), "scrolled down: \(scrollY()); \(state(reader))")
         for on in [true, false] {
             let loaded = reader.pagesLoaded
             reader.setLoadsRemoteImages(on)
@@ -171,7 +180,7 @@ final class ReaderTests: XCTestCase {
             XCTAssertEqual(page(reader, "return document.body.classList.contains('mdr-remote-off')") as? Bool, !on,
                            "the new page has remote images \(on ? "on" : "off")")
             XCTAssertTrue(spin(until: { abs(scrollY() - 3000) < 2 }, timeout: 5),
-                          "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY())")
+                          "still where the reader was with remote images \(on ? "on" : "off"): \(scrollY()); \(state(reader))")
         }
     }
 
