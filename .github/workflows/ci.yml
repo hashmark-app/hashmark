@@ -77,17 +77,41 @@ jobs:
         # off-screen window: Show Front Matter off and on, the collapsed "More" and its expansion,
         # the title as the H1, and the app's front matter view in four themes, in light and dark.
         # Photographs (PNG) of every state are written to the test host's container.
-        # Retried like the other WebKit tests: a page that doesn't load in time on a GPU-less VM.
+        # No retries: one run, and a failure fails the step.
         run: |
           rm -rf build/shots && mkdir -p build/shots
           xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-quicklook-e2e.xcresult \
-            -only-testing:HashmarkTests/QuickLookEndToEndTests -retry-tests-on-failure -test-iterations 3
+            -only-testing:HashmarkTests/QuickLookEndToEndTests
           # The sandboxed test host wrote the PNGs under its container's temp folder.
           find "$HOME/Library/Containers" -type d -name hashmark-pr3-shots -exec sh -c 'cp -f "$1"/*.png build/shots/' _ {} \;
           ls -l build/shots
-          test "$(ls build/shots/*.png | wc -l)" -eq 15
+          # Every expected screenshot must be present and non-empty; otherwise this step fails.
+          missing=0
+          for name in \
+            quicklook-front-matter-off-light.png \
+            quicklook-front-matter-off-dark.png \
+            quicklook-front-matter-on-more-collapsed-light.png \
+            quicklook-front-matter-on-more-collapsed-dark.png \
+            quicklook-front-matter-on-more-expanded-light.png \
+            quicklook-front-matter-on-more-expanded-dark.png \
+            quicklook-front-matter-on-body-h1-light.png \
+            app-front-matter-github-light.png \
+            app-front-matter-github-dark.png \
+            app-front-matter-academic-light.png \
+            app-front-matter-academic-dark.png \
+            app-front-matter-typewriter-light.png \
+            app-front-matter-typewriter-dark.png \
+            app-front-matter-solarized-light.png \
+            app-front-matter-solarized-dark.png \
+          ; do
+            if [ ! -s "build/shots/$name" ]; then echo "::error::missing screenshot $name"; missing=1; fi
+          done
+          count="$(find build/shots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          echo "$count PNG(s) collected, 15 expected"
+          [ "$count" -eq 15 ] || missing=1
+          [ "$missing" -eq 0 ]
 
       - name: Quick Look extension is embedded and wired to the app group key
         run: |
@@ -104,7 +128,7 @@ jobs:
         with:
           name: quicklook-screenshots-${{ github.sha }}
           path: build/shots/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
       - name: Preview-only Find, 10 runs, no retries
