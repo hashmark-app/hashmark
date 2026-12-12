@@ -2,11 +2,16 @@ import UIKit
 
 /// Launch-environment hooks for the UI tests (never set in normal use).
 enum TestHooks {
-    /// `HASHMARK_UITEST_SAMPLE=1`: open a sample document at launch instead of the browser.
+    /// `HASHMARK_UITEST_SAMPLE=1`: open a sample document at launch instead of the browser, written
+    /// fresh. `HASHMARK_UITEST_SAMPLE=reopen`: open the sample as the last run left it (written only if
+    /// it isn't there), so the end-to-end tests can check that an edit was saved.
     static func sampleDocumentURL() -> URL? {
-        guard ProcessInfo.processInfo.environment["HASHMARK_UITEST_SAMPLE"] == "1" else { return nil }
+        let value = ProcessInfo.processInfo.environment["HASHMARK_UITEST_SAMPLE"]
+        guard value == "1" || value == "reopen" else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sample.md")
-        try? Data(ReaderSample.markdown.utf8).write(to: url)
+        if value == "1" || !FileManager.default.fileExists(atPath: url.path) {
+            try? Data(ReaderSample.markdown.utf8).write(to: url)
+        }
         return url
     }
 

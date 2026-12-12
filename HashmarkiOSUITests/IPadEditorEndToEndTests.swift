@@ -1,0 +1,310 @@
+import XCTest
+
+/// End to end on iPad: a document opened, edited, saved and opened again keeps the edit (saved by
+/// closing, by going to the background, and by ⌘S), a new document made from the document browser
+/// is written and reopens, and the editor's modes, formatting bar and Find and Replace change the
+/// file that's saved. Every check reopens the app, so what's asserted is what reached the disk.
+///
+/// The sample lives in the app's temporary folder: HASHMARK_UITEST_SAMPLE=1 writes it fresh,
+/// HASHMARK_UITEST_SAMPLE=reopen opens what's there (see TestHooks).
+final class IPadEditorEndToEndTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("The iPad editor end-to-end tests run on an iPad simulator") }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: Helpers
+
+    private func launch(_ sample: String? = "1", mode: String = "preview", formattingBar: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        if let sample { app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = sample }
+        app.launchEnvironment["HASHMARK_UITEST_MODE"] = mode
+        app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = "light"
+        if formattingBar { app.launchEnvironment["HASHMARK_UITEST_FORMATTING_BAR"] = "1" }
+        app.launch()
+        return app
+    }
+
+    private func page(_ app: XCUIApplication) -> XCUIElement { app.webViews["reader.page"] }
+    private func editor(_ app: XCUIApplication) -> XCUIElement { app.textViews["editor.text"] }
+    private func modes(_ app: XCUIApplication) -> XCUIElement { app.segmentedControls["document.mode"] }
+
+    private func token() -> String { String(UUID().uuidString.prefix(8)) }
+
+    private func text(of element: XCUIElement) -> String { (element.value as? String) ?? "" }
+
+    @discardableResult
+    private func wait(_ element: XCUIElement, toContain text: String, timeout: TimeInterval = 10, not: Bool = false) -> Bool {
+        let predicate = NSPredicate(format: not ? "NOT (value CONTAINS %@)" : "value CONTAINS %@", text)
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
+    }
+
+    /// Types at the end of the editor's text.
+    private func append(_ text: String, in app: XCUIApplication) {
+        let editor = editor(app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "the editor")
+        editor.tap()
+        app.typeKey(.downArrow, modifierFlags: .command) // the end of the text
+        editor.typeText(text)
+    }
+
+    /// Opens the sample again from disk (a fresh process) in the editor and returns its text.
+    private func reopenedText(mode: String = "edit") -> (XCUIApplication, String) {
+        let app = launch("reopen", mode: mode)
+        let editor = editor(app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the reopened document in the editor")
+        return (app, text(of: editor))
+    }
+
+    /// The Close button: UIDocument saves unsaved edits as it closes. Back at the document browser.
+    private func closeDocument(_ app: XCUIApplication) {
+        let close = app.buttons["Close Document"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "Close")
+        close.tap()
+        XCTAssertTrue(editor(app).waitForNonExistence(timeout: 10), "closed")
+        XCTAssertTrue(page(app).waitForNonExistence(timeout: 10), "closed")
+    }
+
+    // MARK: Open, edit, save, reopen
+
+    /// Opened as a reader, edited in Edit, checked in Preview, closed (saved), and opened again:
+    /// the edit is in the file, in the editor and in the preview.
+    func testOpenEditCloseAndReopenKeepsTheChange() throws {
+        let app = launch()
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20), "opens as a reader")
+        XCTAssertTrue(modes(app).buttons["Preview"].isSelected)
+        modes(app).buttons["Edit"].tap()
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text(of: editor(app)).hasPrefix("# Tidepool\n\nA small library"), "the Markdown source")
+
+        let line = "Saved from the iPad editor \(token())."
+        append("\n\n\(line)\n", in: app)
+        XCTAssertTrue(wait(editor(app), toContain: line), "typed: \(text(of: editor(app)))")
+
+        modes(app).buttons["Preview"].tap()
+        XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 10), "the preview shows the edit")
+        closeDocument(app)
+        app.terminate()
+
+        let reopened = launch("reopen", mode: "preview")
+        XCTAssertTrue(page(reopened).staticTexts[line].waitForExistence(timeout: 20), "the reopened preview has the edit")
+        modes(reopened).buttons["Edit"].tap()
+        XCTAssertTrue(editor(reopened).waitForExistence(timeout: 5))
+        let saved = text(of: editor(reopened))
+        XCTAssertTrue(saved.hasPrefix("# Tidepool\n\nA small library"), "the rest of the document is intact")
+        XCTAssertTrue(saved.hasSuffix(line + "\n"), "the edit, where it was typed: \(saved.suffix(120))")
+        XCTAssertEqual(saved.components(separatedBy: line).count - 1, 1, "written once")
+    }
+
+    /// Edited in Split, then the app goes to the background (it saves) and is killed: the edit is kept.
+    func testEditsAreSavedWhenTheAppGoesToTheBackground() throws {
+        let app = launch(mode: "split")
+        XCTAssertTrue(page(app).staticTexts["Tidepool"].waitForExistence(timeout: 20))
+        let line = "Kept through the background \(token())."
+        append("\n\n\(line)\n", in: app)
+        XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 10), "the preview follows")
+        XCUIDevice.shared.press(.home)
+        sleep(3) // the background save
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertTrue(saved.hasSuffix(line + "\n"), "saved on going to the background: \(saved.suffix(120))")
+    }
+
+    /// ⌘S saves at once: the app is killed straight after (no close, no background save), and the edit is kept.
+    func testCommandSSavesAtOnce() throws {
+        let app = launch(mode: "edit")
+        let editor = editor(app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 20))
+        editor.tap()
+        if app.keyboards.firstMatch.waitForExistence(timeout: 3) {
+            throw XCTSkip("The simulator has no hardware keyboard connected, so ⌘S can't be sent")
+        }
+        let line = "Saved with Command-S \(token())."
+        append("\n\n\(line)\n", in: app)
+        XCTAssertTrue(wait(editor, toContain: line))
+        app.typeKey("s", modifierFlags: .command)
+        sleep(2) // the save is written off the main thread
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertTrue(saved.hasSuffix(line + "\n"), "saved by ⌘S: \(saved.suffix(120))")
+    }
+
+    // MARK: The editor's interactions reach the file
+
+    /// The formatting bar's Bold, Heading and Task write Markdown, which is saved and reopens.
+    func testFormattingBarEditsAreSaved() throws {
+        let app = launch(mode: "edit", formattingBar: true)
+        let editor = editor(app)
+        append("\n\n", in: app)
+        XCTAssertTrue(app.buttons["format.bold"].waitForExistence(timeout: 5), "the formatting bar")
+        app.buttons["format.bold"].tap()
+        XCTAssertTrue(wait(editor, toContain: "**bold text**"), "Bold: \(text(of: editor).suffix(80))")
+        app.typeKey(.rightArrow, modifierFlags: .command) // past the closing **
+        editor.typeText("\n")
+        app.buttons["format.task"].tap()
+        let task = "Pack the tide tables \(token())"
+        editor.typeText(task)
+        XCTAssertTrue(wait(editor, toContain: "- [ ] " + task), "Task: \(text(of: editor).suffix(80))")
+        closeDocument(app)
+        app.terminate()
+
+        let (reopened, saved) = reopenedText(mode: "preview")
+        XCTAssertTrue(saved.contains("**bold text**"), "bold saved: \(saved.suffix(160))")
+        XCTAssertTrue(saved.contains("- [ ] " + task), "task saved: \(saved.suffix(160))")
+        _ = reopened
+    }
+
+    /// Find and Replace in the editor: Replace All changes every match, and the change is saved.
+    func testFindAndReplaceIsSaved() throws {
+        let app = launch(mode: "edit")
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 20))
+        XCTAssertTrue(text(of: editor(app)).contains("Chart datum"))
+        app.buttons["More"].tap()
+        let item = app.buttons["Find and Replace…"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+
+        let find = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields["Find"]
+        XCTAssertTrue(find.waitForExistence(timeout: 5), "the find field")
+        find.tap()
+        find.typeText("Chart datum")
+        let replace = app.textFields.matching(NSPredicate(format: "placeholderValue == %@ OR label == %@", "Replace", "Replace")).firstMatch
+        XCTAssertTrue(replace.waitForExistence(timeout: 5), "the replace field")
+        replace.tap()
+        replace.typeText("Lowest astronomical tide")
+        // Replace All lives in the find bar's options menu (or as its own button, by width).
+        if !app.buttons["Replace All"].exists {
+            let options = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "Replace", "replace")).allElementsBoundByIndex
+                .first { $0.label != "Replace" }
+            options?.tap()
+        }
+        let replaceAll = app.buttons["Replace All"]
+        XCTAssertTrue(replaceAll.waitForExistence(timeout: 5), "Replace All")
+        replaceAll.tap()
+        XCTAssertTrue(wait(editor(app), toContain: "Chart datum", not: true), "every match replaced: \(text(of: editor(app)).suffix(200))")
+        XCTAssertTrue(text(of: editor(app)).contains("Lowest astronomical tide"))
+        let done = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Done", "document.done")).firstMatch
+        if done.exists { done.tap() }
+        closeDocument(app)
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertFalse(saved.contains("Chart datum"), "replaced in the file")
+        XCTAssertEqual(saved.components(separatedBy: "Lowest astronomical tide").count - 1, 4, "all four")
+    }
+
+    /// Edit, Split and Preview: switching modes keeps unsaved typing, Split shows both side by side,
+    /// and the text typed across modes is saved.
+    func testSwitchingModesKeepsTheText() throws {
+        let app = launch(mode: "edit")
+        let first = "Typed in Edit \(token())."
+        append("\n\n\(first)\n", in: app)
+        modes(app).buttons["Split"].tap()
+        XCTAssertTrue(page(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(editor(app).exists)
+        XCTAssertLessThanOrEqual(editor(app).frame.maxX, page(app).frame.minX + 1, "editor left, preview right")
+        XCTAssertTrue(page(app).staticTexts[first].waitForExistence(timeout: 10))
+        let second = "Typed in Split \(token())."
+        append("\(second)\n", in: app)
+        XCTAssertTrue(page(app).staticTexts[second].waitForExistence(timeout: 10), "the preview follows")
+        modes(app).buttons["Preview"].tap()
+        XCTAssertTrue(editor(app).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(page(app).staticTexts[second].exists)
+        closeDocument(app)
+        app.terminate()
+
+        let (_, saved) = reopenedText()
+        XCTAssertTrue(saved.hasSuffix(first + "\n" + second + "\n"), "both, in order: \(saved.suffix(160))")
+    }
+
+    // MARK: A new document
+
+    /// The document browser's Create Document makes "Untitled.md", which opens in the editor with
+    /// the keyboard focus; what's typed is saved, and the file opens again from the browser.
+    func testNewDocumentFromTheBrowserIsSavedAndReopens() throws {
+        let app = launch(nil)
+        if app.buttons["Browse"].waitForExistence(timeout: 10) { app.buttons["Browse"].tap() }
+        let onDevice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "On My iPad")).firstMatch
+        if onDevice.waitForExistence(timeout: 5) { onDevice.tap() }
+        let create = app.buttons["Create Document"]
+        XCTAssertTrue(create.waitForExistence(timeout: 15), "Create Document in the browser")
+        create.tap()
+
+        let editor = editor(app)
+        XCTAssertTrue(editor.waitForExistence(timeout: 20), "the new document opens in the editor")
+        XCTAssertEqual(text(of: editor), "", "empty")
+        let heading = "Field notes \(token())"
+        editor.tap()
+        editor.typeText("# \(heading)\n\nWritten on iPad.\n")
+        XCTAssertTrue(wait(editor, toContain: "Written on iPad."))
+        closeDocument(app)
+
+        // Back in the browser: the new file is there, and opens with what was typed.
+        let file = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 15), "Untitled in the browser")
+        file.tap()
+        XCTAssertTrue(page(app).staticTexts[heading].waitForExistence(timeout: 20), "reopened with the heading")
+        modes(app).buttons["Edit"].tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(text(of: editor), "# \(heading)\n\nWritten on iPad.\n")
+    }
+}
+
+/// The iPad editor in Split (the Markdown and its preview), portrait and landscape, light and dark,
+/// saved as PNGs to TEST_RUNNER_HASHMARK_SHOTS_DIR (CI uploads them) and attached to the result.
+final class IPadEditorScreenshotTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad screenshots") }
+    }
+
+    override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testCaptureTheEditor() throws {
+        for (orientation, label) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
+            for appearance in ["light", "dark"] {
+                XCUIDevice.shared.orientation = orientation
+                let app = XCUIApplication()
+                app.launchEnvironment["HASHMARK_UITEST_SAMPLE"] = "1"
+                app.launchEnvironment["HASHMARK_UITEST_MODE"] = "split"
+                app.launchEnvironment["HASHMARK_UITEST_APPEARANCE"] = appearance
+                app.launch()
+                let window = app.windows.firstMatch
+                XCTAssertTrue(window.waitForExistence(timeout: 10))
+                XCTAssertTrue(app.textViews["editor.text"].waitForExistence(timeout: 20))
+                XCTAssertTrue(app.webViews["reader.page"].staticTexts["Tidepool"].waitForExistence(timeout: 20))
+                if orientation == .portrait {
+                    XCTAssertLessThan(window.frame.width, window.frame.height, "portrait")
+                } else {
+                    XCTAssertGreaterThan(window.frame.width, window.frame.height, "landscape")
+                }
+                sleep(2) // the preview's fonts and highlighting settle
+                try save(name: "ipad-editor-\(label)-\(appearance)")
+                app.terminate()
+            }
+        }
+    }
+
+    private func save(name: String) throws {
+        let screenshot = XCUIScreen.main.screenshot() // the app's own comes out unrotated in landscape
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard let path = ProcessInfo.processInfo.environment["HASHMARK_SHOTS_DIR"] else { return }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name + ".png")
+        try screenshot.pngRepresentation.write(to: url)
+        print("IPAD_EDITOR_SHOT \(url.path)")
+    }
+}
