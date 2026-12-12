@@ -23,6 +23,12 @@
 # LiveReloadTests run without their 150 ms bar (HASHMARK_NO_LATENCY_BARS, below): GitHub's image
 # turns Reduce Motion on, which the self-test now overrides for the scenarios that check the
 # highlight.
+# The end-to-end tests (EndToEndTests: paste, Copy As, Copy for AI, New from Clipboard, PDF,
+# DOCX, EPUB and DOC import, locked PDF, DRM EPUB, cancelling an import, the import tip, Services)
+# run in a step of their own, inside the built app with real windows. Each flow is snapshotted in
+# the light and the dark appearance; the PNGs are uploaded as the screenshots-<head sha> artifact.
+# OCR tests skip themselves on this runner: its VM has no Neural Engine, so Vision recognizes no
+# text (OCRImporterTests probes with a known image first). They run on a Mac.
 # The CLI round trips (CLIRoundTripTests, MCPEndToEndTests' app requests) skip themselves in the
 # sandboxed Debug app, as they do locally.
 name: CI
@@ -67,6 +73,7 @@ jobs:
             -resultBundlePath build/mac-unit.xcresult \
             -only-testing:HashmarkTests -retry-tests-on-failure -test-iterations 3 \
             -skip-testing:HashmarkTests/OpenPerformanceTests \
+            -skip-testing:HashmarkTests/EndToEndTests \
             -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode \
             -skip-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyModeWithThePlainFindBar
 
@@ -77,6 +84,38 @@ jobs:
             -resultBundlePath build/mac-preview-find.xcresult -test-iterations 10 \
             -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyMode \
             -only-testing:HashmarkTests/WindowIntegrationTests/testFindInPreviewOnlyModeWithThePlainFindBar
+
+      - name: Mac end-to-end tests (the built app, real windows)
+        run: |
+          xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
+            -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+            -resultBundlePath build/mac-e2e.xcresult \
+            -only-testing:HashmarkTests/EndToEndTests -retry-tests-on-failure -test-iterations 3
+
+      - name: Collect the screenshots
+        if: always()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # The sandboxed test host writes its copies to its container's temporary folder.
+          mkdir -p build/screenshots
+          cp "$HOME"/Library/Containers/com.toddw.Hashmark/Data/tmp/e2e-screenshots/*.png build/screenshots/ || true
+          {
+            echo "Hashmark end-to-end screenshots"
+            echo "PR head: $HEAD_SHA"
+            echo "Checked out and tested: $(git rev-parse HEAD) (for a pull request, GitHub's merge of the head into the base)"
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (attempt ${{ github.run_attempt }})"
+            echo "macOS: $(sw_vers -productVersion), $(xcodebuild -version | head -1)"
+          } > build/screenshots/README.txt
+          ls -l build/screenshots
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ github.event.pull_request.head.sha || github.sha }}
+          path: build/screenshots
+          retention-days: 30
 
       - name: Direct build (the direct download's configuration, ad-hoc signed)
         run: |

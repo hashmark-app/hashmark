@@ -264,6 +264,7 @@
 		CC742FD513CDB0FF2ECDAE94 /* EpubImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1DBE43362EFC1F813115729 /* EpubImporter.swift */; };
 		CC87A19E40ADC1B3AC8FB188 /* RichTextExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01AD6FFDD509FCA1E1DBF57E /* RichTextExport.swift */; };
 		CDFE5FB0289399F02A0DAC48 /* MermaidRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98F5F5E85888453FFDC2E289 /* MermaidRenderer.swift */; };
+		CEB5AF112CEB2318C503B808 /* EndToEndTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4C2E138015885CDBDDDC2F8 /* EndToEndTests.swift */; };
 		CF75C9E580E168A3F9BFADF5 /* cli-callouts.md in Resources */ = {isa = PBXBuildFile; fileRef = A2191450A5B8E97106324ED5 /* cli-callouts.md */; };
 		CFD46DC665512CD32098B5DF /* KaTeX_Main-Italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = E65403D98E170ED7F9741C2F /* KaTeX_Main-Italic.woff2 */; };
 		D045CEB7F75EEAD692D971FD /* KaTeX_Size3-Regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 2B69DFC87E6792C4DAD4B0DE /* KaTeX_Size3-Regular.woff2 */; };
@@ -719,6 +720,7 @@
 		D1DBE43362EFC1F813115729 /* EpubImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpubImporter.swift; sourceTree = "<group>"; };
 		D2C6EA2D9F8F3629DE5D0954 /* PasteScenarioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteScenarioTests.swift; sourceTree = "<group>"; };
 		D2E031EF3B82CC4CAE817A76 /* DocImporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocImporterTests.swift; sourceTree = "<group>"; };
+		D4C2E138015885CDBDDDC2F8 /* EndToEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndToEndTests.swift; sourceTree = "<group>"; };
 		D4E0A1601571109CBDCB0350 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
 		D4E9FD2CB6503C8B3E565EAE /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
 		D53B67ACFFFF9A4A8325AA1E /* SiteShotsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteShotsUITests.swift; sourceTree = "<group>"; };
@@ -1114,6 +1116,7 @@
 				56A12C07DD3F6AAF194B4B56 /* DocumentControllerImportTests.swift */,
 				74F529C1AB0E3D81828B7ADF /* DocumentTests.swift */,
 				CA8FBC239558EB66417FF43B /* EditorFeatureTests.swift */,
+				D4C2E138015885CDBDDDC2F8 /* EndToEndTests.swift */,
 				A49E3EE53F63278990AD3F9C /* ExtrasRenderingTests.swift */,
 				8A9DE4576F80DB1527897A49 /* FileDeletedTests.swift */,
 				43316FB36B2E20874B961B80 /* FileEncodingTests.swift */,
@@ -2153,6 +2156,7 @@
 				CAB8F6EF9A08F141A999408E /* DocumentTests.swift in Sources */,
 				5491483E994B8996C16FC7D8 /* DocxImporterTests.swift in Sources */,
 				C694D2A040AA75841828B70F /* EditorFeatureTests.swift in Sources */,
+				CEB5AF112CEB2318C503B808 /* EndToEndTests.swift in Sources */,
 				227BB6F84F03D15DAE97737C /* EpubImporterTests.swift in Sources */,
 				C16D5DDD7D58D66D2DAD1B4B /* ExtrasRenderingTests.swift in Sources */,
 				067C738966619E4E96AD4289 /* FileDeletedTests.swift in Sources */,
