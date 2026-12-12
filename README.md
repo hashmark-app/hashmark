@@ -4,9 +4,9 @@ Hashmark is a native Markdown editor for the Mac, a reader for iPhone and iPad, 
 
 [hashmarkmd.com](https://hashmarkmd.com)
 
-![Hashmark in Split view, light appearance: a release plan in the editor and the rendered preview, with the status line Copied for AI.](docs/images/editor-light.webp)
+![Hashmark in Split view, light appearance: the toolbar, the editor and the rendered preview, and the status line.](docs/images/hero-light.webp)
 
-![The same Split view in the dark appearance.](docs/images/editor-dark.webp)
+![The same window in the dark appearance.](docs/images/hero-dark.webp)
 
 ![Quick Look of a Markdown note, light appearance. Front matter is hidden, which is the default.](docs/screenshots/quicklook/quicklook-front-matter-off-light.png)
 
@@ -88,6 +88,14 @@ hashmark mcp
 ![A light terminal running hashmark cat: colored headings, a table, syntax-highlighted code, task-list checkboxes, and a callout.](docs/images/cli-cat-light.webp)
 
 ![The same command in a dark terminal.](docs/images/cli-cat-dark.webp)
+
+## Clipboard
+
+Copy for AI (⇧⌘A) copies the Markdown and shows an estimated token count. Copy As ▸ Rich Text (⌥⇧⌘C) copies formatted text. New from Clipboard (⌥⌘N) starts a note from what you copied.
+
+![Split view after Copy for AI, light appearance. The status line reads Copied for AI.](docs/images/editor-light.webp)
+
+![The same window in the dark appearance.](docs/images/editor-dark.webp)
 
 ## Keyboard shortcuts
 
