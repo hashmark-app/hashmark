@@ -27,6 +27,7 @@
 # DOCX, EPUB and DOC import, locked PDF, DRM EPUB, cancelling an import, the import tip, Services)
 # run in a step of their own, inside the built app with real windows. Each flow is snapshotted in
 # the light and the dark appearance; the PNGs are uploaded as the screenshots-<head sha> artifact.
+# The end-to-end tests aren't retried: a failure is a failure.
 # OCR tests skip themselves on this runner: its VM has no Neural Engine, so Vision recognizes no
 # text (OCRImporterTests probes with a known image first). They run on a Mac.
 # The CLI round trips (CLIRoundTripTests, MCPEndToEndTests' app requests) skip themselves in the
@@ -90,7 +91,7 @@ jobs:
           xcodebuild test-without-building -project Hashmark.xcodeproj -scheme Hashmark \
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-e2e.xcresult \
-            -only-testing:HashmarkTests/EndToEndTests -retry-tests-on-failure -test-iterations 3
+            -only-testing:HashmarkTests/EndToEndTests
 
       - name: Collect the screenshots
         if: always()
@@ -98,8 +99,22 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # The sandboxed test host writes its copies to its container's temporary folder.
+          # The test host's copy of the folder persists between runs, so only copies written
+          # during this job count: a stale set from an earlier run can't stand in for this one's.
           mkdir -p build/screenshots
-          cp "$HOME"/Library/Containers/com.toddw.Hashmark/Data/tmp/e2e-screenshots/*.png build/screenshots/ || true
+          source="$HOME/Library/Containers/com.toddw.Hashmark/Data/tmp/e2e-screenshots"
+          find "$source" -name 'e2e-*.png' -newer "$GITHUB_WORKSPACE/.git" -exec cp {} build/screenshots/ \;
+          missing=0
+          for flow in paste-converted-note copy-as-rich-text copy-for-ai new-from-clipboard \
+                      import-tip import-pdf-progress import-pdf import-docx-progress import-docx \
+                      import-epub-progress import-epub import-locked-pdf-password; do
+            for appearance in light dark; do
+              png="build/screenshots/e2e-$flow-$appearance.png"
+              if [ ! -s "$png" ]; then echo "::error::missing screenshot $png"; missing=1; fi
+            done
+          done
+          if [ "$missing" = 1 ]; then echo "Some end-to-end screenshots are missing."; exit 1; fi
+          echo "All 24 end-to-end screenshots are there."
           {
             echo "Hashmark end-to-end screenshots"
             echo "PR head: $HEAD_SHA"
