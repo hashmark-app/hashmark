@@ -53,3 +53,13 @@ enum AnimationProbe {
         for sub in layer.sublayers ?? [] { collect(sub, owner: owner, into: &found) }
     }
 }
+
+/// UI tests only: notes each change to the bar's items, title and More menu, with the time, so a
+/// bar that is changed around the first tap on More shows in the simulator's log.
+enum BarLog {
+    private static let log = Logger(subsystem: "com.toddw.Hashmark", category: "bars")
+    static func note(_ message: String) {
+        guard MainThreadWatchdog.isUITest else { return }
+        log.notice("BAR \(message, privacy: .public)")
+    }
+}

@@ -128,7 +128,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
             guard let self else { return }
             if success {
                 LastOpenDocument.remember(self.document.fileURL)
-                if !self.document.localizedName.isEmpty { self.title = self.document.localizedName }
+                if !self.document.localizedName.isEmpty, self.title != self.document.localizedName {
+                    BarLog.note("title set")
+                    self.title = self.document.localizedName
+                }
                 self.documentOpened()
             } else {
                 self.failedToOpen()
@@ -163,10 +166,32 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     // MARK: Bar items
 
+    // The More menu is built once and its actions are changed in place (updateMoreMenu): replacing
+    // the bar item or its menu while the bar is matching its glass to the button leaves that
+    // animation without a source.
+    private lazy var findAction = UIAction(title: L10n.text("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+        self?.find(nil)
+    }
+    private lazy var findAndReplaceAction: UIAction = {
+        let action = UIAction(title: L10n.text("Find and Replace…"), image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
+            self?.findAndReplace(nil)
+        }
+        action.attributes = .hidden // until a document is open
+        return action
+    }()
+    // No symbol image: the menu exposes it as its own image and speaks the name "photo".
+    private lazy var remoteImagesAction: UIAction = {
+        let action = UIAction(title: L10n.text("Load Remote Images"),
+                              state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
+            self?.setLoadsRemoteImages(!ReaderSettings.loadsRemoteImages)
+        }
+        action.accessibilityHint = L10n.text("Images from the web load only when this is on.")
+        return action
+    }()
+
     private lazy var moreItem: UIBarButtonItem = {
-        // A plain menu, rebuilt when what it shows changes (updateMoreMenu): it appears at once,
-        // with no placeholder while a deferred menu is asked for its items.
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: self.menuItems()))
+        let menu = UIMenu(children: [UIMenu(options: .displayInline, children: [findAction, findAndReplaceAction]), remoteImagesAction])
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
         more.accessibilityLabel = L10n.text("More")
         return more
     }()
@@ -202,34 +227,38 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     private func updateBarItems() {
         if traitCollection.horizontalSizeClass == .compact {
-            navigationItem.rightBarButtonItems = [mode == .preview ? editItem : doneItem, moreItem, outlineItem]
+            setRightBarItems([mode == .preview ? editItem : doneItem, moreItem, outlineItem])
         } else {
             modeControl.selectedSegmentIndex = mode.rawValue
-            navigationItem.rightBarButtonItems = [moreItem, outlineItem, modeItem]
+            setRightBarItems([moreItem, outlineItem, modeItem])
         }
     }
 
-    /// The More menu shows Find and Replace once a document is open, and the remote-images state.
+    /// Sets the bar's right items only when they differ: the same items again would still make
+    /// the bar lay them out afresh.
+    private func setRightBarItems(_ items: [UIBarButtonItem]) {
+        let current = navigationItem.rightBarButtonItems ?? []
+        guard current.count != items.count || !zip(current, items).allSatisfy({ $0 === $1 }) else {
+            BarLog.note("right bar items unchanged")
+            return
+        }
+        BarLog.note("right bar items set: \(items.count)")
+        navigationItem.rightBarButtonItems = items
+    }
+
+    /// The More menu shows Find and Replace once a document is open, and the remote-images state:
+    /// the existing actions change, the menu stays.
     private func updateMoreMenu() {
-        moreItem.menu = UIMenu(children: menuItems())
-    }
-
-    private func menuItems() -> [UIMenuElement] {
-        // No symbol image: the menu exposes it as its own image and speaks the name "photo".
-        let remote = UIAction(title: L10n.text("Load Remote Images"),
-                              state: ReaderSettings.loadsRemoteImages ? .on : .off) { [weak self] _ in
-            self?.setLoadsRemoteImages(!ReaderSettings.loadsRemoteImages)
+        let attributes: UIMenuElement.Attributes = isDocumentOpen ? [] : .hidden
+        if findAndReplaceAction.attributes != attributes {
+            BarLog.note("More menu: Find and Replace \(isDocumentOpen ? "shown" : "hidden")")
+            findAndReplaceAction.attributes = attributes
         }
-        remote.accessibilityHint = L10n.text("Images from the web load only when this is on.")
-        var find: [UIMenuElement] = [UIAction(title: L10n.text("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
-            self?.find(nil)
-        }]
-        if isDocumentOpen {
-            find.append(UIAction(title: L10n.text("Find and Replace…"), image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
-                self?.findAndReplace(nil)
-            })
+        let state: UIMenuElement.State = ReaderSettings.loadsRemoteImages ? .on : .off
+        if remoteImagesAction.state != state {
+            BarLog.note("More menu: Load Remote Images \(state == .on ? "on" : "off")")
+            remoteImagesAction.state = state
         }
-        return [UIMenu(options: .displayInline, children: find), remote]
     }
 
     // MARK: Modes
@@ -494,7 +523,10 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIText
 
     private func show(_ rendered: RenderedMarkdown) {
         self.rendered = rendered
-        outlineItem.isEnabled = !rendered.headings.isEmpty
+        if outlineItem.isEnabled != !rendered.headings.isEmpty {
+            BarLog.note("outline button enabled: \(!rendered.headings.isEmpty)")
+            outlineItem.isEnabled = !rendered.headings.isEmpty
+        }
         headingsChanged?(rendered.headings)
         if pageIsLoaded { replaceContent() } else { loadPage() }
     }
