@@ -56,13 +56,23 @@ final class IPadEditorEndToEndTests: XCTestCase {
         return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout) == .completed
     }
 
-    /// Types at the end of the editor's text.
+    /// Types at the end of the editor's text. ⌘↓ goes to the end only once the editor has the
+    /// keyboard focus: sent while the keyboard is still coming up (straight after the tap), it's
+    /// dropped, and the text lands where the tap put the caret. A tap when the editor has the
+    /// focus already would move the caret, so it's tapped only when it hasn't.
     private func append(_ text: String, in app: XCUIApplication) {
         let editor = editor(app)
         XCTAssertTrue(editor.waitForExistence(timeout: 10), "the editor")
-        editor.tap()
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        if !focused.evaluate(with: editor) { editor.tap() }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: focused, object: editor)], timeout: 10), .completed,
+                       "the editor has the keyboard focus")
+        Thread.sleep(forTimeInterval: 1) // the keyboard settles
         app.typeKey(.downArrow, modifierFlags: .command) // the end of the text
+        let before = self.text(of: editor)
         editor.typeText(text)
+        let after = self.text(of: editor)
+        XCTAssertTrue(after.hasSuffix(text) && after.hasPrefix(before), "typed at the end of the text: \(after.suffix(160))")
     }
 
     /// Opens the sample again from disk (a fresh process) in the editor and returns its text.
@@ -123,7 +133,8 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(wait(editor(app), toContain: line), "typed: \(text(of: editor(app)).suffix(120))")
         XCTAssertTrue(page(app).staticTexts[line].waitForExistence(timeout: 10), "the preview follows")
         XCUIDevice.shared.press(.home)
-        sleep(3) // the background save
+        // Suspended once the app's background work (the save) is done.
+        if !app.wait(for: .runningBackgroundSuspended, timeout: 20) { sleep(3) }
         app.terminate()
 
         let (_, saved) = reopenedText()
@@ -261,9 +272,21 @@ final class IPadEditorEndToEndTests: XCTestCase {
         XCTAssertTrue(wait(editor, toContain: "Written on iPad."))
         closeDocument(app)
 
-        // Back in the browser: the new file is there, and opens with what was typed.
+        // Back in the browser: the new file is there, and opens with what was typed. (On the
+        // hosted runner the Files listing can be slow to show a new file: Recents and back to
+        // Browse lists the folder again.)
         let file = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Untitled")).firstMatch
-        XCTAssertTrue(file.waitForExistence(timeout: 15), "Untitled in the browser")
+        if !file.waitForExistence(timeout: 20) {
+            let recents = app.buttons.matching(NSPredicate(format: "label == %@", "Recents")).firstMatch
+            if recents.exists { recents.tap() }
+            if !file.waitForExistence(timeout: 20) {
+                app.buttons.matching(NSPredicate(format: "label == %@", "Browse")).firstMatch.tap()
+            }
+        }
+        if !file.waitForExistence(timeout: 20) {
+            print("CELLS: \(app.cells.allElementsBoundByIndex.prefix(30).map { $0.label }.joined(separator: " ; "))")
+        }
+        XCTAssertTrue(file.exists, "Untitled in the browser")
         file.tap()
         XCTAssertTrue(page(app).staticTexts[heading].waitForExistence(timeout: 20), "reopened with the heading")
         modes(app).buttons["Edit"].tap()
