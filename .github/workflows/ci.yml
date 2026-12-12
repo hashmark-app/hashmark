@@ -11,7 +11,8 @@
 #     testFilesThumbnailIsRenderedNotPlainText): on the hosted VM WebKit's snapshot comes back
 #     empty (the extension then draws its plain-text fallback, as designed). They pass on the
 #     iOS 17.4 simulator on a Mac.
-# Nothing is retried: a failure is a failure. The tests that used to need a retry on these
+# Nothing is retried: a failure is a failure. A test that hangs fails after 240 s (with a
+# backtrace in the log) instead of holding the job for its hour. The tests that used to need a retry on these
 # GPU-less VMs wait for the condition they check (a page laid out, highlights drawn, WebKit's
 # processes up), not for a fixed time, and run 10 times in steps of their own (the preview-only
 # Find tests, FindHighlightReloadTests, and the iOS reader and thumbnail tests that were flaky).
@@ -73,6 +74,7 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath build/DerivedData \
             -resultBundlePath build/mac-unit.xcresult \
             -only-testing:HashmarkTests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
             -skip-testing:HashmarkTests/OpenPerformanceTests \
             -skip-testing:HashmarkTests/EndToEndTests \
             -skip-testing:HashmarkTests/QuickLookEndToEndTests \
@@ -213,6 +215,7 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -derivedDataPath build/DerivedData \
             -resultBundlePath build/ios-unit.xcresult \
             -only-testing:HashmarkiOSTests \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailExtensionDrawsAPage \
             -skip-testing:HashmarkiOSTests/ThumbnailMemoryTests/testFilesThumbnailIsRenderedNotPlainText
 
