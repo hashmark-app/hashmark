@@ -456,6 +456,35 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(reader.pagesLoaded, loaded + 1, "one reload, not two")
     }
 
+    /// The page dies while the zoom scale is not 1 (a scale in flight): the reader's position was
+    /// reported by the page in its own units, so the reload opens there, not at the offset divided by the scale.
+    func testACrashWhileTheScaleIsNotOneReopensWhereTheReaderWas() throws {
+        let previous = ReaderSettings.loadsRemoteImages
+        addTeardownBlock { ReaderSettings.loadsRemoteImages = previous }
+        let reader = try tallReader()
+        _ = page(reader, "window.scrollTo(0, 3000); return window.scrollY")
+        XCTAssertTrue(spin(until: { abs((reader.lastReportedScrollY ?? 0) - 3000) < 1 }, timeout: 10), "the page reported where it is")
+        let scrollView = reader.webView.scrollView
+        scrollView.minimumZoomScale = 0.2
+        scrollView.maximumZoomScale = 5
+        scrollView.setZoomScale(0.41, animated: false)
+        spin(for: 0.3)
+        XCTAssertEqual(Double(scrollView.zoomScale), 0.41, accuracy: 0.05, "the scale is not 1 when the page dies")
+
+        let loaded = reader.pagesLoaded
+        reader.setLoadsRemoteImages(!previous)
+        reader.webViewWebContentProcessDidTerminate(reader.webView) // the crash
+        XCTAssertTrue(spin(until: { reader.pagesLoaded > loaded }, timeout: 20), "the page reloaded after the crash")
+        var seen: Double?
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            seen = page(reader, "return window.scrollY") as? Double
+            if let seen, abs(seen - 3000) < 2 { break }
+            spin(for: 0.05)
+        }
+        XCTAssertEqual(seen ?? -1, 3000, accuracy: 2, "the page opens where the reader was")
+    }
+
     // MARK: Files beside the note
 
     /// A one-second H.264 video, 64 × 64 (10 frames; made with AVAssetWriter on a Mac: encoding

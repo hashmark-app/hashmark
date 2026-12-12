@@ -181,8 +181,13 @@ final class ThumbnailMemoryTests: XCTestCase {
                                                    representationTypes: .thumbnail)
         let done = expectation(description: "thumbnail")
         var image: UIImage?
-        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
+        let asked = ProcessInfo.processInfo.systemUptime
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
             image = representation?.uiImage
+            // What the extension answered and when: the extension must always answer within 10 s (the plain-text fallback).
+            print(String(format: "THUMBNAIL-1MB answered after %.2f s: image %@, type %@, error %@",
+                         ProcessInfo.processInfo.systemUptime - asked, image == nil ? "none" : "yes",
+                         representation.map { String(describing: $0.type) } ?? "none", error.map { String(describing: $0) } ?? "none"))
             done.fulfill()
         }
         wait(for: [done], timeout: 45)

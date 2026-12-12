@@ -60,6 +60,13 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         configuration.userContentController.addUserScript(WKUserScript(
             source: "window.mdrDocumentId = Math.random().toString(36).slice(2) + Date.now().toString(36);",
             injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        // The page also says where it is scrolled, in its own units (CSS px). That is the position
+        // that is saved across a reload or a crash: the scroll view's offset divided by its zoom scale
+        // is only right while the scale has settled at 1.
+        let scrollReporter = ScrollReporter { [weak self] y in self?.lastReportedScrollY = y }
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: ScrollReporter.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        configuration.userContentController.add(scrollReporter, contentWorld: .defaultClient, name: ScrollReporter.name)
         let heightWatcher = PageHeightWatcher { [weak self] in self?.pageHeightChanged() }
         configuration.userContentController.addUserScript(WKUserScript(
             source: PageHeightWatcher.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
@@ -195,7 +202,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     /// ends the wait at once (webViewWebContentProcessDidTerminate).
     private func askForPositionThenLoad() {
         isWaitingForPosition = true
-        pendingScrollY = pageScrollY
+        pendingScrollY = knownScrollY
         positionRequest += 1
         let request = positionRequest
         let finish: (Double?) -> Void = { [weak self] y in
@@ -381,6 +388,17 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
     }
 
     /// How far the page is scrolled, in page points (its window.scrollY), from the scroll view.
+    /// Tests: the last position the page itself reported (CSS px), nil until the document says.
+    private(set) var lastReportedScrollY: Double?
+
+    /// Where the reader is, for saving across a reload or a crash: what the page last reported; until it
+    /// has, the scroll view's offset, only while the zoom scale is 1 (while it is changing the offset
+    /// divided by it is not a position in the page), and the top otherwise.
+    private var knownScrollY: Double {
+        if let y = lastReportedScrollY { return y }
+        return abs(webView.scrollView.zoomScale - 1) < 0.01 ? pageScrollY : 0
+    }
+
     private var pageScrollY: Double {
         let scrollView = webView.scrollView
         return max(0, Double((scrollView.contentOffset.y + scrollView.adjustedContentInset.top) / max(scrollView.zoomScale, 0.01)))
@@ -480,6 +498,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         onNavigationEvent?("commit")
+        lastReportedScrollY = nil // the new document has not said where it is
         pagesCommitted += 1
         // The restore starts with the page, not when its last image has loaded: it tries again as the
         // page grows (PageHeightWatcher), so it lands as soon as the page is tall enough. Until then
@@ -520,7 +539,7 @@ final class ReaderViewController: UIViewController, WKNavigationDelegate, UIDocu
         endPositionWait()
         cancelRestore()
         if let target { pendingScrollY = target }
-        else if pagesLoaded > 0, pendingScrollY == nil { pendingScrollY = pageScrollY }
+        else if pagesLoaded > 0, pendingScrollY == nil { pendingScrollY = knownScrollY }
         startLoad()
     }
 }
@@ -543,4 +562,20 @@ private final class PageHeightWatcher: NSObject, WKScriptMessageHandler {
     private let changed: () -> Void
     init(_ changed: @escaping () -> Void) { self.changed = changed }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { changed() }
+}
+
+/// Tells the reader where the page is scrolled (its own scrollY, CSS px), in the app's content world.
+private final class ScrollReporter: NSObject, WKScriptMessageHandler {
+    static let name = "mdrScroll"
+    static let script = """
+    window.addEventListener("scroll", function () {
+      try { window.webkit.messageHandlers.mdrScroll.postMessage(window.scrollY); } catch (e) {}
+    }, { passive: true });
+    """
+    private let moved: (Double) -> Void
+    init(_ moved: @escaping (Double) -> Void) { self.moved = moved }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let y = message.body as? Double { moved(y) }
+        else if let n = message.body as? NSNumber { moved(n.doubleValue) }
+    }
 }

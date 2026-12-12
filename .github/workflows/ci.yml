@@ -234,6 +234,8 @@ jobs:
             -only-testing:HashmarkiOSTests/ReaderTests/testANewerLoadSupersedesTheOlderRestore \
             -only-testing:HashmarkiOSTests/ReaderTests/testDraggingTheReaderCancelsTheRestore \
             -only-testing:HashmarkiOSTests/ReaderTests/testTheReloadedPageNeverPaintsAtTheTopWhenThereIsASavedPosition \
+            -only-testing:HashmarkiOSTests/ReaderTests/testACrashWhileWaitingForThePositionReloadsOnce \
+            -only-testing:HashmarkiOSTests/ReaderTests/testACrashWhileTheScaleIsNotOneReopensWhereTheReaderWas \
             -only-testing:HashmarkiOSTests/ThumbnailMemoryTests/testSamplePageDrawsInkInBothAppearances
 
       # The reader's first page in a fresh process (load request to commit and to finish), with the
