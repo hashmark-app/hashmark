@@ -4,16 +4,21 @@ Hashmark is a native Markdown editor for the Mac, a reader for iPhone and iPad, 
 
 [hashmarkmd.com](https://hashmarkmd.com)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-  <img src="docs/images/hero-light.webp" alt="Hashmark in Split view: Markdown source on the left, the rendered preview on the right, with a heading, a list, a typeset equation, a Mermaid diagram, and a table." width="100%">
-</picture>
+![Hashmark in Split view, light appearance: Markdown source on the left, the rendered preview on the right, with a heading, a list, a typeset equation, a Mermaid diagram, and a table.](docs/images/hero-light.webp)
+
+![The same Split view in the dark appearance.](docs/images/hero-dark.webp)
+
+![Quick Look of a Markdown note, light appearance. Front matter is hidden, which is the default.](docs/screenshots/quicklook/quicklook-front-matter-off-light.png)
+
+![Quick Look of the same note in the dark appearance, front matter still hidden.](docs/screenshots/quicklook/quicklook-front-matter-off-dark.png)
 
 ## Install
 
-**Mac App Store.** [Hashmark](https://apps.apple.com/us/app/hashmark-markdown-editor/id6841666913) is free for iPhone, iPad, and Mac. The Mac app requires macOS 14 or later. iPhone requires iOS 17 or later, and iPad requires iPadOS 17 or later.
+**Mac App Store.** [Hashmark](https://apps.apple.com/us/app/hashmark-markdown-editor/id6841666913) on the App Store is version 1.0. It is free for iPhone, iPad, and Mac. The Mac app requires macOS 14 or later. iPhone requires iOS 17 or later, and iPad requires iPadOS 17 or later.
 
-**Direct download.** The Developer ID build is notarized. The current release is [Hashmark 1.0.2](https://github.com/shipyard-media/hashmark/releases/tag/v1.0.2): open `Hashmark.dmg` and drag Hashmark to Applications. It requires macOS 14 or later. Or install that disk image with Homebrew:
+**Disk image.** The notarized Developer ID build is [Hashmark 1.0.2](https://github.com/shipyard-media/hashmark/releases/tag/v1.0.2). That is a later version than the App Store listing. Open `Hashmark.dmg` and drag Hashmark to Applications. It requires macOS 14 or later.
+
+**Homebrew.** The cask installs that same 1.0.2 disk image:
 
 ```sh
 brew install --cask shipyard-media/tap/hashmark
@@ -48,11 +53,6 @@ Hashmark runs on its own. So do these.
 
 [Musterbook](https://github.com/shipyard-media/musterbook) keeps memory, skills, and routines as plain Markdown you own, with flat YAML front matter, by default in `~/Musterbook`. Hashmark opens those files like any other Markdown. Front matter stays hidden until you choose View ▸ Show Front Matter, which draws it as a table. Quick Look uses the same setting.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/quicklook/quicklook-front-matter-off-dark.png">
-  <img src="docs/screenshots/quicklook/quicklook-front-matter-off-light.png" alt="Quick Look of a Markdown note with front matter hidden: a paragraph, a heading, a list, and a quote." width="860">
-</picture>
-
 ## Features
 
 **Mac**
@@ -85,10 +85,9 @@ hashmark mcp
 
 `hashmark cat` prints the file for the terminal. `--front-matter` shows YAML front matter, which is hidden by default. `--json` prints stats, headings, HTML, or the terminal rendering as one JSON object. `hashmark mcp` is a Model Context Protocol server on standard input and output: render, outline, stats, validate, export, and open in Hashmark. It does not use the network. Export writes only to the path you give it, and it does not replace an existing file unless the call passes `overwrite: true`. The objects and client setup are in [docs/cli-json.md](docs/cli-json.md).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cli-cat-dark.webp">
-  <img src="docs/images/cli-cat-light.webp" alt="A terminal running hashmark cat: colored headings, a table, syntax-highlighted code, task-list checkboxes, and a callout." width="711">
-</picture>
+![A light terminal running hashmark cat: colored headings, a table, syntax-highlighted code, task-list checkboxes, and a callout.](docs/images/cli-cat-light.webp)
+
+![The same command in a dark terminal.](docs/images/cli-cat-dark.webp)
 
 ## Keyboard shortcuts
 
